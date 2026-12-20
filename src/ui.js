@@ -593,7 +593,7 @@ export class UI {
     if (buyable) {
       return s.coins >= buyable.cost
         ? `<div class="goal can">🛒 You can buy the <b>${buyable.name}</b> now! <button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
-        : `<div class="goal">${buyable.icon} <b>${buyable.name}</b>: ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
+        : `<div class="goal">${buyable.icon} Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
     }
     const next = PROJECTILES.find(p => !s.unlocked[p.id]);
     if (next) return `<div class="goal">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</div>`;
@@ -716,6 +716,7 @@ export class UI {
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
       <button class="btn" data-act="fullscreen">Fullscreen</button>
+      ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–9</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `);

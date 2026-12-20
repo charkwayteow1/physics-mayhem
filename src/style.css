@@ -272,3 +272,4 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 .photo-bar.hidden { display: none; }
 .photo-bar span { color: var(--muted); font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) { .photo-bar span { display: none; } }
+.keys-help { color: var(--muted); font-size: 12px; margin: 4px 0 8px; } .keys-help b { color: #fff; }
