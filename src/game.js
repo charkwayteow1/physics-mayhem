@@ -12,6 +12,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './data.js';
 import { generateLevel, hashString } from './level.js';
 import { FX } from './fx.js';
+import { Birds } from './birds.js';
 import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry } from './environment.js';
@@ -122,6 +123,12 @@ export class Game {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     composer.addPass(this.gtao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.35, 0.6, 25);
+    // The sky's sun disc is thousands of times brighter than the threshold; clamp what feeds the
+    // bloom so explosions glow but looking toward the sun doesn't white out the whole screen.
+    const hp = this.bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );',
+      'vec4 o = mix( outputColor, texel, alpha ); gl_FragColor = vec4( o.rgb * min( 1.0, 30.0 / max( max( o.r, o.g ), max( o.b, 1e-4 ) ) ), o.a );');
+    hp.needsUpdate = true;
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
     // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
@@ -184,6 +191,7 @@ export class Game {
     this.env = new Environment(scene, this.renderer);
     this.sun = this.env.sun;
     this.fx = new FX(scene);
+    this.birds = new Birds(scene);
     this.particles = new Particles(scene);
 
     // Aim helpers
@@ -512,6 +520,7 @@ export class Game {
 
     this.applyTheme(THEMES[L.themeIdx]);
     this.buildIslands(L.islands, L.islandRadius);
+    this.birds.reset(L.islandRadius * 1.5 + 14, L.height + 7);
 
     // One instanced mesh per material + block size (sizes repeat a lot within a level).
     const groups = new Map();
@@ -894,6 +903,7 @@ export class Game {
   // ---------------------------------------------------------------- destruction & scoring
 
   explode(pos, radius, power, source = 'tnt') {
+    this.birds.scare(pos, 22 + radius * 3);
     const blast = 1 + 0.12 * (this.save.upgrades.blast || 0);
     if (source === 'tnt') {
       const tb = 1 + 0.15 * (this.save.upgrades.tnt || 0);
@@ -1578,6 +1588,7 @@ export class Game {
       }
     }
     this.fx.update(sdt);
+    this.birds.update(sdt, this.clock.elapsedTime);
     this.particles.update(sdt);
     this.env.update(dt, this.particles);
     if (!this.intro) this.controls.update();
