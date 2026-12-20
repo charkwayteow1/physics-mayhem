@@ -229,7 +229,7 @@ export class Game {
     if (this.blockMats) {
       this.buildMaterials();
       if (this.levelData && this.state !== 'menu') {
-        for (const [key, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[key.split('|')[0]];
+        for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
         for (const f of this.fragments) f.mesh.material = this.fragMats[f.mat];
       }
     }
@@ -364,7 +364,7 @@ export class Game {
       m.onBeforeCompile = sh => {
         sh.uniforms.crackMap = { value: this.crackTex };
         sh.fragmentShader = 'uniform sampler2D crackMap;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-#if defined( USE_COLOR ) && defined( USE_MAP )
+#if ( defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) ) && defined( USE_MAP )
           // Damage tints toward warm grey; per-block shade variation is neutral grey, so the
           // red/blue ratio isolates damage from the shade (inverse of the lerp in syncVisuals).
           float q = vColor.r / max(vColor.b, 0.01);
@@ -758,6 +758,7 @@ export class Game {
         g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
         boxUV(g, new THREE.Vector3(sx, sy, sz), scale, null, !!FACE_UV[mat]);
       }
+      if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
       this.geoCache.set(key, g);
     }
     return [key, g];
@@ -819,24 +820,26 @@ export class Game {
     else if (!sandbox && levelNum >= 2) nBalloons = Math.random() < 0.55 ? (Math.random() < 0.25 ? 2 : 1) : 0;
     this.balloons.spawn(nBalloons, L.islandRadius + 4, L.height);
 
-    // One instanced mesh per material + block size (sizes repeat a lot within a level).
+    // One BatchedMesh per material: every block size and shape of that material goes out in a
+    // single multi-draw call (and one per shadow / AO pass), instead of one call per size.
     const groups = new Map();
     for (const spec of L.blocks) {
       const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz, spec.shape);
-      if (!groups.has(key)) groups.set(key, { geo, mat: spec.mat, n: 0 });
-      groups.get(key).n++;
+      if (!groups.has(spec.mat)) groups.set(spec.mat, { geos: new Map(), n: 0, verts: 0, idx: 0 });
+      const g = groups.get(spec.mat);
+      g.n++;
+      if (!g.geos.has(key)) { g.geos.set(key, geo); g.verts += geo.attributes.position.count; g.idx += geo.index.count; }
       spec.key = key;
     }
-    for (const [key, g] of groups) {
-      const im = new THREE.InstancedMesh(g.geo, this.blockMats[g.mat], g.n);
-      for (let i = 0; i < g.n; i++) im.setColorAt(i, _white);
-      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      im.castShadow = true;
-      im.receiveShadow = true;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      im.frustumCulled = false;
-      this.scene.add(im);
-      this.instMeshes[key] = im;
+    this.geoIds = {};
+    for (const [mat, g] of groups) {
+      const bm = new THREE.BatchedMesh(g.n, g.verts, g.idx, this.blockMats[mat]);
+      for (const [key, geo] of g.geos) this.geoIds[key] = bm.addGeometry(geo);
+      bm.castShadow = true;
+      bm.receiveShadow = true;
+      bm.sortObjects = false;
+      this.scene.add(bm);
+      this.instMeshes[mat] = bm;
     }
 
     const yAxis = new THREE.Vector3(0, 1, 0);
@@ -856,7 +859,7 @@ export class Game {
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
       const shadeK = SHADE[spec.mat];
-      this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
+      this.blocks.push({ body, mat: spec.mat, key: spec.key, bid: this.instMeshes[spec.mat].addInstance(this.geoIds[spec.key]), shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
         shade: shadeK ? 1 - Math.random() * shadeK : 1 });
       if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
@@ -2150,25 +2153,21 @@ export class Game {
   }
 
   syncVisuals(dt) {
-    const idx = {};
-    for (const k of Object.keys(this.instMeshes)) idx[k] = 0;
     for (const b of this.blocks) {
-      if (!b.alive) continue;
+      const bm = this.instMeshes[b.mat];
+      if (!b.alive) {
+        if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; }
+        continue;
+      }
       const t = b.body.translation();
       const r = b.body.rotation();
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
-      const im = this.instMeshes[b.key];
-      if (this.anyDamage) im.setColorAt(idx[b.key], (b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _c.copy(_white)).multiplyScalar(b.shade ?? 1));
-      im.setMatrixAt(idx[b.key]++, _m);
+      if (this.anyDamage) bm.setColorAt(b.bid, (b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _c.copy(_white)).multiplyScalar(b.shade ?? 1));
+      bm.setMatrixAt(b.bid, _m);
     }
-    for (const [k, im] of Object.entries(this.instMeshes)) {
-      im.count = idx[k];
-      im.instanceMatrix.needsUpdate = true;
-      if (this.anyDamage) im.instanceColor.needsUpdate = true;
-      im.boundsDirty = true;
-    }
+    for (const bm of Object.values(this.instMeshes)) bm.boundsDirty = true;
     for (const f of this.fragments) {
       const t = f.body.translation();
       const r = f.body.rotation();
