@@ -10,9 +10,11 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Seven weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Singularity and Meteor Strike.
 - **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
+- **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
 - **Daily challenge**: one shared seeded level per day with a streak bonus.
-- **Progression**: 8 upgrade tracks, weapon unlocks, 24 trophies. Progress saves in the browser (localStorage).
-- **Realistic rendering**: physical sky and image-based lighting, five lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, soft smoke, dust and fire.
+- **Daily missions**: three fresh goals every day with coin rewards.
+- **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 25 trophies. Progress saves in the browser (localStorage).
+- **Realistic rendering**: physical sky and image-based lighting, five lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
 - **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
 
 ## Controls
@@ -24,6 +26,8 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 | Zoom | Scroll | Pinch |
 | Pick weapon | 1 to 7 or click the weapon bar | Tap the weapon bar |
 | Split a cluster shot early | Click again | Tap again |
+| Pause | Esc | Pause button |
+| Sandbox: rebuild / slow motion | R / T | Bar buttons |
 
 ## Development
 
