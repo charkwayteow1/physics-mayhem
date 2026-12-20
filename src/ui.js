@@ -383,6 +383,28 @@ export class UI {
     }
   }
 
+  // A one-time "what's new" card for returning players after an update.
+  maybeShowNews() {
+    const NEWS = 'overnight-2';
+    const s = this.save;
+    if (s.newsSeen === NEWS) return;
+    const returning = s.seenTutorial && (s.level > 1 || s.stats.shots > 0);
+    s.newsSeen = NEWS;
+    writeSave(s);
+    if (!returning) return;
+    this.openModal(`
+      <h2>What's new</h2>
+      <div class="news">
+        <div>🎨 <b>Cannon finishes</b>: earn Bronze, Chrome, Camo, Gilded and Magma. Find them in Shop › Cannons.</div>
+        <div>💥 <b>Big Guns</b>: a new twist with huge, heavy shots.</div>
+        <div>📸 <b>Best moment</b>: your biggest blast is saved on the results card. Tap it to share.</div>
+        <div>🌙 <b>Night lights</b>: glass glows like lit windows after dark, with bats and crickets.</div>
+        <div>⚡ <b>Smoother</b>: big explosions are far lighter on phones.</div>
+      </div>
+      <button class="btn primary" data-act="menu">Let's go</button>
+    `);
+  }
+
   showMenu() {
     const s = this.save;
     this.hud.classList.add('hidden');
