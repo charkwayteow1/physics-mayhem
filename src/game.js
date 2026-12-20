@@ -1019,6 +1019,8 @@ export class Game {
       const mass = b.body.mass();
       b.body.applyImpulse({ x: nx * dv * mass, y: ny * dv * mass, z: nz * dv * mass }, true);
       b.body.applyTorqueImpulse({ x: (Math.random() - 0.5) * mass * dv * 0.3, y: (Math.random() - 0.5) * mass * dv * 0.3, z: (Math.random() - 0.5) * mass * dv * 0.3 }, true);
+      // TNT blasts can leave nearby timber smouldering
+      if (source === 'tnt' && b.mat === 'wood' && fall > 0.25 && Math.random() < 0.3) this.setOnFire(b, 0.5);
     }
     for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.6).clampLength(0, 12));
     const pushBody = (body, scale) => {
@@ -1158,6 +1160,7 @@ export class Game {
     if (!['wood', 'stone', 'tile', 'metal', 'gold'].includes(b.mat)) return;
     b.burn = Math.max(b.burn || 0, (b.mat === 'wood' ? 6 : 1.5) * (0.8 + Math.random() * 0.4));
     this.anyDamage = true;
+    this.burning ??= [];
     if (!this.burning.includes(b)) this.burning.push(b);
   }
 
