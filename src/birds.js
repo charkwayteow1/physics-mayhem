@@ -1,5 +1,6 @@
 // Flocks of birds circling the islands. Explosions nearby send them scattering.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const N = 28;
 const _m = new THREE.Matrix4();
@@ -12,27 +13,49 @@ const _e = new THREE.Euler();
 const _z = new THREE.Vector3(0, 0, 1);
 
 function wingGeometry(side) {
-  // A swept wing with a slight droop, pivoting at the body.
+  // A gull wing: long and narrow, raised at the elbow and drooping toward a swept, black tip.
+  const SEG = 7;
+  const pos = [], col = [];
+  const edge = sp => {
+    const y = sp < 0.45 ? sp / 0.45 * 0.05 : 0.05 - (sp - 0.45) / 0.55 * 0.085;
+    const lead = 0.07 - 0.12 * sp * sp;
+    const chord = 0.17 * (1 - 0.72 * Math.pow(sp, 1.4)) + 0.015;
+    return [side * sp * 0.64, y, lead, lead - chord];
+  };
+  const shade = sp => sp > 0.82 ? [0.07, 0.07, 0.08] : sp > 0.7 ? [0.4, 0.41, 0.44] : [0.74 - sp * 0.15, 0.76 - sp * 0.15, 0.8 - sp * 0.14];
+  for (let k = 0; k < SEG; k++) {
+    const a = k / SEG, b = (k + 1) / SEG;
+    const [xa, ya, la, ta] = edge(a), [xb, yb, lb, tb] = edge(b);
+    const ca = shade(a), cb = shade(b);
+    pos.push(xa, ya, la, xb, yb, lb, xa, ya, ta, xb, yb, lb, xb, yb, tb, xa, ya, ta);
+    col.push(...ca, ...cb, ...ca, ...cb, ...cb, ...ca);
+  }
   const g = new THREE.BufferGeometry();
-  const s = side;
-  const v = [
-    0, 0, 0.08, s * 0.42, 0.02, -0.02, 0, 0, -0.1,
-    s * 0.42, 0.02, -0.02, s * 0.6, -0.03, -0.16, 0, 0, -0.1,
-  ];
-  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  // Gull colouring: pale grey wing with a black tip.
-  const root = [0.78, 0.8, 0.83], mid = [0.62, 0.64, 0.68], tip = [0.08, 0.08, 0.09];
-  g.setAttribute('color', new THREE.Float32BufferAttribute([...root, ...mid, ...root, ...mid, ...tip, ...root], 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   return g;
+}
+
+function bodyGeometry() {
+  // Spindle-shaped body with a short tail fan and a pale head.
+  const body = new THREE.SphereGeometry(0.055, 10, 7);
+  body.scale(1, 0.9, 3.4);
+  const tail = new THREE.BufferGeometry();
+  tail.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.01, -0.12, -0.05, 0.01, -0.24, 0.05, 0.01, -0.24], 3));
+  tail.computeVertexNormals();
+  const b2 = body.toNonIndexed();
+  b2.deleteAttribute('uv');
+  const out = mergeGeometries([b2, tail]);
+  const n = out.attributes.position.count;
+  out.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n * 3).fill(0.93), 3));
+  return out;
 }
 
 export class Birds {
   constructor(scene) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
-    const body = new THREE.ConeGeometry(0.06, 0.38, 5);
-    body.rotateX(Math.PI / 2);
-    body.setAttribute('color', new THREE.Float32BufferAttribute(new Array(body.attributes.position.count * 3).fill(0.93), 3));
+    const body = bodyGeometry();
     this.body = new THREE.InstancedMesh(body, mat, N);
     this.wl = new THREE.InstancedMesh(wingGeometry(-1), mat, N);
     this.wr = new THREE.InstancedMesh(wingGeometry(1), mat, N);
