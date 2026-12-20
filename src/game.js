@@ -904,6 +904,12 @@ export class Game {
     // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
     this.particles.smoke.mat.uniforms.intensity.value = t.dust ?? 1;
     this.applyWetness();
+    // Night: glass glows like lit windows.
+    for (const m of [this.blockMats?.glass, this.fragMats?.glass]) {
+      if (!m) continue;
+      m.emissive.set(t.night ? 0xffb35a : 0x000000);
+      m.emissiveIntensity = t.night ? 0.1 : 1;
+    }
   }
 
   // Rain-soaked surfaces: glossier and a little darker.
