@@ -8,7 +8,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 
 - **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating, and knocks that don't break a block weaken it for next time.
 - **Fifteen structure types**: tiered pagodas with overhanging eaves, Roman aqueducts with true stone arches, towers, castles with round turrets, round keeps built from curved masonry, temples with columns and tiled roofs, skyscrapers, lighthouses, Stonehenge, bridges, pyramids, walls, Jenga stacks, domino runs and crate piles.
-- **Six skies**: Sky Islands, Golden Hour, Frost Ridge (snow), Ash Wastes (embers), Blue Hour and Storm Front (rain, lightning, wet surfaces; rain slows fires).
+- **Seven skies**: Sky Islands, Golden Hour, Frost Ridge (snow), Ash Wastes (embers), Blue Hour, Storm Front (rain, lightning, wet surfaces; rain slows fires) and Moonlight (stars, a full moon, and explosions that light up the night).
 - **Nine weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Firebomb (sets wood ablaze; fire spreads and cooks off TNT), Anti-Grav (flips gravity in a bubble so everything floats up and crashes down), Singularity and Meteor Strike.
 - **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels with a glowing reactor core to knock off for a big bonus, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace, Gale Force with wind that bends every shot), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
@@ -19,7 +19,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
 - **So close!**: narrowly miss the target and you can buy two more shots with coins.
 - **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 33 trophies. Progress saves in the browser (localStorage), and Settings can copy a save code to move progress to another device.
-- **Realistic rendering**: physical sky and image-based lighting, six lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
+- **Realistic rendering**: physical sky and image-based lighting, seven lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
 - **Adaptive soundtrack**: generative music with pads, arpeggios and bass. Drums swell in when explosions and combos stack up. Synthesised live, so there are no audio files to download.
 - **Trick shots**: style bonuses for Multi-Island hits, Avalanches (half the structure in one shot), Chain Reactions (4+ TNT), Long Shots from far away and Clean Sweeps that empty an island.
 - **Ghost trail**: a faint dashed line shows where your last shot flew, so you can correct your aim.

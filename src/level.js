@@ -603,7 +603,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   const islandRadius = maxR + margin;
   const height = blocks.reduce((a, b) => Math.max(a, b.y + b.sy / 2), 0);
 
-  const themeIdx = daily ? 1 + (hashString(String(seed)) % 5) : Math.floor((level - 1) / 10) % 6;
+  const themeIdx = daily ? 1 + (hashString(String(seed)) % 6) : Math.floor((level - 1) / 10) % 7; // 7 = THEMES.length
 
   return {
     level, daily, boss, modifier, wind, blocks, target, shots, islandRadius, islands, height, themeIdx,

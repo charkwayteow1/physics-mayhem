@@ -141,7 +141,7 @@ export class Game {
     const hideForAO = this.gtao._overrideVisibility.bind(this.gtao);
     this.gtao._overrideVisibility = () => {
       hideForAO();
-      for (const c of [this.cannon?.group, this.env?.puffs]) {
+      for (const c of [this.cannon?.group, this.env?.puffs, this.env?.moon, this.env?.stars]) {
         if (c?.visible) {
           c.visible = false;
           this.gtao._visibilityCache.push(c);

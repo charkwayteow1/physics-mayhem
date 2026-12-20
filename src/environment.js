@@ -11,6 +11,8 @@ export const THEMES = [
   { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true , dust: 0.38 },
   { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.72, fog: 0x5a6890, ground: 0x6a8a62, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x9fb0e0, hemiGround: 0x3c3a4c, hemiI: 1.9, cloud: 0xb8a8c8, cloudShadow: 0x404a70, water: true , dust: 0.42 },
   { name: 'Storm Front', elevation: 26, azimuth: 170, turbidity: 20, rayleigh: 0.35, mie: 0.05, mieG: 0.7, exposure: 0.36, fog: 0x6b737e, ground: 0x4a6040, rock: 0x6a6a70, sun: 0xd8dde6, sunI: 1.3, hemiSky: 0xa4aebc, hemiGround: 0x2e3236, hemiI: 0.95, cloud: 0x8c94a0, cloudShadow: 0x454c58, rain: true, water: true, dust: 0.55 },
+  // Night: the sky shader's sun sits below the horizon for a deep blue dome; the light is the moon.
+  { name: 'Moonlight', night: true, skyElevation: -2.6, elevation: 36, azimuth: 215, turbidity: 2, rayleigh: 3.5, mie: 0.003, mieG: 0.8, exposure: 1.0, envI: 2.2, fog: 0x1c2640, ground: 0x587a50, rock: 0x7a7a8c, sun: 0xb0c6ff, sunI: 3.4, hemiSky: 0x6a7eb8, hemiGround: 0x1c1c2a, hemiI: 2.4, cloud: 0x46557a, cloudShadow: 0x121a30, water: true, dust: 0.32 },
 ];
 
 const perlin = new ImprovedNoise();
@@ -68,6 +70,7 @@ export class Environment {
     this.flare.addElement(new LensflareElement(dot, 90, 0.9));
     this.flare.addElement(new LensflareElement(ring, 70, 1.0));
     scene.add(this.flare);
+    this.makeNightSky(flareTex);
     this.makeCloudSea();
     this.time = 0;
     this.embers = [];
@@ -82,6 +85,71 @@ export class Environment {
     this.flash = 0;
     this.nextBolt = 4;
     this.onThunder = null;
+  }
+
+  // Star dome and a moon with a soft halo, shown only on night themes.
+  makeNightSky(flareTex) {
+    const N = 2200, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), size = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = Math.random(), v = Math.random() * 0.92 + 0.08; // upper sky only
+      const th = u * Math.PI * 2, y = v, r = Math.sqrt(1 - y * y);
+      pos.set([Math.cos(th) * r * 3000, y * 3000, Math.sin(th) * r * 3000], i * 3);
+      const warm = Math.random();
+      const b = 0.4 + Math.pow(Math.random(), 6) * 2.6;
+      col.set([b * (0.8 + warm * 0.2), b * 0.88, b * (1.05 - warm * 0.25)], i * 3);
+      size[i] = 1.2 + Math.pow(Math.random(), 4) * 2.6;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+    const m = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 } },
+      vertexShader: `attribute float size; attribute vec3 color; varying vec3 vC; uniform float time;
+        void main() { vC = color * (0.8 + 0.2 * sin(time * 2.0 + position.x * 0.37 + position.z * 0.11));
+          vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vC; void main() { vec2 c = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(c)); gl_FragColor = vec4(vC * a * 6.0, a); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    // Faint navy airglow so the night sky isn't flat black above the horizon.
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(3400, 32, 16), new THREE.ShaderMaterial({
+      vertexShader: `varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `varying vec3 vP; void main() { float h = clamp(vP.y, 0.0, 1.0); vec3 c = mix(vec3(0.05, 0.08, 0.17), vec3(0.008, 0.012, 0.035), pow(h, 0.45)); gl_FragColor = vec4(c, 1.0); }`,
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    glow.renderOrder = -3;
+    this.airglow = glow;
+    this.stars = new THREE.Points(g, m);
+    this.stars.frustumCulled = false;
+    this.stars.add(glow);
+    this.stars.renderOrder = -2;
+    this.stars.visible = false;
+    this.scene.add(this.stars);
+    // Moon: a cratered disc plus a wide halo.
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const x = c.getContext('2d');
+    const grd = x.createRadialGradient(118, 112, 10, 128, 128, 120);
+    grd.addColorStop(0, '#fffdf4'); grd.addColorStop(0.85, '#e8e6dc'); grd.addColorStop(1, '#cfcdc4');
+    x.fillStyle = grd;
+    x.beginPath(); x.arc(128, 128, 120, 0, Math.PI * 2); x.fill();
+    x.globalCompositeOperation = 'source-atop';
+    for (let i = 0; i < 26; i++) {
+      const cx = 30 + Math.random() * 196, cy = 30 + Math.random() * 196, r = 6 + Math.pow(Math.random(), 2) * 34;
+      const cg = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      cg.addColorStop(0, 'rgba(120,118,112,0.35)'); cg.addColorStop(1, 'rgba(120,118,112,0)');
+      x.fillStyle = cg; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+    }
+    const mt = new THREE.CanvasTexture(c);
+    mt.colorSpace = THREE.SRGBColorSpace;
+    const disc = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, color: new THREE.Color(1, 1, 1).multiplyScalar(1.6), fog: false, depthWrite: false }));
+    disc.scale.setScalar(150);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTex([[0, 'rgba(190,210,255,0.35)'], [0.25, 'rgba(160,190,255,0.12)'], [1, 'rgba(140,170,255,0)']]), fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.scale.setScalar(1100);
+    this.moon = new THREE.Group();
+    this.moon.add(halo, disc);
+    this.moon.visible = false;
+    this.scene.add(this.moon);
   }
 
   makeCloudSea() {
@@ -149,13 +217,16 @@ export class Environment {
     const phi = THREE.MathUtils.degToRad(90 - t.elevation);
     const theta = THREE.MathUtils.degToRad(t.azimuth);
     this.sunDir.setFromSphericalCoords(1, phi, theta);
+    const skySun = t.skyElevation != null
+      ? new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - t.skyElevation), theta + Math.PI)
+      : this.sunDir;
     for (const sky of [this.sky, this.envSky]) {
       const u = sky.material.uniforms;
       u.turbidity.value = t.turbidity;
       u.rayleigh.value = t.rayleigh;
       u.mieCoefficient.value = t.mie;
       u.mieDirectionalG.value = t.mieG;
-      u.sunPosition.value.copy(this.sunDir);
+      u.sunPosition.value.copy(skySun);
       if (u.cloudCoverage) {
         u.cloudCoverage.value = 0.35;
         u.cloudDensity.value = 0.45;
@@ -167,10 +238,14 @@ export class Environment {
     if (this.envRT) this.envRT.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.75;
+    this.scene.environmentIntensity = 0.75 * (t.envI ?? 1);
 
     this.flare.position.copy(this.sunDir).multiplyScalar(3000);
-    this.flare.visible = t.elevation > 0.5;
+    this.flare.visible = t.elevation > 0.5 && !t.night;
+    this.stars.visible = this.moon.visible = !!t.night;
+    // The moon disc sits lower than its light so it is actually in view from the orbit camera.
+    this.moonDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), theta);
+    if (t.night) this.moon.position.copy(this.moonDir).multiplyScalar(2600);
     this.sun.color.set(t.sun);
     this.sun.intensity = t.sunI;
     this.hemi.color.set(t.hemiSky);
@@ -202,6 +277,10 @@ export class Environment {
 
   update(dt, particles, camera) {
     this.time += dt;
+    if (this.stars.visible) {
+      this.stars.material.uniforms.time.value = this.time;
+      if (camera) { this.stars.position.copy(camera.position); this.moon.position.copy(this.moonDir).multiplyScalar(2600).add(camera.position); }
+    }
     for (const p of this.puffs.children) {
       p.position.x += p.userData.vx * dt;
       if (p.position.x > 90) p.position.x -= 180;
