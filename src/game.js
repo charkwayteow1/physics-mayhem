@@ -377,6 +377,7 @@ export class Game {
     this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 68 : 50;
+    this.applyMenuOffset(w, h);
     this.camera.updateProjectionMatrix();
     this.particles?.setViewport(h * this.renderer.getPixelRatio());
     if (this.cannon) {
@@ -675,6 +676,8 @@ export class Game {
     this.waveClearT = 0;
     this.targetReachedAnnounced = false;
     this.state = 'playing';
+    this.applyMenuOffset();
+    this.camera.updateProjectionMatrix();
 
     // Camera framing
     const h = L.height;
@@ -2074,9 +2077,21 @@ export class Game {
 
   // ---------------------------------------------------------------- main loop
 
+  // On wide screens the menu sits on the left, so shift the view to show the fortress on the right.
+  applyMenuOffset(w = window.innerWidth, h = window.innerHeight) {
+    if (this.state === 'menu' && w > 900 && w > h) this.camera.setViewOffset(w, h, -w * 0.17, 0, w, h);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+  }
+
   showMenuScene() {
-    if (!this.world || this.state === 'playing' || this.state === 'paused') this.startLevel(Math.max(1, this.save.level), { preview: true });
+    if (!this.world || this.state === 'playing' || this.state === 'paused') {
+      // Brand-new players get a showpiece castle at golden hour rather than their tiny first level.
+      if (this.save.level < 4) this.startLevel(0, { preview: true, sandbox: 'castle', themeIdx: 1 });
+      else this.startLevel(Math.max(1, this.save.level), { preview: true });
+    }
     this.state = 'menu';
+    this.applyMenuOffset();
+    this.camera.updateProjectionMatrix();
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.5;
   }

@@ -273,3 +273,8 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 .photo-bar span { color: var(--muted); font-size: 12px; white-space: nowrap; }
 @media (max-width: 480px) { .photo-bar span { display: none; } }
 .keys-help { color: var(--muted); font-size: 12px; margin: 4px 0 8px; } .keys-help b { color: #fff; }
+
+/* Wide screens: menu on the left, fortress on the right */
+@media (min-width: 901px) and (min-aspect-ratio: 1/1) {
+  .modal-bg:has(.modal.menu) { justify-content: flex-start; padding-left: 6vw; background: linear-gradient(90deg, #000a 0%, #0005 35%, #0000 60%); }
+}
