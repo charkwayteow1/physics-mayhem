@@ -477,6 +477,8 @@ export const MODIFIERS = [
   { id: 'powder', name: 'POWDER KEG', desc: 'Packed with TNT. Start a chain reaction.' },
   { id: 'glass', name: 'CRYSTAL PALACE', desc: 'Built almost entirely of glass.' },
   { id: 'gale', name: 'GALE FORCE', desc: 'Strong wind bends every shot. Watch the gauge.' },
+  { id: 'gold', name: 'GOLD RUSH', desc: 'Gold bars everywhere. Knock them off for a fortune.' },
+  { id: 'quake', name: 'TREMORS', desc: 'The islands shake every few seconds. Weaken it and let the quake finish the job.' },
 ];
 
 export const SANDBOX_KINDS = [
@@ -578,7 +580,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   });
 
   // Gold: convert some of the highest blocks.
-  const goldCount = Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
+  const goldCount = modifier === 'gold' ? Math.min(16, 7 + Math.floor(level / 6)) : Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
   const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => (blocks[i].shape === 'box' || !blocks[i].shape) && Math.max(blocks[i].sx, blocks[i].sz) < 1.8).sort((a, b) => b[0] - a[0]);
   for (let k = 0; k < goldCount && k < sorted.length; k++) {
     const bl = blocks[sorted[k * 2 % sorted.length][1]];

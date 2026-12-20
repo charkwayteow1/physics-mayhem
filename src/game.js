@@ -775,6 +775,7 @@ export class Game {
 
     this.gravity = GRAVITY * (L.modifier === 'moon' ? 0.4 : 1);
     this.wind = L.wind || null;
+    this.quake = L.modifier === 'quake' ? { next: 5, t: 0, dir: 0 } : null;
     this.particles.wind = this.wind;
     this.env.wind = this.wind;
     this.audio.setWeather(this.wind ? Math.min(1, Math.hypot(this.wind.x, this.wind.z) / 5) : 0, !!THEMES[L.themeIdx]?.rain);
@@ -1194,6 +1195,42 @@ export class Game {
       }
     }
     this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
+  }
+
+  // ---------------------------------------------------------------- tremors
+
+  // Every few seconds the ground heaves: an oscillating sideways shove on every block. Bases are
+  // held by friction, so tall, weakened structures rock and topple.
+  updateQuake(dt) {
+    const Q = this.quake;
+    if (Q.t <= 0) {
+      Q.next -= dt;
+      if (Q.next > 0) return;
+      Q.t = 1.6;
+      Q.dir = Math.random() * Math.PI * 2;
+      Q.next = 7 + Math.random() * 4;
+      this.ui?.banner('TREMOR!');
+      this.audio.thunder(0);
+      this.birds.scare(this.controls.target, 40);
+      return;
+    }
+    Q.t -= dt;
+    const ph = 1.6 - Q.t;
+    const env = Math.sin(Math.min(1, ph / 1.6) * Math.PI); // swell in and out
+    const a = 7.5 * env * Math.sin(ph * Math.PI * 2 * 2.3);
+    const ax = Math.cos(Q.dir) * a, az = Math.sin(Q.dir) * a;
+    const ay = 3.0 * env * Math.sin(ph * Math.PI * 2 * 3.1 + 1);
+    for (const b of this.blocks) {
+      if (!b.alive) continue;
+      const m = b.body.mass();
+      b.body.applyImpulse({ x: ax * m * dt, y: ay * m * dt, z: az * m * dt }, true);
+    }
+    this.shake = Math.max(this.shake, 0.18 * env);
+    if (Math.random() < 0.08 * env) {
+      const is = this.levelData.islands[Math.floor(Math.random() * this.levelData.islands.length)];
+      const r = Math.random() * is.r, th = Math.random() * 6.28;
+      this.particles.dust({ x: is.x + Math.cos(th) * r, y: 0.1, z: is.z + Math.sin(th) * r }, 0xb8a88c, 0.5, 0.8);
+    }
   }
 
   // ---------------------------------------------------------------- trick shots
@@ -1852,6 +1889,7 @@ export class Game {
   physicsStep() {
     if (this.floating?.length) this.updateFloating(STEP);
     if (this.trick && !this.trick.done) this.updateTrick(STEP);
+    if (this.quake && this.state === 'playing' && !this.intro) this.updateQuake(STEP);
     const w = this.world;
     for (const s of this.singularities) {
       s.t += STEP;
