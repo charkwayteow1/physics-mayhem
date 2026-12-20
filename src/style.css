@@ -290,3 +290,6 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
   25% { opacity: 1; transform: translate(calc(var(--dx) * .5), -22vh) rotate(calc(var(--r) * .3)); }
   100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); }
 }
+
+.gi { display: inline-block; vertical-align: middle; }
+.gi .pthumb { width: 26px; height: 26px; }

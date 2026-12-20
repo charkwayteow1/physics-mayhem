@@ -552,7 +552,7 @@ export class UI {
         <div class="burst"></div>
         <h2 class="win">${r.jackpot ? 'JACKPOT!' : 'STAR CHEST'}</h2>
         <div class="loot">+${fmt(r.coins)} 🪙</div>
-        ${r.unlock ? `<div class="loot weapon">${r.unlock.icon} ${r.unlock.name} unlocked!</div>` : ''}
+        ${r.unlock ? `<div class="loot weapon"><span class="gi">${this.projIcon(r.unlock)}</span> ${r.unlock.name} unlocked!</div>` : ''}
         ${more ? `<button class="btn primary" data-act="chest" data-back="${back}">Open next (${more})</button>` : ''}
         <button class="btn ${more ? 'ghost' : 'primary'}" data-act="back" data-back="${back === 'result' ? 'result' : ''}">Collect</button>
       </div>
@@ -643,8 +643,8 @@ export class UI {
     const buyable = PROJECTILES.find(p => !s.unlocked[p.id] && s.level >= p.unlockLevel);
     if (buyable) {
       return s.coins >= buyable.cost
-        ? `<div class="goal can">🛒 You can buy the <b>${buyable.name}</b> now! <button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
-        : `<div class="goal">${buyable.icon} Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
+        ? `<div class="goal can"><span class="gi">${this.projIcon(buyable)}</span> You can buy the <b>${buyable.name}</b> now! <button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
+        : `<div class="goal"><span class="gi">${this.projIcon(buyable)}</span> Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
     }
     const next = PROJECTILES.find(p => !s.unlocked[p.id]);
     if (next) return `<div class="goal">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</div>`;
