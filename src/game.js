@@ -420,6 +420,10 @@ export class Game {
       if (document.hidden) {
         writeSave(this.save);
         if (this.state === 'playing') this.ui?.showPause();
+        // Silence the wind and rain beds while the tab is in the background.
+        if (this.audio.ctx?.state === 'running') this.audio.ctx.suspend();
+      } else if (this.audio.ctx?.state === 'suspended') {
+        this.audio.ctx.resume();
       }
     });
     window.addEventListener('pagehide', () => writeSave(this.save));
