@@ -186,7 +186,7 @@ export class Game {
     this.controls.maxDistance = 70;
     this.controls.maxPolarAngle = Math.PI * 0.5;
     this.controls.minPolarAngle = 0.15;
-    this.controls.rotateSpeed = 0.6;
+    this.controls.rotateSpeed = 0.6 * (this.save.settings.sensitivity || 1);
   }
 
   buildMaterials() {
@@ -279,7 +279,15 @@ export class Game {
         this.onTap();
       }
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        writeSave(this.save);
+        if (this.state === 'playing') this.ui?.showPause();
+      }
+    });
+    window.addEventListener('pagehide', () => writeSave(this.save));
     window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && this.state === 'playing') this.ui?.showPause();
       if (this.state !== 'playing') return;
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
@@ -533,6 +541,9 @@ export class Game {
   computeAim() {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.pointer, this.camera);
+    for (const im of Object.values(this.instMeshes)) {
+      if (im.boundsDirty) { im.computeBoundingSphere(); im.boundsDirty = false; }
+    }
     const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...this.fragments.map(f => f.mesh)];
     const hits = ray.intersectObjects(targets, false);
     const origin = this.camera.position.clone().add(new THREE.Vector3(0, -0.8, 0)).addScaledVector(ray.ray.direction, 3);
@@ -753,6 +764,7 @@ export class Game {
     }
     this.fx.explosion(pos, radius);
     this.particles.explosion(pos, radius * 0.7);
+    this.scorch(pos, radius);
     this.audio.explosion(Math.min(1.5, radius / 4));
     this.shake = Math.max(this.shake, Math.min(1.2, radius * 0.12));
     const r2 = radius * radius;
@@ -795,6 +807,37 @@ export class Game {
     if (radius > 5) this.slowmo(0.45, 0.5);
   }
 
+  scorch(pos, radius) {
+    if (pos.y > 2.5 || !this.levelData) return;
+    const on = this.levelData.islands.some(is => Math.hypot(pos.x - is.x, pos.z - is.z) < is.r - 0.3);
+    if (!on) return;
+    if (!this.scorchTex) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2, d = Math.random() * 30;
+        const x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, r = 20 + Math.random() * 30;
+        const grd = g.createRadialGradient(x, y, 0, x, y, r);
+        grd.addColorStop(0, 'rgba(12,8,6,0.35)');
+        grd.addColorStop(1, 'rgba(12,8,6,0)');
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 128, 128);
+      }
+      this.scorchTex = new THREE.CanvasTexture(c);
+    }
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshStandardMaterial({ map: this.scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * 6.28;
+    m.scale.setScalar(radius * 1.3);
+    m.position.set(pos.x, 0.012, pos.z);
+    m.receiveShadow = true;
+    this.island.add(m);
+  }
+
   detonateTNT(b) {
     if (!b.alive) return;
     const t = b.body.translation();
@@ -822,7 +865,7 @@ export class Game {
     else this.combo = 1;
     this.comboT = window;
     if (this.combo > this.bestCombo) this.bestCombo = this.combo;
-    const mult = Math.min(10, 1 + (this.combo - 1) * 0.1);
+    const mult = Math.min(10, 1 + (this.combo - 1) * 0.1) * (1 + 0.1 * (this.save.upgrades.rank || 0));
     const pts = Math.round(m.value * mult);
     this.score += pts;
     if (b.mat === 'gold') {
@@ -888,6 +931,8 @@ export class Game {
       const s = this.singularities[i];
       if (s.t >= s.dur) {
         this.scene.remove(s.mesh);
+        s.mesh.material.dispose();
+        s.mesh.children[0]?.material.dispose();
         this.singularities.splice(i, 1);
         this.explode(s.pos, 7, 30, 'proj');
       }
@@ -968,6 +1013,13 @@ export class Game {
         p.impactT = p.age;
         this.shake = Math.max(this.shake, Math.min(0.5, p.r * 0.25));
         this.particles.dust(t, 0xcfc6b5, 0.5 + p.r, 0.5 + p.r * 0.6);
+        if (dv > 8) {
+          for (let i = 0; i < 10; i++) {
+            const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 6);
+            this.particles.emit('fire', { x: t.x, y: t.y, z: t.z, vx: d.x, vy: d.y, vz: d.z, size: 0.08, grow: 0, life: 0.3 + Math.random() * 0.3, r: 1, g: 0.8, b: 0.5, r2: 1, g2: 0.4, b2: 0.1, drag: 1, lift: -10, fadeIn: 0.01 });
+          }
+          if (navigator.vibrate && this.isTouch) navigator.vibrate(15);
+        }
         if (p.type.id === 'meteor') {
           this.explode(new THREE.Vector3(t.x, t.y, t.z), p.type.explosive.radius, p.type.explosive.power, 'proj');
           this.removeProjectile(p);
@@ -1036,7 +1088,7 @@ export class Game {
     for (const [k, im] of Object.entries(this.instMeshes)) {
       im.count = idx[k];
       im.instanceMatrix.needsUpdate = true;
-      im.computeBoundingSphere();
+      im.boundsDirty = true;
     }
     for (const f of this.fragments) {
       const t = f.body.translation();

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 
 export const THEMES = [
-  { name: 'Sky Islands', elevation: 38, azimuth: 150, turbidity: 3, rayleigh: 1.1, mie: 0.005, mieG: 0.8, exposure: 0.44, fog: 0xa8c3e2, ground: 0x6f9a3e, rock: 0x9c8f80, sun: 0xfff0dc, sunI: 3.4, hemiSky: 0xc4dcff, hemiGround: 0x5b5040, hemiI: 0.55, cloud: 0xffffff, cloudShadow: 0x9fb2cc },
+  { name: 'Sky Islands', elevation: 34, azimuth: 150, turbidity: 2.2, rayleigh: 1.9, mie: 0.005, mieG: 0.8, exposure: 0.44, fog: 0xa8c3e2, ground: 0x6f9a3e, rock: 0x9c8f80, sun: 0xfff0dc, sunI: 3.4, hemiSky: 0xc4dcff, hemiGround: 0x5b5040, hemiI: 0.55, cloud: 0xffffff, cloudShadow: 0x9fb2cc },
   { name: 'Golden Hour', elevation: 7, azimuth: 205, turbidity: 7, rayleigh: 2.2, mie: 0.008, mieG: 0.86, exposure: 0.42, fog: 0xd9a27c, ground: 0xa99550, rock: 0xb3805c, sun: 0xffb877, sunI: 3.0, hemiSky: 0xffc9a0, hemiGround: 0x4a3426, hemiI: 0.5, cloud: 0xffe2c4, cloudShadow: 0xa0707a },
   { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.48, fog: 0xcfd9e6, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8 },
   { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true },
@@ -42,6 +43,30 @@ export class Environment {
     scene.add(this.sun.target);
 
     scene.fog = new THREE.FogExp2(0xa8c3e2, 0.0055);
+
+    // Sun glare
+    const flareTex = (stops, size = 256) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      stops.forEach(([o, col]) => grd.addColorStop(o, col));
+      g.fillStyle = grd;
+      g.fillRect(0, 0, size, size);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const core = flareTex([[0, 'rgba(255,255,240,1)'], [0.08, 'rgba(255,240,200,0.8)'], [0.3, 'rgba(255,200,140,0.15)'], [1, 'rgba(255,180,120,0)']]);
+    const ring = flareTex([[0, 'rgba(0,0,0,0)'], [0.75, 'rgba(0,0,0,0)'], [0.85, 'rgba(160,200,255,0.25)'], [1, 'rgba(0,0,0,0)']], 128);
+    const dot = flareTex([[0, 'rgba(200,230,255,0.35)'], [1, 'rgba(200,230,255,0)']], 64);
+    this.flare = new Lensflare();
+    this.flare.addElement(new LensflareElement(core, 500, 0, new THREE.Color(1, 0.95, 0.85)));
+    this.flare.addElement(new LensflareElement(dot, 60, 0.5));
+    this.flare.addElement(new LensflareElement(ring, 140, 0.7));
+    this.flare.addElement(new LensflareElement(dot, 90, 0.9));
+    this.flare.addElement(new LensflareElement(ring, 70, 1.0));
+    scene.add(this.flare);
     this.makeCloudSea();
     this.time = 0;
     this.embers = [];
@@ -130,6 +155,8 @@ export class Environment {
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.75;
 
+    this.flare.position.copy(this.sunDir).multiplyScalar(3000);
+    this.flare.visible = t.elevation > 0.5;
     this.sun.color.set(t.sun);
     this.sun.intensity = t.sunI;
     this.hemi.color.set(t.hemiSky);

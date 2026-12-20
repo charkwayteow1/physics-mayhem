@@ -17,7 +17,7 @@ function defaults() {
     },
     daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
     rampage: { best: 0, bestWave: 0 },
-    settings: { sound: true, quality: 'auto', shake: true },
+    settings: { sound: true, quality: 'auto', shake: true, sensitivity: 1 },
     seenTutorial: false,
   };
 }

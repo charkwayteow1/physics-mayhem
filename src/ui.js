@@ -41,6 +41,7 @@ export class UI {
             <div class="score">0</div>
             <div class="coins">🪙 <span>0</span></div>
           </div>
+          <button class="icon-btn fs-btn" data-act="fullscreen" title="Fullscreen">⛶</button>
         </div>
         <div class="combo"><span class="x">x0</span><small>COMBO</small><div class="combo-bar"><div></div></div></div>
         <div class="banner"></div>
@@ -58,12 +59,21 @@ export class UI {
       this.game.audio.click();
       if (a.dataset.act === 'pause') this.showPause();
       if (a.dataset.act === 'finish') this.game.finishLevel();
+      if (a.dataset.act === 'fullscreen') this.toggleFullscreen();
       if (a.dataset.proj) this.game.selectProjectile(a.dataset.proj);
     });
     this.floatLayer = h('<div class="float-layer"></div>');
     this.root.appendChild(this.floatLayer);
     this.toastLayer = h('<div class="toast-layer"></div>');
     this.root.appendChild(this.toastLayer);
+  }
+
+  toggleFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+    } catch (e) { /* not allowed here */ }
   }
 
   onLevelStart(game) {
@@ -220,6 +230,11 @@ export class UI {
         const s = this.save.settings;
         if (data.key === 'sound') { s.sound = !s.sound; g.audio.setEnabled(s.sound); }
         if (data.key === 'shake') s.shake = !s.shake;
+        if (data.key === 'sensitivity') {
+          const steps = [0.5, 0.75, 1, 1.5, 2];
+          s.sensitivity = steps[(steps.indexOf(s.sensitivity ?? 1) + 1) % steps.length];
+          g.controls.rotateSpeed = 0.6 * s.sensitivity;
+        }
         if (data.key === 'quality') {
           s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto';
           g.setQuality(s.quality === 'low');
@@ -228,6 +243,7 @@ export class UI {
         this.showSettings(data.back);
         break;
       }
+      case 'fullscreen': this.toggleFullscreen(); break;
       case 'reset':
         if (confirm('Erase all progress? This cannot be undone.')) {
           resetSave();
@@ -461,6 +477,8 @@ export class UI {
       <button class="btn" data-act="toggle" data-key="sound" data-back="${back}">Sound: ${s.sound ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">Screen shake: ${s.shake ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
+      <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
+      <button class="btn" data-act="fullscreen">Fullscreen</button>
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `);

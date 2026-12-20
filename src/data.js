@@ -30,6 +30,7 @@ export const UPGRADES = [
   { id: 'combo', name: 'Combo Keeper', desc: '+0.35s combo window', max: 6, base: 150, growth: 1.8, icon: '⛓️' },
   { id: 'coins', name: 'Coin Magnet', desc: '+20% coins earned', max: 10, base: 120, growth: 1.6, icon: '🧲' },
   { id: 'tnt', name: 'Volatile TNT', desc: 'TNT explodes 15% bigger', max: 5, base: 250, growth: 1.9, icon: '🧨' },
+  { id: 'rank', name: 'Mayhem Rank', desc: '+10% score on everything you smash, forever', max: 50, base: 8000, growth: 1.45, icon: '👑' },
 ];
 
 export function upgradeCost(u, level) {
