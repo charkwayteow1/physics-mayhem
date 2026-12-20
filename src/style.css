@@ -278,3 +278,12 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 @media (min-width: 901px) and (min-aspect-ratio: 1/1) {
   .modal-bg:has(.modal.menu) { justify-content: flex-start; padding-left: 6vw; background: linear-gradient(90deg, #000a 0%, #0005 35%, #0000 60%); }
 }
+
+/* Confetti */
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.confetti i { position: absolute; top: 38vh; border-radius: 2px; opacity: 0; animation-name: confetti; animation-timing-function: cubic-bezier(.15, .6, .4, 1); animation-fill-mode: forwards; }
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  25% { opacity: 1; transform: translate(calc(var(--dx) * .5), -22vh) rotate(calc(var(--r) * .3)); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); }
+}

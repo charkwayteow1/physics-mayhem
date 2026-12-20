@@ -526,6 +526,21 @@ export class UI {
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
 
+  // Paper confetti over the result card, timed to land with the third star.
+  confetti(n = 80) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = h('<div class="confetti"></div>');
+    const cols = ['#ffd34d', '#ff8a3d', '#46e08a', '#5ab4ff', '#ff5a8a', '#ffffff'];
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('i');
+      const x = 50 + (Math.random() - 0.5) * 30, dx = (Math.random() - 0.5) * 90, dy = 40 + Math.random() * 70;
+      p.style.cssText = `left:${x}vw;background:${cols[i % cols.length]};--dx:${dx}vw;--dy:${dy}vh;--r:${(Math.random() - 0.5) * 1440}deg;animation-delay:${0.85 + Math.random() * 0.25}s;animation-duration:${1.8 + Math.random() * 1.4}s;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+      layer.appendChild(p);
+    }
+    this.root.appendChild(layer);
+    setTimeout(() => layer.remove(), 4500);
+  }
+
   showResult(r) {
     this.lastResult = r;
     if (r.rampage) return this.showRampageResult(r);
@@ -562,6 +577,7 @@ export class UI {
       </div>
     `, 'result');
     if (r.achievements.length && !r.toasted) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    if (!r.toasted && r.passed && (r.stars === 3 || r.newBest)) this.confetti(r.stars === 3 ? 90 : 40);
     r.toasted = true;
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
