@@ -306,6 +306,7 @@ export class UI {
       case 'missions': this.showMissions(); break;
       case 'share': this.share(); break;
       case 'chest': this.showChest(data.back); break;
+      case 'supply': this.claimSupply(); break;
       case 'photo': this.closeModal(); g.state = 'playing'; g.setPhoto(true); break;
       case 'rescue-yes': this.closeModal(); if (!g.buyRescue()) { g.state = 'playing'; g.finishLevel(); } break;
       case 'rescue-no': this.closeModal(); g.state = 'playing'; g.finishLevel(); break;
@@ -394,6 +395,7 @@ export class UI {
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
+      ${this.supplyStrip()}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
@@ -434,6 +436,36 @@ export class UI {
     } catch (e) {
       this.toast('Sharing is not available here');
     }
+  }
+
+  // Free coins every few hours: a reason to drop back in.
+  supplyReward() {
+    return Math.round((120 + this.save.level * 18) / 10) * 10;
+  }
+
+  supplyStrip() {
+    const s = this.save;
+    if (s.level < 2) return '';
+    s.supply ??= { next: 0 };
+    const left = s.supply.next - Date.now();
+    if (left <= 0) return `<button class="btn supply pulse" data-act="supply">📦 Supply drop ready · <b>+${fmt(this.supplyReward())} 🪙</b></button>`;
+    const mins = Math.ceil(left / 60000), h = Math.floor(mins / 60), m = mins % 60;
+    return `<div class="supply-wait">📦 Next supply drop in ${h ? h + 'h ' : ''}${m}m</div>`;
+  }
+
+  claimSupply() {
+    const s = this.save;
+    s.supply ??= { next: 0 };
+    if (Date.now() < s.supply.next) return;
+    const coins = this.supplyReward();
+    s.coins += coins;
+    s.stats.coinsEarned += coins;
+    s.supply.next = Date.now() + 4 * 3600000;
+    writeSave(s);
+    this.game.audio.coin();
+    this.toast(`Supply drop: +${fmt(coins)} coins`, 'good');
+    this.confetti(30);
+    this.showMenu();
   }
 
   missionStrip() {

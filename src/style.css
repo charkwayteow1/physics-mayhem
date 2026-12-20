@@ -293,3 +293,6 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 
 .gi { display: inline-block; vertical-align: middle; }
 .gi .pthumb { width: 26px; height: 26px; }
+
+.btn.supply { background: linear-gradient(180deg, #2f5d3a, #1f4229); border-color: #4fbf6a66; }
+.supply-wait { color: var(--muted); font-size: 12px; text-align: center; margin: -2px 0 2px; }

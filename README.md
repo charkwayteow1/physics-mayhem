@@ -15,6 +15,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
 - **Daily challenge**: one shared seeded level per day with a streak bonus; about half of all days roll a twist (wind, moon gravity, powder keg or crystal palace).
 - **Daily missions**: three fresh goals every day with coin rewards.
+- **Supply drops**: free coins every four hours from the main menu.
 - **Star chests**: every 10 stars fills a chest with coins and sometimes a free weapon unlock.
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
 - **So close!**: narrowly miss the target and you can buy two more shots with coins.
