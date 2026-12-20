@@ -115,6 +115,7 @@ export class UI {
       this.toast(`<b>${mod.name}</b><br><small>${mod.desc}</small>`);
     }
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+    if (L.boss && game.core && !game.preview) this.toast('<b>Reactor core</b><br><small>Knock the glowing core off the fortress for a huge bonus.</small>');
   }
 
   updateTimer(game) {
@@ -515,6 +516,7 @@ export class UI {
       <div class="result-rows">
         <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
         <div><span>Destruction score</span><b>${fmt(r.score)}</b></div>
+        ${r.boss ? `<div><span>Reactor core</span><b>${r.coreBonus ? `<em class="core-ok">DESTROYED +${fmt(r.coreBonus)}</em>` : 'survived'}</b></div>` : ''}
         ${r.shotBonus ? `<div><span>Unused shots bonus</span><b>+${fmt(r.shotBonus)}</b></div>` : ''}
         <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
         <div class="total"><span>Total ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.finalScore)}</b></div>

@@ -10,7 +10,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Fourteen structure types**: Roman aqueducts with true stone arches, towers, castles with round turrets, round keeps built from curved masonry, temples with columns and tiled roofs, skyscrapers, lighthouses, Stonehenge, bridges, pyramids, walls, Jenga stacks, domino runs and crate piles.
 - **Six skies**: Sky Islands, Golden Hour, Frost Ridge (snow), Ash Wastes (embers), Blue Hour and Storm Front (rain, lightning, wet surfaces; rain slows fires).
 - **Eight weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Firebomb (sets wood ablaze; fire spreads and cooks off TNT), Singularity and Meteor Strike.
-- **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace, Gale Force with wind that bends every shot), 1 to 3 stars per level.
+- **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels with a glowing reactor core to knock off for a big bonus, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace, Gale Force with wind that bends every shot), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
 - **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
 - **Daily challenge**: one shared seeded level per day with a streak bonus.

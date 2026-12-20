@@ -454,6 +454,8 @@ export class Game {
   // ---------------------------------------------------------------- level management
 
   clearLevel() {
+    this.removeCore();
+    this.coreBonus = 0;
     if (this.world) {
       this.world.free();
       this.world = null;
@@ -626,6 +628,7 @@ export class Game {
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
       this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
+      if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
     }
     this.totalBlocks = this.blocks.length;
 
@@ -1198,6 +1201,7 @@ export class Game {
     } else if (this.combo % 5 === 0 || pts >= 60) {
       this.ui?.floatText(b.pos, `+${pts}`, this.combo >= 20 ? 'hot' : '');
     }
+    if (b.core) this.coreDestroyed(b);
     if (b.mat === 'tnt') { this.tntHit++; this.mission('tnt'); }
     if (b.mat === 'gold') this.mission('gold');
     if (b.shape === 'wedge' && this.mode !== 'sandbox') this.save.stats.curved = (this.save.stats.curved || 0) + 1;
@@ -1349,6 +1353,59 @@ export class Game {
     this.sandboxSlow = !this.sandboxSlow;
     this.ui?.banner(this.sandboxSlow ? 'SLOW MOTION ON' : 'SLOW MOTION OFF');
     this.ui?.hud.querySelector('[data-act="sb-slow"]')?.classList.toggle('on', this.sandboxSlow);
+  }
+
+  // ---------------------------------------------------------------- boss core
+
+  addCore(b) {
+    b.core = true;
+    const s = b.size;
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(s.x * 1.08, s.y * 1.08, s.z * 1.08),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3df0).multiplyScalar(4), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    shell.renderOrder = 4;
+    this.scene.add(shell);
+    this.core = { b, shell, done: false };
+  }
+
+  updateCore(dt) {
+    const C = this.core;
+    if (!C || C.done) return;
+    const b = C.b;
+    if (!b.alive) { this.coreDestroyed(b); return; }
+    const t = b.body.translation(), r = b.body.rotation();
+    C.shell.position.set(t.x, t.y, t.z);
+    C.shell.quaternion.set(r.x, r.y, r.z, r.w);
+    const k = 0.5 + 0.5 * Math.sin(this.clock.elapsedTime * 4);
+    C.shell.material.opacity = 0.2 + 0.25 * k;
+    C.shell.scale.setScalar(1 + 0.04 * k);
+  }
+
+  removeCore() {
+    const C = this.core;
+    if (!C) return;
+    this.scene.remove(C.shell);
+    C.shell.geometry.dispose(); C.shell.material.dispose();
+    this.core = null;
+  }
+
+  coreDestroyed(b) {
+    const C = this.core;
+    if (!C || C.done) return;
+    C.done = true;
+    const at = C.shell.position.clone();
+    this.removeCore();
+    if (this.state !== 'playing') return;
+    const bonus = Math.round(2500 * (1 + 0.1 * (this.save.upgrades.rank || 0)));
+    this.score += bonus;
+    this.coreBonus = bonus;
+    this.ui?.floatText(at, `CORE +${bonus}`, 'gold');
+    this.ui?.banner('CORE DESTROYED');
+    this.fx.ring(at, 0xff3df0, 7);
+    this.explode(at, 5.5, 26, 'core');
+    this.slowmo(0.3, 1.2);
+    this.shake = Math.max(this.shake, 0.9);
   }
 
   // A falling block punches through the cloud sea: a puff of mist that spreads and rises.
@@ -1811,7 +1868,7 @@ export class Game {
     if (passed) this.audio.win(stars); else this.audio.lose();
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
-      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain,
+      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus,
     });
   }
 
@@ -1970,6 +2027,7 @@ export class Game {
     this.fx.update(sdt);
     if (this.world && this.state !== 'paused' && this.burning?.length) this.updateFire(sdt);
     this.updateFireLight(dt);
+    if (this.core) this.updateCore(dt);
     if (this.wind) this.ui?.updateWind(this);
     this.birds.update(sdt, this.clock.elapsedTime);
     tickWater(this.clock.elapsedTime);

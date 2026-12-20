@@ -553,6 +553,13 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     bl.mat = 'gold';
   }
 
+  // Boss fortresses hide a glowing reactor core in the highest metal-or-stone box.
+  if (boss) {
+    const cand = blocks.filter(b => (b.shape === 'box' || !b.shape) && b.mat !== 'gold' && b.mat !== 'tnt' && Math.min(b.sx, b.sy, b.sz) >= 0.4)
+      .sort((a, b) => (b.y + b.sy / 2) - (a.y + a.sy / 2));
+    if (cand.length) { cand[0].core = true; cand[0].mat = 'metal'; }
+  }
+
   const target = daily ? 0.7 : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0);
   const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
