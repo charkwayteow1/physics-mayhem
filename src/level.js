@@ -132,6 +132,18 @@ function castle(b, opts) {
   const th = opts.towerHeight;
   // corner towers: 2x2 columns of cubes
   for (const [tx, tz] of [[-s, -s], [s, -s], [-s, s], [s, s]]) {
+    if (opts.round) {
+      // round corner turret built from masonry ring segments
+      const start = b.blocks.length;
+      const layers = Math.min(11, Math.round(th * 1.4));
+      const tm = opts.mat === 'metal' ? 'metal' : 'stone';
+      roundTower(b, { R: 1.0, N: 8, layers, mat: tm, floor: 'wood', noCrenel: true });
+      for (let i = start; i < b.blocks.length; i++) { b.blocks[i].x += tx; b.blocks[i].z += tz; }
+      const top = layers * (0.5 + GAP) + 0.22 + GAP;
+      b.add(tx, top, tz, 0.9, 0.8, 0.9, b.pick('tnt'));
+      if (b.rng() < 0.8) b.add(tx, top + 0.8 + GAP, tz, 2.1, 1.7, 2.1, b.pick('tile'), 0, 'roof');
+      continue;
+    }
     for (let l = 0; l < th; l++) {
       for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
         b.add(tx + dx * c, l * (c + GAP), tz + dz * c, c - 0.01, c, c - 0.01, b.pick(opts.mat));
@@ -142,7 +154,7 @@ function castle(b, opts) {
   }
   // walls between towers
   const wh = Math.max(2, th - 2);
-  const span = 2 * s - 2 * c;
+  const span = 2 * s - 2 * (opts.round ? 1.06 : c);
   const bricks = Math.max(1, Math.round(span / 1.1));
   const bw = span / bricks;
   for (const side of [0, 1, 2, 3]) {
@@ -280,7 +292,7 @@ function roundTower(b, opts) {
     y += 0.22 + GAP;
   }
   const off = (layers % 2) * half;
-  for (let i = 0; i < N; i += 2) {
+  if (!opts.noCrenel) for (let i = 0; i < N; i += 2) {
     const a = i * 2 * half + off;
     b.add(Math.cos(a) * rc, y, Math.sin(a) * rc, sx, h * 0.9, sz, b.pick(opts.mat), Math.PI / 2 - a, 'wedge');
   }
@@ -358,7 +370,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'pyramid': radius = pyramid(b, { base: ri(3, 4 + Math.round(d * 3)), mat, hollow: rng() < 0.5 }); break;
     case 'wall': radius = wall(b, { len: ri(4, 6 + Math.round(d * 4)), height: ri(4, 6 + Math.round(d * 6)), mat }); break;
     case 'jenga': radius = jenga(b, { height: ri(8, 12 + Math.round(d * 14)), mat }); break;
-    case 'castle': radius = castle(b, { size: 2.6 + d * 1.6, towerHeight: ri(4, 5 + Math.round(d * 4)), mat, wallMat: palette.primary(), keep: rng() < 0.5 + d * 0.4 ? ri(2, 3 + Math.round(d * 3)) : 0 }); break;
+    case 'castle': radius = castle(b, { size: 2.6 + d * 1.6, towerHeight: ri(4, 5 + Math.round(d * 4)), mat, wallMat: palette.primary(), keep: rng() < 0.5 + d * 0.4 ? ri(2, 3 + Math.round(d * 3)) : 0, round: rng() < 0.5 }); break;
     case 'temple': radius = temple(b, { cols: ri(3, 4 + Math.round(d * 2)), rows: ri(2, 3 + Math.round(d * 2)), levels: ri(1, 2 + Math.round(d * 2)), mat: rng() < 0.6 ? 'stone' : mat, roof: rng() < 0.7 }); break;
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
     case 'pile': radius = pile(b, { grid: ri(3, 3 + Math.round(d * 2)), maxH: ri(3, 4 + Math.round(d * 4)), mat }); break;
