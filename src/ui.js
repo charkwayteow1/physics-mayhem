@@ -1,6 +1,6 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
-import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
@@ -271,6 +271,7 @@ export class UI {
       case 'sandbox': this.showSandbox(); break;
       case 'missions': this.showMissions(); break;
       case 'share': this.share(); break;
+      case 'chest': this.showChest(data.back); break;
       case 'rescue-yes': this.closeModal(); if (!g.buyRescue()) { g.state = 'playing'; g.finishLevel(); } break;
       case 'rescue-no': this.closeModal(); g.state = 'playing'; g.finishLevel(); break;
       case 'claim': {
@@ -343,6 +344,7 @@ export class UI {
       <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
+      ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
@@ -469,6 +471,34 @@ export class UI {
     `);
   }
 
+  chestStrip(gain = 0) {
+    const c = this.save.chest;
+    const pct = (c.stars / CHEST_STARS) * 100;
+    return `<div class="chest-strip">
+      <span class="ci">🎁</span>
+      <div class="cb"><small>Star chest ${gain ? `<em>+${gain}★</em>` : ''}</small><div class="m-bar"><div style="width:${pct}%"></div></div></div>
+      ${c.ready ? `<button class="btn small primary pulse" data-act="chest" data-back="result">Open${c.ready > 1 ? ` (${c.ready})` : ''}</button>` : `<b>${c.stars}/${CHEST_STARS}★</b>`}
+    </div>`;
+  }
+
+  showChest(back = 'menu') {
+    const r = this.game.openChest();
+    if (!r) return back === 'result' ? this.showResult(this.lastResult) : this.showMenu();
+    const more = this.save.chest.ready;
+    this.openModal(`
+      <div class="chest-open">
+        <div class="crate">🎁</div>
+        <div class="burst"></div>
+        <h2 class="win">${r.jackpot ? 'JACKPOT!' : 'STAR CHEST'}</h2>
+        <div class="loot">+${fmt(r.coins)} 🪙</div>
+        ${r.unlock ? `<div class="loot weapon">${r.unlock.icon} ${r.unlock.name} unlocked!</div>` : ''}
+        ${more ? `<button class="btn primary" data-act="chest" data-back="${back}">Open next (${more})</button>` : ''}
+        <button class="btn ${more ? 'ghost' : 'primary'}" data-act="back" data-back="${back === 'result' ? 'result' : ''}">Collect</button>
+      </div>
+    `);
+    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
   showResult(r) {
     this.lastResult = r;
     if (r.rampage) return this.showRampageResult(r);
@@ -492,6 +522,7 @@ export class UI {
         ${r.dailyBonus ? `<div class="coins-row"><span>Daily streak bonus</span><b>incl. ${fmt(r.dailyBonus)} 🪙</b></div>` : ''}
       </div>
       ${ach}
+      ${!r.daily ? this.chestStrip(r.chestGain) : ''}
       ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
       ${this.nextGoal()}
       ${nextBtn}
@@ -502,7 +533,8 @@ export class UI {
         <button class="btn ghost" data-act="menu">Menu</button>
       </div>
     `, 'result');
-    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    if (r.achievements.length && !r.toasted) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    r.toasted = true;
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
 

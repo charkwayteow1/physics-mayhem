@@ -60,6 +60,7 @@ export const ACHIEVEMENTS = [
   { id: 'balloons', name: 'Party Pooper', desc: 'Pop 10 bonus balloons', reward: 700, prog: s => [s.stats.balloons || 0, 10], check: s => (s.stats.balloons || 0) >= 10 },
   { id: 'arch', name: 'Arch Enemy', desc: 'Knock off 150 curved masonry stones', reward: 900, prog: s => [s.stats.curved || 0, 150], check: s => (s.stats.curved || 0) >= 150 },
   { id: 'twist', name: 'Plot Twist', desc: 'Clear 5 twist levels', reward: 1200, prog: s => [s.stats.twists || 0, 5], check: s => (s.stats.twists || 0) >= 5 },
+  { id: 'chests', name: 'Treasure Hunter', desc: 'Open 10 star chests', reward: 1500, prog: s => [s.chest?.opened || 0, 10], check: s => (s.chest?.opened || 0) >= 10 },
   { id: 'oneshot', name: 'One Shot Wonder', desc: 'Clear a level with your first shot', reward: 500, prog: s => [s.stats.oneShot || 0, 1], check: s => s.stats.oneShot >= 1 },
   { id: 'flawless', name: 'Flawless', desc: 'Knock off 100% of a level', reward: 400, prog: s => [s.stats.perfect || 0, 1], check: s => s.stats.perfect >= 1 },
   { id: 'daily3', name: 'Habit Forming', desc: 'Reach a 3 day daily streak', reward: 500, prog: s => [s.daily.streak, 3], check: s => s.daily.streak >= 3 },
@@ -73,3 +74,6 @@ export const ACHIEVEMENTS = [
 export function totalStars(save) {
   return Object.values(save.stars).reduce((a, b) => a + b, 0);
 }
+
+// Stars needed to earn one star chest.
+export const CHEST_STARS = 10;

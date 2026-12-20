@@ -9,7 +9,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './data.js';
+import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS } from './data.js';
 import { generateLevel, hashString, WEDGE_K } from './level.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
@@ -36,6 +36,7 @@ const _dmg = new THREE.Color(0.3, 0.27, 0.24);
 const _c = new THREE.Color();
 const GRAVITY = -14;
 const STEP = 1 / 60;
+
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
 const MAX_FRAGMENTS = 360;
@@ -1749,6 +1750,7 @@ export class Game {
     if (pct >= 0.999) st.perfect++;
     let newBest = false;
     let dailyBonus = 0;
+    let chestGain = 0;
 
     if (this.daily) {
       const today = todayKey();
@@ -1769,6 +1771,8 @@ export class Game {
       const n = this.levelNum;
       if (passed) {
         st.levelsCleared++;
+        chestGain = Math.max(0, stars - (s.stars[n] || 0));
+        this.addChestStars(chestGain);
         s.stars[n] = Math.max(s.stars[n] || 0, stars);
         if (n >= s.level) s.level = n + 1;
       }
@@ -1785,8 +1789,41 @@ export class Game {
     if (passed) this.audio.win(stars); else this.audio.lose();
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
-      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch,
+      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain,
     });
+  }
+
+  // ---------------------------------------------------------------- star chests
+
+  addChestStars(n) {
+    const c = this.save.chest;
+    c.stars += n;
+    while (c.stars >= CHEST_STARS) { c.stars -= CHEST_STARS; c.ready++; }
+  }
+
+  openChest() {
+    const s = this.save, c = s.chest;
+    if (c.ready <= 0) return null;
+    c.ready--;
+    c.opened++;
+    const lvl = Math.max(1, s.level);
+    let coins = Math.round((300 + lvl * 30) * (0.8 + Math.random() * 0.5) / 10) * 10;
+    const jackpot = Math.random() < 0.15;
+    if (jackpot) coins *= 3;
+    // Sometimes a weapon the player could already buy comes free.
+    let unlock = null;
+    const avail = PROJECTILES.filter(p => !s.unlocked[p.id] && (p.unlockLevel || 0) <= lvl);
+    if (avail.length && Math.random() < 0.2) {
+      unlock = avail[Math.floor(Math.random() * avail.length)];
+      s.unlocked[unlock.id] = true;
+    }
+    s.coins += coins;
+    s.stats.coinsEarned += coins;
+    this.audio.coin();
+    const ach = this.checkAchievements();
+    for (const a of ach) this.ui?.toast(`🏆 <b>${a.name}</b> unlocked! +${a.reward}🪙`, 'good');
+    writeSave(s);
+    return { coins, jackpot, unlock };
   }
 
   finishRampage() {
