@@ -442,6 +442,7 @@ export function buildStructure(type, rng, palette, difficulty) {
   return { blocks: b.blocks, radius };
 }
 
+const FIRST_LEVELS = { 1: 'lighthouse', 2: 'roundtower', 3: 'tower' };
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
 const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
 const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
@@ -503,7 +504,9 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   }
   if (boss) structures.push(buildStructure('castle', rng, palette, Math.min(1, difficulty + 0.3)));
   while (structures.length < count + (boss ? 0 : 0)) {
-    const type = pool[Math.floor(rng() * pool.length)];
+    // Hand-picked openers so a new player's first look is a striking build, not a plain stack.
+    const opener = !daily && !only && structures.length === 0 ? FIRST_LEVELS[level] : null;
+    const type = opener || pool[Math.floor(rng() * pool.length)];
     const s = buildStructure(type, rng, palette, difficulty);
     const total = structures.reduce((a, x) => a + x.blocks.length, 0);
     if (total + s.blocks.length > MAX_BLOCKS && structures.length > 0) break;
