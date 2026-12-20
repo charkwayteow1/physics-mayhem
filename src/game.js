@@ -985,12 +985,13 @@ export class Game {
     // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
     this.particles.smoke.mat.uniforms.intensity.value = t.dust ?? 1;
     this.applyWetness();
-    // Night: glass glows like lit windows.
+    // Night and dusk: glass glows like lit windows.
     for (const m of [this.blockMats?.glass, this.fragMats?.glass]) {
       if (!m) continue;
-      m.emissive.set(t.night ? 0xffb35a : 0x000000);
-      m.emissiveIntensity = t.night ? 0.45 : 1;
-      m.emissiveMap = t.night ? (this.windowTex ??= makeWindowTexture()) : null;
+      const glow = t.windows ?? (t.night ? 0.45 : 0);
+      m.emissive.set(glow ? 0xffb35a : 0x000000);
+      m.emissiveIntensity = glow || 1;
+      m.emissiveMap = glow ? (this.windowTex ??= makeWindowTexture()) : null;
       m.needsUpdate = true;
     }
   }
