@@ -913,7 +913,8 @@ export class Game {
     // Player loadout
     const up = this.save.upgrades;
     const endless = rampage || sandbox;
-    this.shotsLeft = endless ? Infinity : L.shots + (up.shots || 0);
+    this.shotsLeft = endless ? Infinity : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
+    if (L.modifier === 'giant' && !endless) this.shotsLeft = Math.max(3, this.shotsLeft);
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
@@ -1177,7 +1178,7 @@ export class Game {
   }
 
   spawnProjectile(type, origin, vel, radiusScale = 1, extra = {}) {
-    const r = type.radius * radiusScale;
+    const r = type.radius * radiusScale * (this.levelData?.modifier === 'giant' ? 1.7 : 1);
     const massMul = 1 + 0.15 * (this.save.upgrades.mass || 0);
     const bd = RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(origin.x, origin.y, origin.z)

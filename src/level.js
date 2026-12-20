@@ -510,6 +510,7 @@ export const MODIFIERS = [
   { id: 'gale', name: 'GALE FORCE', desc: 'Strong wind bends every shot. Watch the gauge.' },
   { id: 'gold', name: 'GOLD RUSH', desc: 'Gold bars everywhere. Knock them off for a fortune.' },
   { id: 'quake', name: 'TREMORS', desc: 'The islands shake every few seconds. Weaken it and let the quake finish the job.' },
+  { id: 'giant', name: 'BIG GUNS', desc: 'Every shot is huge and heavy, but you get two fewer.' },
 ];
 
 export const SANDBOX_KINDS = [
