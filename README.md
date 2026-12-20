@@ -19,7 +19,9 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
 - **So close!**: narrowly miss the target and you can buy two more shots with coins.
 - **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 32 trophies. Progress saves in the browser (localStorage), and Settings can copy a save code to move progress to another device.
-- **Realistic rendering**: physical sky and image-based lighting, five lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
+- **Realistic rendering**: physical sky and image-based lighting, six lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
+- **Adaptive soundtrack**: generative music with pads, arpeggios and bass. Drums swell in when explosions and combos stack up. Synthesised live, so there are no audio files to download.
+- **Ghost trail**: a faint dashed line shows where your last shot flew, so you can correct your aim.
 - **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
 
 ## Controls
@@ -32,7 +34,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 | Pick weapon | 1 to 9 or click the weapon bar | Tap the weapon bar |
 | Split a cluster shot early | Click again | Tap again |
 | Shot cam (camera rides the shot) | C, or Settings | Settings |
-| Photo mode (freeze, frame, save a JPG) | P, or Pause menu | Pause menu |
+| Photo mode (freeze, frame, focus blur, save a JPG) | P, or Pause menu | Pause menu |
 | Pause | Esc | Pause button |
 | Sandbox: rebuild / slow motion | R / T | Bar buttons |
 
@@ -76,6 +78,7 @@ Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (F
 | `src/pbr.js` | Procedural PBR texture generation |
 | `src/particles.js`, `src/fx.js` | Smoke, dust, fire, sparks and debris |
 | `src/audio.js` | Synthesised sound effects (WebAudio, no asset files) |
+| `src/music.js` | Generative soundtrack that intensifies with the action |
 | `src/ui.js`, `src/style.css` | Menus, HUD, shop, trophies |
 | `src/data.js` | Materials, weapons, upgrades, achievements |
 | `src/save.js` | Local save data |
