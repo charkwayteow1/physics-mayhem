@@ -62,6 +62,8 @@ export const ACHIEVEMENTS = [
   { id: 'balloons', name: 'Party Pooper', desc: 'Pop 10 bonus balloons', reward: 700, prog: s => [s.stats.balloons || 0, 10], check: s => (s.stats.balloons || 0) >= 10 },
   { id: 'arch', name: 'Arch Enemy', desc: 'Knock off 150 curved masonry stones', reward: 900, prog: s => [s.stats.curved || 0, 150], check: s => (s.stats.curved || 0) >= 150 },
   { id: 'twist', name: 'Plot Twist', desc: 'Clear 5 twist levels', reward: 1200, prog: s => [s.stats.twists || 0, 5], check: s => (s.stats.twists || 0) >= 5 },
+  { id: 'heavy', name: 'Heavy Artillery', desc: 'Clear a Big Guns level', reward: 600, check: s => (s.stats.giant || 0) >= 1 },
+  { id: 'paint', name: 'Fresh Paint', desc: 'Equip a new cannon finish', reward: 250, check: s => (s.cannonSkin || 'iron') !== 'iron' },
   { id: 'pyro', name: 'Pyromaniac', desc: 'Burn 100 blocks to ash', reward: 1200, prog: s => [s.stats.burned || 0, 100], check: s => (s.stats.burned || 0) >= 100 },
   { id: 'cores', name: 'Core Breaker', desc: 'Destroy 5 boss reactor cores', reward: 2500, prog: s => [s.stats.cores || 0, 5], check: s => (s.stats.cores || 0) >= 5 },
   { id: 'storm', name: 'Storm Chaser', desc: 'Clear a level in the Storm Front', reward: 600, prog: s => [s.stats.storms || 0, 1], check: s => (s.stats.storms || 0) >= 1 },

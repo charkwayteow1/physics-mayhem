@@ -2475,6 +2475,7 @@ export class Game {
     if (passed && this.shotsFired === 1) st.oneShot++;
     if (passed) {
       if (L.modifier) st.twists = (st.twists || 0) + 1;
+      if (L.modifier === 'giant') st.giant = (st.giant || 0) + 1;
       if (this.theme?.rain) st.storms = (st.storms || 0) + 1;
       this.mission('levels');
       this.mission('stars', stars);
