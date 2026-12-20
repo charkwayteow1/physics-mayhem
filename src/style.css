@@ -271,6 +271,7 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 .photo-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(8px); z-index: 30; pointer-events: auto; }
 .photo-bar.hidden { display: none; }
 .photo-bar span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.photo-bar .btn { white-space: nowrap; }
 @media (max-width: 480px) { .photo-bar span { display: none; } }
 .keys-help { color: var(--muted); font-size: 12px; margin: 4px 0 8px; } .keys-help b { color: #fff; }
 
