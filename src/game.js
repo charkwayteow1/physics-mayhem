@@ -1316,7 +1316,11 @@ export class Game {
     }
     this.burning = this.burning.filter(b => b.burn > 0 && b.alive && !b.scored);
     if (Math.random() < dt * 3) this.audio.crack('wood', 0.15);
-    for (const b of toFracture) if (b.alive) this.fractureBlock(b, null);
+    for (const b of toFracture) {
+      if (!b.alive) continue;
+      if (this.mode !== 'sandbox' && this.mode !== 'menu') this.save.stats.burned = (this.save.stats.burned || 0) + 1;
+      this.fractureBlock(b, null);
+    }
   }
 
   popBalloon(b) {
@@ -1400,6 +1404,7 @@ export class Game {
     const bonus = Math.round(2500 * (1 + 0.1 * (this.save.upgrades.rank || 0)));
     this.score += bonus;
     this.coreBonus = bonus;
+    this.save.stats.cores = (this.save.stats.cores || 0) + 1;
     this.ui?.floatText(at, `CORE +${bonus}`, 'gold');
     this.ui?.banner('CORE DESTROYED');
     this.fx.ring(at, 0xff3df0, 7);
@@ -1823,6 +1828,7 @@ export class Game {
     if (passed && this.shotsFired === 1) st.oneShot++;
     if (passed) {
       if (L.modifier) st.twists = (st.twists || 0) + 1;
+      if (this.theme?.rain) st.storms = (st.storms || 0) + 1;
       this.mission('levels');
       this.mission('stars', stars);
     }
