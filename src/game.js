@@ -10,7 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './data.js';
-import { generateLevel, hashString } from './level.js';
+import { generateLevel, hashString, WEDGE_K } from './level.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
 import { Balloons } from './balloons.js';
@@ -23,6 +23,14 @@ import { writeSave, todayKey } from './save.js';
 import { progressMission, missionText } from './missions.js';
 
 const _fwd = new THREE.Vector3(0, 0, -1);
+// Corners of a ring-segment block: outer face (+z) full width, inner face narrower.
+function wedgePoints(sx, sy, sz) {
+  const pts = [];
+  for (const y of [-sy / 2, sy / 2]) {
+    pts.push([-sx / 2, y, sz / 2], [sx / 2, y, sz / 2], [-sx / 2 * WEDGE_K, y, -sz / 2], [sx / 2 * WEDGE_K, y, -sz / 2]);
+  }
+  return pts;
+}
 const _white = new THREE.Color(1, 1, 1);
 const _dmg = new THREE.Color(0.3, 0.27, 0.24);
 const _c = new THREE.Color();
@@ -471,6 +479,18 @@ export class Game {
           if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i) / scale + 0.5, p.getZ(i) / scale);
           else uv.setXY(i, (p.getY(i) + sy / 2) / scale, uv.getX(i) * (Math.PI * sx) / scale);
         }
+      } else if (shape === 'wedge') {
+        g = new ConvexGeometry(wedgePoints(sx, sy, sz).map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+        // planar mapping by dominant normal, like a box
+        const uv = new Float32Array(g.attributes.position.count * 2);
+        const p = g.attributes.position, n = g.attributes.normal;
+        for (let i = 0; i < p.count; i++) {
+          const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+          const [u, v] = ay > ax && ay > az ? [p.getX(i), p.getZ(i)] : ax > az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
+          uv[i * 2] = u / scale + 0.5;
+          uv[i * 2 + 1] = v / scale + 0.5;
+        }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       } else if (shape === 'roof') {
         const pts = [
           new THREE.Vector3(-sx / 2, -sy / 2, -sz / 2), new THREE.Vector3(sx / 2, -sy / 2, -sz / 2),
@@ -499,6 +519,7 @@ export class Game {
 
   colliderFor(shape, sx, sy, sz) {
     if (shape === 'cyl') return RAPIER.ColliderDesc.cylinder(sy / 2, sx / 2);
+    if (shape === 'wedge') return RAPIER.ColliderDesc.convexHull(new Float32Array(wedgePoints(sx, sy, sz).flat()));
     if (shape === 'roof') {
       return RAPIER.ColliderDesc.convexHull(new Float32Array([
         -sx / 2, -sy / 2, -sz / 2, sx / 2, -sy / 2, -sz / 2, -sx / 2, -sy / 2, sz / 2, sx / 2, -sy / 2, sz / 2, 0, sy / 2, 0,

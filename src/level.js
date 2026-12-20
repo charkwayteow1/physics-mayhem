@@ -21,6 +21,8 @@ export function hashString(s) {
 }
 
 const GAP = 0.002;
+// Inner/outer width ratio of a 'wedge' ring segment (see roundTower).
+export const WEDGE_K = 0.72;
 
 class Builder {
   constructor(rng, palette) {
@@ -256,6 +258,35 @@ function stonehenge(b, opts) {
   return R + 0.8;
 }
 
+function roundTower(b, opts) {
+  // A round keep built from staggered rings of curved masonry segments, topped with battlements.
+  const { R, N, layers } = opts;
+  const half = Math.PI / N;
+  const sx = 2 * R * Math.sin(half) * 0.985;
+  const sz = R * (1 - WEDGE_K) * Math.cos(half) * 0.985;
+  const rc = (R * (1 + WEDGE_K) / 2) * Math.cos(half);
+  const h = 0.5;
+  let y = 0;
+  for (let L = 0; L < layers; L++) {
+    const off = (L % 2) * half;
+    for (let i = 0; i < N; i++) {
+      const a = i * 2 * half + off;
+      b.add(Math.cos(a) * rc, y, Math.sin(a) * rc, sx, h, sz, b.pick(opts.mat), Math.PI / 2 - a, 'wedge');
+    }
+    y += h + GAP;
+  }
+  if (opts.floor) {
+    b.add(0, y, 0, R * 2.05, 0.22, R * 2.05, b.pick(opts.floor), 0, 'cyl');
+    y += 0.22 + GAP;
+  }
+  const off = (layers % 2) * half;
+  for (let i = 0; i < N; i += 2) {
+    const a = i * 2 * half + off;
+    b.add(Math.cos(a) * rc, y, Math.sin(a) * rc, sx, h * 0.9, sz, b.pick(opts.mat), Math.PI / 2 - a, 'wedge');
+  }
+  return R + 0.3;
+}
+
 function lighthouse(b, opts) {
   // Stacked stone drums, a glass lantern and a tiled cap
   const n = opts.drums;
@@ -334,6 +365,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
     case 'lighthouse': radius = lighthouse(b, { drums: ri(5, 7 + Math.round(d * 7)), radius: 0.9 + rng() * 0.5, mat: 'stone', band: rng() < 0.5 ? 'tile' : 'wood' }); break;
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
+    case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.6, N: ri(10, 14), layers: ri(5, 7 + Math.round(d * 9)), mat: rng() < 0.75 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
   }
@@ -341,8 +373,8 @@ export function buildStructure(type, rng, palette, difficulty) {
 }
 
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
-const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse'];
+const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower'];
+const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'roundtower'];
 
 const MAX_BLOCKS = 420;
 
@@ -357,6 +389,7 @@ export const SANDBOX_KINDS = [
   { id: 'castle', name: 'Castle', icon: '🏰' },
   { id: 'skyscraper', name: 'Skyscraper', icon: '🏙️' },
   { id: 'tower', name: 'Tower', icon: '🗼' },
+  { id: 'roundtower', name: 'Round keep', icon: '🏯' },
   { id: 'lighthouse', name: 'Lighthouse', icon: '🚨' },
   { id: 'temple', name: 'Temple', icon: '🏛️' },
   { id: 'stonehenge', name: 'Stonehenge', icon: '🪨' },

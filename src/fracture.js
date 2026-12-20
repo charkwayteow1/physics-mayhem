@@ -1,3 +1,4 @@
+import { WEDGE_K } from './level.js';
 // Voronoi fracture of boxes into convex shards, plus box-projected UV helpers.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -86,6 +87,13 @@ export function shapePlanes(shape, size) {
     for (let k = 0; k < 14; k++) {
       const a = (k / 14) * Math.PI * 2;
       planes.push({ n: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d: r });
+    }
+  } else if (shape === 'wedge') {
+    // ring segment: the two sides lean in toward the inner (-z) face
+    const hx = size.x / 2, hz = size.z / 2, ix = hx * WEDGE_K;
+    for (const s of [1, -1]) {
+      const n = new THREE.Vector3(s * 2 * hz, 0, -(hx - ix)).normalize();
+      planes.push({ n, d: n.x * s * hx + n.z * hz });
     }
   } else if (shape === 'roof') {
     const hx = size.x / 2, hy = size.y / 2, hz = size.z / 2;
