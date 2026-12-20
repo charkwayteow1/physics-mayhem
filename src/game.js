@@ -351,6 +351,8 @@ export class Game {
       if (this.state !== 'playing') return;
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
+      if (this.mode === 'sandbox' && (e.key === 'r' || e.key === 'R')) this.sandboxRebuild();
+      if (this.mode === 'sandbox' && (e.key === 't' || e.key === 'T')) this.toggleSandboxSlow();
       if (e.key === ' ') {
         e.preventDefault();
         if (this.hasHover) this.onTap();
@@ -455,7 +457,7 @@ export class Game {
     return RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2);
   }
 
-  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false } = {}) {
+  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null } = {}) {
     if (keep) this.knockedTotal += this.knocked;
     this.clearLevel();
     let seed = daily ? hashString('daily-' + todayKey()) : null;
@@ -464,9 +466,15 @@ export class Game {
       seed = (Math.random() * 1e9) | 0;
       genLevel = Math.min(60, 1 + wave * 3);
     }
-    const L = generateLevel(genLevel, { seed, daily });
+    if (sandbox) {
+      seed = (Math.random() * 1e9) | 0;
+      genLevel = sandbox === 'city' ? 50 : 40;
+    }
+    const L = generateLevel(genLevel, { seed, daily, only: sandbox === 'city' ? null : sandbox });
     if (rampage) L.themeIdx = (wave - 1) % THEMES.length;
-    this.mode = rampage ? 'rampage' : daily ? 'daily' : 'campaign';
+    if (sandbox) L.themeIdx = themeIdx ?? Math.floor(Math.random() * THEMES.length);
+    this.mode = rampage ? 'rampage' : sandbox ? 'sandbox' : daily ? 'daily' : 'campaign';
+    this.sandboxKind = sandbox;
     this.wave = wave;
     this.levelData = L;
     this.levelNum = levelNum;
@@ -518,11 +526,12 @@ export class Game {
 
     // Player loadout
     const up = this.save.upgrades;
-    this.shotsLeft = rampage ? Infinity : L.shots + (up.shots || 0);
+    const endless = rampage || sandbox;
+    this.shotsLeft = endless ? Infinity : L.shots + (up.shots || 0);
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? (rampage ? 1 : p.charges + (up.charges || 0)) : 0;
+      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? (sandbox ? Infinity : rampage ? 1 : p.charges + (up.charges || 0)) : 0;
     }
     if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
@@ -674,8 +683,8 @@ export class Game {
 
   fire() {
     if (this.shotsLeft <= 0 || this.intro) return;
-    if (this.mode === 'rampage') {
-      if (this.time - this.lastFireT < 0.45) return;
+    if (this.mode === 'rampage' || this.mode === 'sandbox') {
+      if (this.time - this.lastFireT < (this.mode === 'sandbox' ? 0.25 : 0.45)) return;
       this.lastFireT = this.time;
     }
     const type = PROJECTILES.find(p => p.id === this.selected);
@@ -997,11 +1006,21 @@ export class Game {
     }
     this.ui?.updateHUD(this);
     const pct = this.knocked / this.totalBlocks;
-    if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing' && this.mode !== 'rampage') {
+    if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing' && this.mode !== 'rampage' && this.mode !== 'sandbox') {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
       this.ui?.updateHUD(this);
     }
+  }
+
+  sandboxRebuild(kind = this.sandboxKind) {
+    this.startLevel(0, { sandbox: kind, themeIdx: this.levelData?.themeIdx });
+  }
+
+  toggleSandboxSlow() {
+    this.sandboxSlow = !this.sandboxSlow;
+    this.ui?.banner(this.sandboxSlow ? 'SLOW MOTION ON' : 'SLOW MOTION OFF');
+    this.ui?.hud.querySelector('[data-act="sb-slow"]')?.classList.toggle('on', this.sandboxSlow);
   }
 
   slowmo(scale, dur) {
@@ -1280,6 +1299,7 @@ export class Game {
   checkEnd(dt) {
     if (this.state !== 'playing') return;
     const pct = this.knocked / this.totalBlocks;
+    if (this.mode === 'sandbox') return;
     if (this.mode === 'rampage') {
       if (this.waveClearT > 0) {
         this.waveClearT -= dt;
@@ -1464,11 +1484,14 @@ export class Game {
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
+    const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : 1;
     if (this.slowmoT > 0) {
       this.slowmoT -= dt;
-      if (this.slowmoT <= 0) this.timeScale = 1;
-    } else if (this.timeScale < 1) {
-      this.timeScale = Math.min(1, this.timeScale + dt * 2);
+      if (this.slowmoT <= 0) this.timeScale = baseScale;
+    } else if (this.timeScale < baseScale) {
+      this.timeScale = Math.min(baseScale, this.timeScale + dt * 2);
+    } else {
+      this.timeScale = baseScale;
     }
     const sdt = dt * this.timeScale;
 

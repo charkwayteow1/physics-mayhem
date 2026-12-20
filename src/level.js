@@ -344,9 +344,25 @@ const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', '
 
 const MAX_BLOCKS = 420;
 
-export function generateLevel(level, { seed = null, daily = false } = {}) {
+export const SANDBOX_KINDS = [
+  { id: 'city', name: 'Mega city', icon: '🌆' },
+  { id: 'castle', name: 'Castle', icon: '🏰' },
+  { id: 'skyscraper', name: 'Skyscraper', icon: '🏙️' },
+  { id: 'tower', name: 'Tower', icon: '🗼' },
+  { id: 'lighthouse', name: 'Lighthouse', icon: '🚨' },
+  { id: 'temple', name: 'Temple', icon: '🏛️' },
+  { id: 'stonehenge', name: 'Stonehenge', icon: '🪨' },
+  { id: 'pyramid', name: 'Pyramid', icon: '🔺' },
+  { id: 'bridge', name: 'Bridge', icon: '🌉' },
+  { id: 'jenga', name: 'Jenga', icon: '🧱' },
+  { id: 'wall', name: 'Wall', icon: '🧱' },
+  { id: 'dominoes', name: 'Dominoes', icon: '🁢' },
+  { id: 'pile', name: 'Crate pile', icon: '📦' },
+];
+
+export function generateLevel(level, { seed = null, daily = false, only = null } = {}) {
   const rng = mulberry32(seed ?? hashString('mayhem-level-' + level));
-  const boss = !daily && level % 10 === 0;
+  const boss = !daily && !only && level % 10 === 0;
   const difficulty = Math.min(1, level / 45);
   const palette = paletteFor(level, rng);
 
@@ -355,6 +371,10 @@ export function generateLevel(level, { seed = null, daily = false } = {}) {
   const pool = level < 5 ? EARLY : level < 12 ? MID : LATE;
 
   const structures = [];
+  if (only) {
+    count = 1;
+    structures.push(buildStructure(only, rng, palette, 0.6 + rng() * 0.4));
+  }
   if (boss) structures.push(buildStructure('castle', rng, palette, Math.min(1, difficulty + 0.3)));
   while (structures.length < count + (boss ? 0 : 0)) {
     const type = pool[Math.floor(rng() * pool.length)];

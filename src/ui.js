@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
 import { THEMES } from './environment.js';
+import { SANDBOX_KINDS } from './level.js';
 import { writeSave, resetSave, todayKey } from './save.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -50,6 +51,11 @@ export class UI {
           <div class="shots"></div>
           <div class="arsenal"></div>
           <button class="finish-btn hidden" data-act="finish">Finish level ▶</button>
+          <div class="sandbox-bar hidden">
+            <button class="btn small" data-act="sb-rebuild" title="Rebuild (R)">↻ Rebuild</button>
+            <button class="btn small" data-act="sb-pick">🧪 Structures</button>
+            <button class="btn small" data-act="sb-slow" title="Slow motion (T)">🐢 Slow-mo</button>
+          </div>
         </div>
       </div>`);
     this.root.appendChild(this.hud);
@@ -60,6 +66,9 @@ export class UI {
       if (a.dataset.act === 'pause') this.showPause();
       if (a.dataset.act === 'finish') this.game.finishLevel();
       if (a.dataset.act === 'fullscreen') this.toggleFullscreen();
+      if (a.dataset.act === 'sb-rebuild') this.game.sandboxRebuild();
+      if (a.dataset.act === 'sb-pick') { this.game.state = 'paused'; this.showSandbox(); }
+      if (a.dataset.act === 'sb-slow') this.game.toggleSandboxSlow();
       if (a.dataset.proj) this.game.selectProjectile(a.dataset.proj);
     });
     this.floatLayer = h('<div class="float-layer"></div>');
@@ -80,17 +89,22 @@ export class UI {
     const L = game.levelData;
     const q = s => this.hud.querySelector(s);
     const ramp = game.mode === 'rampage';
-    q('.lvl').textContent = ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
+    const sb = game.mode === 'sandbox';
+    q('.progress-wrap').classList.toggle('hidden', sb);
+    q('.sandbox-bar').classList.toggle('hidden', !sb);
+    q('.sandbox-bar [data-act="sb-slow"]').classList.toggle('on', !!game.sandboxSlow);
+    q('.lvl').textContent = sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
     q('.theme').textContent = THEMES[L.themeIdx].name;
     q('.tgt').textContent = ramp ? '75% for next wave' : Math.round(L.target * 100) + '%';
     L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; q('.m' + i).classList.toggle('hidden', ramp && i > 0); });
     if (ramp) q('.m0').style.left = '75%';
     q('.timer').classList.toggle('hidden', !ramp);
-    q('.shots').classList.toggle('hidden', ramp);
+    q('.shots').classList.toggle('hidden', ramp || sb);
     if (ramp) this.updateTimer(game);
     this.hud.classList.remove('hidden');
     this.updateHUD(game);
     if (!this.save.seenTutorial) this.showTutorial();
+    else if (sb) this.banner('SANDBOX · INFINITE AMMO');
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
   }
 
@@ -123,7 +137,7 @@ export class UI {
     ars.innerHTML = '';
     PROJECTILES.forEach((p, i) => {
       if (!this.save.unlocked[p.id]) return;
-      const ch = p.charges == null ? '∞' : game.charges[p.id];
+      const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
       const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
         <span class="pi">${p.icon}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
       ars.appendChild(b);
@@ -134,7 +148,7 @@ export class UI {
     combo.classList.toggle('hot', game.combo >= 20);
     q('.combo .x').textContent = 'x' + game.combo;
     const fin = q('.finish-btn');
-    fin.classList.toggle('hidden', !(game.mode !== 'rampage' && game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
+    fin.classList.toggle('hidden', !(game.mode !== 'rampage' && game.mode !== 'sandbox' && game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
     if (!fin.classList.contains('hidden')) fin.textContent = `Finish level · +${game.shotsLeft} shot bonus ▶`;
   }
 
@@ -214,9 +228,12 @@ export class UI {
     switch (act) {
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
       case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
-      case 'retry': this.closeModal(); g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'retry': this.closeModal(); g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
       case 'rampage': this.closeModal(); g.startLevel(0, { rampage: true, wave: 1 }); break;
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
+      case 'sandbox': this.showSandbox(); break;
+      case 'sb-theme': this.sandboxTheme = data.theme === '' ? null : Number(data.theme); this.showSandbox(); break;
+      case 'sb-start': this.closeModal(); g.startLevel(0, { sandbox: data.kind, themeIdx: this.sandboxTheme ?? null }); break;
       case 'levels': this.showLevels(); break;
       case 'shop': this.showShop(data.tab || 'upgrades', data.back); break;
       case 'trophies': this.showTrophies(data.back); break;
@@ -279,9 +296,29 @@ export class UI {
       ${s.level >= 5
         ? `<button class="btn rampage" data-act="rampage">⚡ RAMPAGE <small>${s.rampage.best ? `best ${fmt(s.rampage.best)} · wave ${s.rampage.bestWave}` : 'beat the clock, endless waves'}</small></button>`
         : `<button class="btn" disabled>🔒 Rampage unlocks at level 5</button>`}
+      ${s.level >= 3
+        ? `<button class="btn sandbox" data-act="sandbox">🧪 SANDBOX <small>infinite ammo, pick what to wreck</small></button>`
+        : `<button class="btn" disabled>🔒 Sandbox unlocks at level 3</button>`}
       <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');
+  }
+
+  showSandbox() {
+    const g = this.game;
+    const inGame = g.mode === 'sandbox' && (g.state === 'paused' || g.state === 'playing');
+    const th = this.sandboxTheme ?? null;
+    const themes = [`<button class="chip ${th === null ? 'on' : ''}" data-act="sb-theme" data-theme="">🎲 Random</button>`]
+      .concat(THEMES.map((t, i) => `<button class="chip ${th === i ? 'on' : ''}" data-act="sb-theme" data-theme="${i}">${t.name}</button>`)).join('');
+    const kinds = SANDBOX_KINDS.map(k => `<button class="sb-kind" data-act="sb-start" data-kind="${k.id}"><span>${k.icon}</span>${k.name}</button>`).join('');
+    this.openModal(`
+      <h2>Sandbox</h2>
+      <p class="sub">Infinite ammo with every weapon you own. No score pressure, just wreck things.</p>
+      <div class="chips">${themes}</div>
+      <div class="sb-grid">${kinds}</div>
+      ${inGame ? '<button class="btn primary" data-act="resume">Back to wrecking</button>' : ''}
+      <button class="btn ghost" data-act="menu">Main menu</button>
+    `, 'sandbox-modal');
   }
 
   showPause() {

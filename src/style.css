@@ -180,3 +180,19 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .goal { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: #dfe4ff; background: #ffffff0c; border: 1px dashed var(--line); border-radius: 12px; padding: 8px 10px; text-align: center; }
 .goal.can { border-color: #ffb020aa; background: #ffb02014; }
 .goal .btn { padding: 4px 10px; }
+
+/* Sandbox */
+.btn.sandbox { background: linear-gradient(180deg, #1fb38a, #0f7a5e); border: 0; font-weight: 900; color: #fff; box-shadow: 0 4px 0 #0a4d3b, 0 10px 24px #1fb38a33; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.btn.sandbox small { font-weight: 600; opacity: .85; font-size: 11px; }
+.modal.sandbox-modal { width: min(560px, 100%); }
+.modal .sub { margin: 0; text-align: center; opacity: .75; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.chip { font: inherit; font-size: 12px; font-weight: 700; color: #dfe4ff; background: #ffffff10; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; cursor: pointer; }
+.chip.on { background: #1fb38a; border-color: #1fb38a; color: #fff; }
+.sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.sb-kind { font: inherit; font-weight: 800; font-size: 13px; color: #fff; background: #ffffff0d; border: 1px solid var(--line); border-radius: 14px; padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; transition: transform .12s, background .12s; }
+.sb-kind span { font-size: 26px; }
+.sb-kind:hover { background: #1fb38a33; transform: translateY(-2px); }
+.sandbox-bar { display: flex; gap: 6px; pointer-events: auto; }
+.sandbox-bar .btn { background: rgba(14, 19, 38, 0.72); backdrop-filter: blur(8px); }
+.sandbox-bar .btn.on { background: #1fb38a; }
