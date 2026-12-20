@@ -292,7 +292,7 @@ export class Game {
   updateCannon(dt) {
     const c = this.cannon;
     const show = this.state === 'playing' || this.state === 'paused';
-    c.group.visible = show && !this.intro;
+    c.group.visible = show && !this.intro && !this.chase;
     if (!c.group.visible) return;
     // aim: towards the hovered target, else the screen centre
     if (!this.hasHover) this.pointer.set(0, 0);
@@ -422,6 +422,12 @@ export class Game {
       if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
       if (this.mode === 'sandbox' && (e.key === 'r' || e.key === 'R')) this.sandboxRebuild();
       if (this.mode === 'sandbox' && (e.key === 't' || e.key === 'T')) this.toggleSandboxSlow();
+      if (e.key === 'c' || e.key === 'C') {
+        const st = this.save.settings;
+        st.shotCam = !st.shotCam;
+        this.ui?.toast(`Shot cam ${st.shotCam ? 'on' : 'off'}`);
+        writeSave(this.save);
+      }
       if (e.key === ' ') {
         e.preventDefault();
         if (this.hasHover) this.onTap();
@@ -541,6 +547,7 @@ export class Game {
 
   startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null } = {}) {
     if (keep) this.knockedTotal += this.knocked;
+    if (this.chase) this.endChase(true);
     this.clearLevel();
     let seed = daily ? hashString('daily-' + todayKey()) : null;
     let genLevel = daily ? Math.max(12, Math.min(40, this.save.level + 5)) : levelNum;
@@ -816,6 +823,7 @@ export class Game {
   }
 
   fire() {
+    if (this.chase) { this.endChase(true); return; }
     if (this.shotsLeft <= 0 || this.intro) return;
     if (this.mode === 'rampage' || this.mode === 'sandbox') {
       if (this.time - this.lastFireT < (this.mode === 'sandbox' ? 0.25 : 0.45)) return;
@@ -832,7 +840,8 @@ export class Game {
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
     }
     this.save.stats.shots++;
-    this.spawnProjectile(type, aim.origin, aim.velocity);
+    const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
+    if (this.save.settings.shotCam && this.mode !== 'sandbox' && type.id !== 'meteor') this.startChase(shot);
     if (type.id !== 'cannonball') this.mission('special');
     this.cannon.recoil = 0.35;
     if (type.id !== 'meteor') {
@@ -890,6 +899,61 @@ export class Game {
     this.fx.ring(new THREE.Vector3(t.x, t.y, t.z), 0xb08aff, 2.5);
     this.particles.explosion(new THREE.Vector3(t.x, t.y, t.z), 0.6);
     this.audio.shatter();
+  }
+
+  // ---------------------------------------------------------------- shot cam
+
+  startChase(p) {
+    this.chase = {
+      p, phase: 'follow', t: 0,
+      home: this.camera.position.clone(), homeT: this.controls.target.clone(),
+      look: this.controls.target.clone(), last: p.mesh.position.clone(), from: null,
+    };
+    this.controls.enabled = false;
+  }
+
+  updateChase(dt) {
+    const C = this.chase;
+    C.t += dt;
+    const cam = this.camera;
+    if (C.phase === 'follow') {
+      const p = C.p;
+      if (p.alive && !p.impacted && p.age < 5) {
+        const v = p.body.linvel();
+        const dir = new THREE.Vector3(v.x, v.y, v.z);
+        if (dir.lengthSq() > 1) dir.normalize(); else dir.set(0, 0, -1);
+        C.last.copy(p.mesh.position);
+        const want = C.last.clone().addScaledVector(dir, -4.5).add(new THREE.Vector3(0, 1.4, 0));
+        cam.position.lerp(want, 1 - Math.exp(-dt * (C.t < 0.3 ? 4 : 9)));
+        C.look.lerp(C.last.clone().addScaledVector(dir, 3), 1 - Math.exp(-dt * 10));
+      } else {
+        C.phase = 'hold';
+        C.t = 0;
+        // Pull back a little to watch the impact play out.
+        C.holdPos = cam.position.clone().lerp(C.last, -0.6).add(new THREE.Vector3(0, 1.5, 0));
+      }
+    } else if (C.phase === 'hold') {
+      cam.position.lerp(C.holdPos, 1 - Math.exp(-dt * 3));
+      C.look.lerp(C.last, 1 - Math.exp(-dt * 4));
+      if (C.t > 1.6) { C.phase = 'return'; C.t = 0; C.from = cam.position.clone(); C.fromLook = C.look.clone(); }
+    } else {
+      const k = Math.min(1, C.t / 0.9);
+      const e = k * k * (3 - 2 * k);
+      cam.position.lerpVectors(C.from, C.home, e);
+      C.look.lerpVectors(C.fromLook, C.homeT, e);
+      if (k >= 1) { this.endChase(false); return; }
+    }
+    cam.lookAt(C.look);
+  }
+
+  endChase(snap) {
+    const C = this.chase;
+    if (!C) return;
+    if (snap) this.camera.position.copy(C.home);
+    this.controls.target.copy(C.homeT);
+    this.camera.lookAt(C.homeT);
+    this.chase = null;
+    if (!this.intro) this.controls.enabled = true;
   }
 
   removeProjectile(p) {
@@ -1848,9 +1912,10 @@ export class Game {
     }
     this.particles.update(sdt);
     this.env.update(dt, this.particles, this.camera);
-    if (!this.intro) this.controls.update();
+    if (this.chase) this.updateChase(dt);
+    else if (!this.intro) this.controls.update();
     this.updateAimPreview();
-    if (this.state === 'playing' && !this.hasHover && !this.intro && Math.random() < 0.2) this.computeAim();
+    if (this.state === 'playing' && !this.hasHover && !this.intro && !this.chase && Math.random() < 0.2) this.computeAim();
     this.updateCannon(dt);
     this.save.stats.playTime += dt;
 

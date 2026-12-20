@@ -30,6 +30,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 | Zoom | Scroll | Pinch |
 | Pick weapon | 1 to 8 or click the weapon bar | Tap the weapon bar |
 | Split a cluster shot early | Click again | Tap again |
+| Shot cam (camera rides the shot) | C, or Settings | Settings |
 | Pause | Esc | Pause button |
 | Sandbox: rebuild / slow motion | R / T | Bar buttons |
 
