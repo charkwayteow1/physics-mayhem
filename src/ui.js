@@ -513,17 +513,24 @@ export class UI {
 
   showLevels() {
     const s = this.save;
-    const max = Math.max(s.level + 2, 30);
-    let cells = '';
-    for (let i = 1; i <= max; i++) {
-      const locked = i > s.level;
-      const st = s.stars[i] || 0;
-      cells += `<button class="lvl-cell ${locked ? 'locked' : ''} ${i % 10 === 0 ? 'boss' : ''}" ${locked ? '' : `data-act="play" data-level="${i}"`}>
-        <b>${locked ? '🔒' : i}</b><small>${locked ? '' : '★'.repeat(st) + '☆'.repeat(3 - st)}</small></button>`;
+    const max = Math.ceil(Math.max(s.level + 2, 30) / 10) * 10;
+    const hues = ['#4aa3ff', '#ff9a3c', '#9fd8ff', '#ff5a36', '#8a7dff'];
+    let html = '';
+    for (let c = 0; c < max / 10; c++) {
+      const th = THEMES[c % THEMES.length];
+      const got = Array.from({ length: 10 }, (_, j) => s.stars[c * 10 + j + 1] || 0).reduce((a, b) => a + b, 0);
+      html += `<div class="chapter" style="--hue:${hues[c % hues.length]}"><div class="ch-head"><b>Chapter ${c + 1}</b><span>${th.name}</span><small>★ ${got}/30</small></div><div class="lvl-grid">`;
+      for (let i = c * 10 + 1; i <= c * 10 + 10; i++) {
+        const locked = i > s.level;
+        const st = s.stars[i] || 0;
+        const tag = i % 10 === 0 ? 'BOSS' : i >= 7 && i % 7 === 0 ? 'TWIST' : '';
+        html += `<button class="lvl-cell ${locked ? 'locked' : ''} ${i % 10 === 0 ? 'boss' : ''} ${i === s.level ? 'cur' : ''}" ${locked ? '' : `data-act="play" data-level="${i}"`}>
+          <b>${locked ? '🔒' : i}</b><small>${locked ? '' : '★'.repeat(st) + '☆'.repeat(3 - st)}</small>${tag ? `<i>${tag}</i>` : ''}</button>`;
+      }
+      html += '</div></div>';
     }
-    this.openModal(`<h2>Levels</h2><div class="lvl-grid">${cells}</div><button class="btn ghost" data-act="menu">Back</button>`, 'wide');
-    const cur = this.modal.querySelectorAll('.lvl-cell:not(.locked)');
-    cur[cur.length - 1]?.scrollIntoView({ block: 'center' });
+    this.openModal(`<h2>Levels</h2><div class="chapters">${html}</div><button class="btn ghost" data-act="menu">Back</button>`, 'wide');
+    this.modal.querySelector('.lvl-cell.cur')?.scrollIntoView({ block: 'center' });
   }
 
   showShop(tab = 'upgrades', back = '') {

@@ -136,7 +136,16 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .hint { color: var(--muted); font-size: 13px; text-align: center; }
 .tut { display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #dfe4ff; line-height: 1.4; }
 
-.lvl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; padding: 4px; }
+.chapters { max-height: 62vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 2px; }
+.chapter { border-left: 3px solid var(--hue); padding-left: 10px; }
+.ch-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.ch-head b { font-size: 15px; }
+.ch-head span { color: var(--hue); font-weight: 700; font-size: 13px; }
+.ch-head small { margin-left: auto; color: #ffd34d; font-weight: 700; }
+.lvl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 4px; }
+.lvl-cell { position: relative; }
+.lvl-cell i { position: absolute; top: 3px; right: 4px; font-style: normal; font-size: 8px; font-weight: 900; letter-spacing: .05em; opacity: .7; }
+.lvl-cell.cur { border-color: #ffb020; box-shadow: 0 0 0 2px #ffb02055; }
 .lvl-cell { aspect-ratio: 1; border-radius: 14px; border: 1px solid var(--line); background: #ffffff10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .lvl-cell b { font-size: 20px; }
 .lvl-cell small { color: #ffd34d; font-size: 11px; letter-spacing: 1px; }
