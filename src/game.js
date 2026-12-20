@@ -580,6 +580,7 @@ export class Game {
     this.wind = L.wind || null;
     this.particles.wind = this.wind;
     this.env.wind = this.wind;
+    this.audio.setWeather(this.wind ? Math.min(1, Math.hypot(this.wind.x, this.wind.z) / 5) : 0, !!THEMES[L.themeIdx]?.rain);
     this.world = new RAPIER.World({ x: 0, y: this.gravity, z: 0 });
     this.world.timestep = STEP;
     this.eventQueue = new RAPIER.EventQueue(true);
@@ -1358,6 +1359,7 @@ export class Game {
     const toFracture = [];
     // Big blazes: thin out per-block particles so huge fires stay cheap.
     const thin = Math.min(1, 40 / this.burning.length);
+    if (Math.random() < Math.min(0.5, this.burning.length * 0.04) * dt * 30) this.audio.crackle();
     for (const b of this.burning) {
       if (!b.alive || b.scored) { b.burn = 0; continue; }
       b.burn -= dt * (this.theme?.rain ? 2.2 : 1);

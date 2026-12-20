@@ -51,13 +51,50 @@ export class Audio {
     src.connect(f).connect(g).connect(this.master);
     src.start();
     lfo.start();
-    g.gain.linearRampToValueAtTime(this.enabled ? 0.07 : 0, this.ctx.currentTime + 3);
+    g.gain.linearRampToValueAtTime(this.enabled ? this.windLevel() : 0, this.ctx.currentTime + 3);
     this.wind = g;
+    // Rain hiss layer, silent until a storm level.
+    const rs = this.ctx.createBufferSource();
+    rs.buffer = this.noise;
+    rs.loop = true;
+    rs.playbackRate.value = 0.9;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1400;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 7000;
+    const rg = this.ctx.createGain();
+    rg.gain.value = 0;
+    rs.connect(hp).connect(lp).connect(rg).connect(this.master);
+    rs.start();
+    this.rainGain = rg;
+    this.applyWeather();
+  }
+
+  windLevel() { return 0.07 + 0.11 * (this.weather?.wind || 0); }
+
+  // wind: 0..1 extra gustiness, rain: boolean
+  setWeather(wind = 0, rain = false) {
+    this.weather = { wind, rain };
+    this.applyWeather();
+  }
+
+  applyWeather() {
+    if (!this.ctx || !this.wind) return;
+    const t = this.ctx.currentTime;
+    this.wind.gain.setTargetAtTime(this.enabled ? this.windLevel() : 0, t, 0.8);
+    this.rainGain?.gain.setTargetAtTime(this.enabled && this.weather?.rain ? 0.06 : 0, t, 0.8);
+  }
+
+  crackle() {
+    if (!this.ok) return;
+    this._noise(0.03 + Math.random() * 0.05, { type: 'highpass', freq: 2200 + Math.random() * 2000, gain: 0.05 + Math.random() * 0.07, attack: 0.001 });
   }
 
   setEnabled(on) {
     this.enabled = on;
-    if (this.wind) this.wind.gain.setTargetAtTime(on ? 0.07 : 0, this.ctx.currentTime, 0.3);
+    this.applyWeather();
   }
 
   get ok() {
