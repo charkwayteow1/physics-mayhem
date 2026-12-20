@@ -560,8 +560,11 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     if (cand.length) { cand[0].core = true; cand[0].mat = 'metal'; }
   }
 
-  const target = daily ? 0.7 : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0);
-  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0);
+  // Heavy masonry and metal forts are much harder to shift: ease the target and add a shot.
+  const heavy = blocks.filter(b => b.mat === 'metal' || b.mat === 'stone').length / Math.max(1, blocks.length);
+  const heavyEase = Math.max(0, heavy - 0.4) * 0.3;
+  const target = daily ? 0.7 : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0) - (daily ? 0 : heavyEase);
+  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0) + (heavy > 0.6 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);
   const islands = placed.map(p => ({ x: p.x, z: p.z, r: Math.max(2.2, p.r + margin) }));
