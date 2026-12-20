@@ -9,7 +9,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating, and knocks that don't break a block weaken it for next time.
 - **Fourteen structure types**: Roman aqueducts with true stone arches, towers, castles with round turrets, round keeps built from curved masonry, temples with columns and tiled roofs, skyscrapers, lighthouses, Stonehenge, bridges, pyramids, walls, Jenga stacks, domino runs and crate piles.
 - **Six skies**: Sky Islands, Golden Hour, Frost Ridge (snow), Ash Wastes (embers), Blue Hour and Storm Front (rain, lightning, wet surfaces; rain slows fires).
-- **Eight weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Firebomb (sets wood ablaze; fire spreads and cooks off TNT), Singularity and Meteor Strike.
+- **Nine weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Firebomb (sets wood ablaze; fire spreads and cooks off TNT), Anti-Grav (flips gravity in a bubble so everything floats up and crashes down), Singularity and Meteor Strike.
 - **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels with a glowing reactor core to knock off for a big bonus, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace, Gale Force with wind that bends every shot), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
 - **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
@@ -29,7 +29,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 | Fire at a point | Click | Tap |
 | Orbit camera | Drag | Drag |
 | Zoom | Scroll | Pinch |
-| Pick weapon | 1 to 8 or click the weapon bar | Tap the weapon bar |
+| Pick weapon | 1 to 9 or click the weapon bar | Tap the weapon bar |
 | Split a cluster shot early | Click again | Tap again |
 | Shot cam (camera rides the shot) | C, or Settings | Settings |
 | Photo mode (freeze, frame, save a JPG) | P, or Pause menu | Pause menu |

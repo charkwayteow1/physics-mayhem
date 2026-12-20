@@ -354,7 +354,7 @@ export class Game {
     this.ballGeo = new THREE.SphereGeometry(1, 32, 20);
     this.projMats = {};
     for (const p of PROJECTILES) {
-      const glow = ['drill', 'singularity', 'meteor', 'firebomb'].includes(p.id);
+      const glow = ['drill', 'singularity', 'meteor', 'firebomb', 'antigrav'].includes(p.id);
       this.projMats[p.id] = new THREE.MeshStandardMaterial({
         color: p.color, roughness: glow ? 0.4 : 0.45, metalness: glow ? 0.2 : 0.9,
         map: glow ? null : P.metal.map, normalMap: P.metal.normalMap,
@@ -456,6 +456,7 @@ export class Game {
 
   clearLevel() {
     this.removeCore();
+    this.floating = [];
     this.coreBonus = 0;
     if (this.world) {
       this.world.free();
@@ -913,6 +914,52 @@ export class Game {
     this.fx.ring(new THREE.Vector3(t.x, t.y, t.z), 0xb08aff, 2.5);
     this.particles.explosion(new THREE.Vector3(t.x, t.y, t.z), 0.6);
     this.audio.shatter();
+  }
+
+  // ---------------------------------------------------------------- anti-gravity
+
+  antigrav(pos, radius) {
+    for (const b of this.balloons.hits(pos, radius)) this.popBalloon(b);
+    this.birds.scare(pos, 20);
+    this.fx.ring(pos, 0x3de0ff, radius * 1.4);
+    this.audio.hum(1.6);
+    this.shake = Math.max(this.shake, 0.25);
+    const r2 = radius * radius;
+    const lift = (body, size) => {
+      const t = body.translation();
+      const dx = t.x - pos.x, dy = t.y - pos.y, dz = t.z - pos.z;
+      if (dx * dx + dy * dy + dz * dz > r2) return false;
+      body.setGravityScale(-0.3, true);
+      const m = body.mass();
+      body.applyImpulse({ x: dx * 0.7 * m, y: (1 + Math.random()) * m, z: dz * 0.7 * m }, true);
+      body.applyTorqueImpulse({ x: (Math.random() - 0.5) * m * size, y: (Math.random() - 0.5) * m * size, z: (Math.random() - 0.5) * m * size }, true);
+      this.floating.push({ body, t: 1.1 + Math.random() * 0.4, ref: null });
+      for (let i = 0; i < 2; i++) {
+        this.particles.emit('fire', {
+          x: t.x + (Math.random() - 0.5) * size, y: t.y, z: t.z + (Math.random() - 0.5) * size, vy: 2 + Math.random() * 2,
+          size: 0.18, grow: -0.4, life: 0.9, r: 0.4, g: 0.95, b: 1, r2: 0.1, g2: 0.4, b2: 1, drag: 0.5, lift: 1, fadeIn: 0.02,
+        });
+      }
+      return true;
+    };
+    for (const b of this.blocks) {
+      if (!b.alive) continue;
+      if (lift(b.body, Math.max(b.size.x, b.size.y, b.size.z))) this.floating[this.floating.length - 1].ref = b;
+    }
+    for (const f of this.fragments) {
+      if (f.alive === false || !f.body) continue;
+      if (lift(f.body, 0.3)) this.floating[this.floating.length - 1].ref = f;
+    }
+    this.anyDamage = true;
+  }
+
+  updateFloating(dt) {
+    for (const F of this.floating) {
+      if (F.ref && F.ref.alive === false) { F.t = 0; F.dead = true; continue; }
+      F.t -= dt;
+      if (F.t <= 0 && !F.dead) { F.body.setGravityScale(1, true); F.dead = true; }
+    }
+    this.floating = this.floating.filter(F => !F.dead);
   }
 
   // ---------------------------------------------------------------- photo mode
@@ -1480,6 +1527,7 @@ export class Game {
   // ---------------------------------------------------------------- simulation
 
   physicsStep() {
+    if (this.floating?.length) this.updateFloating(STEP);
     const w = this.world;
     for (const s of this.singularities) {
       s.t += STEP;
@@ -1610,6 +1658,11 @@ export class Game {
           this.removeProjectile(p);
           continue;
         }
+        if (p.type.id === 'antigrav') {
+          this.antigrav(new THREE.Vector3(t.x, t.y, t.z), 4.2);
+          this.removeProjectile(p);
+          continue;
+        }
         if (p.type.id === 'firebomb') {
           this.ignite(new THREE.Vector3(t.x, t.y, t.z), 2.8);
           this.removeProjectile(p);
@@ -1699,6 +1752,7 @@ export class Game {
       else if (p.type.id === 'drill') this.particles.trail(p.mesh.position, 'plasma');
       else if (p.type.id === 'firebomb') this.particles.trail(p.mesh.position, 'fire');
       else if (p.type.id === 'singularity') this.particles.trail(p.mesh.position, 'void');
+      else if (p.type.id === 'antigrav') this.particles.trail(p.mesh.position, 'plasma');
       else if (p.type.id === 'bomb' && Math.random() < 0.7) this.particles.emit('fire', { x: t.x, y: t.y + p.r, z: t.z, vy: 1, size: 0.25, grow: -0.5, life: 0.25, r: 1, g: 0.8, b: 0.3, r2: 1, g2: 0.3, b2: 0, fadeIn: 0.01 });
       else if (!p.impacted && Math.random() < 0.6) this.particles.trail(p.mesh.position, 'air');
     }
@@ -1779,7 +1833,7 @@ export class Game {
       }
       return;
     }
-    const busy = this.projectiles.length > 0 || this.burning.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
+    const busy = this.projectiles.length > 0 || this.burning.length > 0 || this.floating?.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
     if (pct >= 0.999) {
       this.endTimer += dt;
       if (this.endTimer > 1.2) this.finishLevel();
