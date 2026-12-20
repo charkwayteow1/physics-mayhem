@@ -72,6 +72,7 @@ export class Game {
     this.instMeshes = {};
     this.geoCache = new Map();
     this.timeScale = 1;
+    this.gravity = GRAVITY;
     this.slowmoT = 0;
     this.shake = 0;
     this.accum = 0;
@@ -526,7 +527,8 @@ export class Game {
     this.levelNum = levelNum;
     this.daily = daily;
 
-    this.world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
+    this.gravity = GRAVITY * (L.modifier === 'moon' ? 0.4 : 1);
+    this.world = new RAPIER.World({ x: 0, y: this.gravity, z: 0 });
     this.world.timestep = STEP;
     this.eventQueue = new RAPIER.EventQueue(true);
 
@@ -740,7 +742,7 @@ export class Game {
 
     const gScale = type.id === 'drill' ? 0.25 : 1;
     const v = this.speedFor(type);
-    const g = -GRAVITY * gScale;
+    const g = -this.gravity * gScale;
     const diff = target.clone().sub(origin);
     const dx = Math.hypot(diff.x, diff.z);
     const dy = diff.y;
@@ -1190,7 +1192,7 @@ export class Game {
         continue;
       }
       const v = body.linvel();
-      const dvx = v.x - b.pv.x, dvy = v.y - b.pv.y - GRAVITY * STEP, dvz = v.z - b.pv.z;
+      const dvx = v.x - b.pv.x, dvy = v.y - b.pv.y - this.gravity * STEP, dvz = v.z - b.pv.z;
       let dv = Math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
       // Solver jitter inside a loaded stack can swing velocity without any real impact:
       // only count it when the block was actually moving fast before or after.
@@ -1250,7 +1252,7 @@ export class Game {
       if (!p.alive) continue;
       p.age += STEP;
       const v = p.body.linvel();
-      const dv = Math.hypot(v.x - p.pv.x, v.y - p.pv.y - GRAVITY * STEP * p.body.gravityScale(), v.z - p.pv.z);
+      const dv = Math.hypot(v.x - p.pv.x, v.y - p.pv.y - this.gravity * STEP * p.body.gravityScale(), v.z - p.pv.z);
       p.pv = { x: v.x, y: v.y, z: v.z };
       const t = p.body.translation();
       if (!p.impacted && dv > 4) {
@@ -1386,7 +1388,7 @@ export class Game {
     const arr = this.traj.geometry.attributes.position.array;
     const p = aim.origin.clone();
     const v = aim.velocity.clone();
-    const g = GRAVITY * aim.gScale;
+    const g = this.gravity * aim.gScale;
     let n = 0;
     const tTotal = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.05;
     const dt = Math.max(0.01, tTotal / 40);

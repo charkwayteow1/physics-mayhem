@@ -346,6 +346,12 @@ const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', '
 
 const MAX_BLOCKS = 420;
 
+export const MODIFIERS = [
+  { id: 'moon', name: 'MOON GRAVITY', desc: 'Everything falls slowly. Shots fly further.' },
+  { id: 'powder', name: 'POWDER KEG', desc: 'Packed with TNT. Start a chain reaction.' },
+  { id: 'glass', name: 'CRYSTAL PALACE', desc: 'Built almost entirely of glass.' },
+];
+
 export const SANDBOX_KINDS = [
   { id: 'city', name: 'Mega city', icon: '🌆' },
   { id: 'castle', name: 'Castle', icon: '🏰' },
@@ -367,6 +373,13 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   const boss = !daily && !only && level % 10 === 0;
   const difficulty = Math.min(1, level / 45);
   const palette = paletteFor(level, rng);
+  // Every 7th regular level gets a twist to keep things fresh.
+  let modifier = null;
+  if (!daily && !only && !boss && level >= 7 && level % 7 === 0) {
+    modifier = MODIFIERS[Math.floor(level / 7) % MODIFIERS.length].id;
+    if (modifier === 'glass') palette.primary = () => (rng() < 0.85 ? 'glass' : 'ice');
+    if (modifier === 'powder') palette.sprinkle.unshift(['tnt', 0.35]);
+  }
 
   let count = level < 3 ? 1 : Math.min(5, 1 + Math.floor((level - 1) / 5) + (rng() < 0.3 ? 1 : 0));
   if (daily) count = Math.max(3, count);
@@ -440,7 +453,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   const themeIdx = daily ? 1 + (hashString(String(seed)) % 4) : Math.floor((level - 1) / 10) % 5;
 
   return {
-    level, daily, boss, blocks, target, shots, islandRadius, islands, height, themeIdx,
+    level, daily, boss, modifier, blocks, target, shots, islandRadius, islands, height, themeIdx,
     stars: [target, target + (0.95 - target) * 0.5, 0.95],
   };
 }

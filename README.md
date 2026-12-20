@@ -8,7 +8,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 
 - **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating.
 - **Seven weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Singularity and Meteor Strike.
-- **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, 1 to 3 stars per level.
+- **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
 - **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
 - **Daily challenge**: one shared seeded level per day with a streak bonus.

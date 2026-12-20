@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
 import { THEMES } from './environment.js';
-import { SANDBOX_KINDS } from './level.js';
+import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey } from './save.js';
 
@@ -95,7 +95,8 @@ export class UI {
     q('.sandbox-bar').classList.toggle('hidden', !sb);
     q('.sandbox-bar [data-act="sb-slow"]').classList.toggle('on', !!game.sandboxSlow);
     q('.lvl').textContent = sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
-    q('.theme').textContent = THEMES[L.themeIdx].name;
+    const mod = MODIFIERS.find(m => m.id === L.modifier);
+    q('.theme').textContent = THEMES[L.themeIdx].name + (mod ? ' · ' + mod.name.toLowerCase() : '');
     q('.tgt').textContent = ramp ? '75% for next wave' : Math.round(L.target * 100) + '%';
     L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; q('.m' + i).classList.toggle('hidden', ramp && i > 0); });
     if (ramp) q('.m0').style.left = '75%';
@@ -106,6 +107,10 @@ export class UI {
     this.updateHUD(game);
     if (!this.save.seenTutorial) this.showTutorial();
     else if (sb) this.banner('SANDBOX · INFINITE AMMO');
+    else if (mod) {
+      this.banner(mod.name);
+      this.toast(`<b>${mod.name}</b><br><small>${mod.desc}</small>`);
+    }
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
   }
 
