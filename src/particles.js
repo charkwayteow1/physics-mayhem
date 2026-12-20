@@ -138,13 +138,13 @@ export class Particles {
 
   explosion(p, radius) {
     // Fireball core
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 20; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize();
       const sp = radius * (1.2 + Math.random() * 2.2);
       this.emit('fire', {
         x: p.x, y: p.y, z: p.z, vx: d.x * sp, vy: d.y * sp + 1, vz: d.z * sp,
-        size: radius * (0.55 + Math.random() * 0.6), grow: 1.4, life: 0.45 + Math.random() * 0.4,
-        alpha: 1, r: 1, g: 0.85, b: 0.55, r2: 1, g2: 0.25, b2: 0.02, drag: 4.5, lift: 2, fadeIn: 0.02,
+        size: radius * (0.5 + Math.random() * 0.5), grow: 1.2, life: 0.3 + Math.random() * 0.3,
+        alpha: 0.17, r: 1, g: 0.6, b: 0.22, r2: 0.55, g2: 0.08, b2: 0.0, drag: 4.5, lift: 2, fadeIn: 0.02,
       });
     }
     // Sparks
@@ -161,11 +161,11 @@ export class Particles {
     for (let i = 0; i < 22; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).normalize();
       const sp = radius * (0.5 + Math.random() * 1.4);
-      const k = 0.12 + Math.random() * 0.15;
+      const k = 0.06 + Math.random() * 0.08;
       this.emit('smoke', {
         x: p.x + d.x, y: p.y + d.y, z: p.z + d.z, vx: d.x * sp, vy: d.y * sp + 1.2, vz: d.z * sp,
         size: radius * (0.6 + Math.random() * 0.6), grow: 2.4, life: 2.5 + Math.random() * 2.5,
-        alpha: 0.75, r: k, g: k, b: k, r2: 0.35, g2: 0.34, b2: 0.33, drag: 1.6, lift: 1.4, fadeIn: 0.25,
+        alpha: 0.8, r: k * 1.1, g: k, b: k * 0.9, r2: 0.24, g2: 0.22, b2: 0.2, drag: 1.6, lift: 1.4, fadeIn: 0.25,
       });
     }
   }

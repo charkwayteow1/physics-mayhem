@@ -142,7 +142,7 @@ export class Game {
     // bloom so explosions glow but looking toward the sun doesn't white out the whole screen.
     const hp = this.bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace('gl_FragColor = mix( outputColor, texel, alpha );',
-      'vec4 o = mix( outputColor, texel, alpha ); gl_FragColor = vec4( o.rgb * min( 1.0, 30.0 / max( max( o.r, o.g ), max( o.b, 1e-4 ) ) ), o.a );');
+      'vec4 o = mix( outputColor, texel, alpha ); vec3 c = min( max( o.rgb, vec3( 0.0 ) ), vec3( 1e4 ) ); c *= min( 1.0, 30.0 / max( max( c.r, c.g ), max( c.b, 1e-4 ) ) ); gl_FragColor = vec4( c, 1.0 );');
     hp.needsUpdate = true;
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
@@ -648,6 +648,8 @@ export class Game {
   applyTheme(t) {
     this.theme = t;
     this.env.applyTheme(t);
+    // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
+    this.particles.smoke.mat.uniforms.intensity.value = t.dust ?? 1;
   }
 
   buildIslands(islands, extentR) {
