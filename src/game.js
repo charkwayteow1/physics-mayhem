@@ -199,7 +199,8 @@ export class Game {
     this.renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, 1.75));
     this.renderer.shadowMap.enabled = true;
     if (this.env) {
-      this.env.sun.shadow.mapSize.set(low ? 1024 : 4096, low ? 1024 : 4096);
+      const sm = low ? 1024 : this.isTouch ? 2048 : 4096; // phones: a 4K depth map costs a lot of fill rate
+      this.env.sun.shadow.mapSize.set(sm, sm);
       this.env.sun.shadow.map?.dispose();
       this.env.sun.shadow.map = null;
     }
