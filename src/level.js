@@ -39,6 +39,8 @@ class Builder {
     return primary;
   }
   add(x, y, z, sx, sy, sz, mat, rot = 0, shape = 'box') {
+    // Crate labels only make sense on boxes: round columns and roofs stay masonry.
+    if (shape !== 'box' && mat === 'tnt') mat = shape === 'roof' ? 'tile' : 'stone';
     this.blocks.push({ x, y: y + sy / 2 + GAP, z, sx, sy, sz, mat, rot, shape });
   }
 }
@@ -421,7 +423,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
 
   // Gold: convert some of the highest blocks.
   const goldCount = Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
-  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => blocks[i].shape !== 'roof').sort((a, b) => b[0] - a[0]);
+  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => blocks[i].shape === 'box' || !blocks[i].shape).sort((a, b) => b[0] - a[0]);
   for (let k = 0; k < goldCount && k < sorted.length; k++) {
     const bl = blocks[sorted[k * 2 % sorted.length][1]];
     bl.mat = 'gold';
