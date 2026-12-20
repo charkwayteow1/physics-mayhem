@@ -228,3 +228,9 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .rescue-pct { text-align: center; font-size: 15px; opacity: .9; }
 .progress.big { height: 12px; border-radius: 8px; overflow: hidden; background: #ffffff14; position: relative; }
 .progress.big .bar { height: 100%; background: linear-gradient(90deg, #ff7a3c, #ffb020); }
+
+/* First-shot hint */
+.tap-hint { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tap-hint i { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border-radius: 50%; border: 3px solid #ffd15a; box-shadow: 0 0 18px #ffb020aa; animation: tapPulse 1.2s ease-out infinite; }
+.tap-hint span { position: absolute; left: 0; top: 40px; transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-size: 14px; color: #fff; text-shadow: 0 2px 8px #000c; background: #0008; padding: 4px 10px; border-radius: 999px; }
+@keyframes tapPulse { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }

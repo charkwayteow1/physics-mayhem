@@ -160,6 +160,21 @@ export class UI {
 
   tick(dt) {
     const g = this.game;
+    // First-time hint: point at the tower until the player fires once.
+    const hint = g.state === 'playing' && !g.intro && g.mode === 'campaign' && g.levelNum <= 2 && g.shotsFired === 0 && g.time > 1.2 && this.save.stats.shots < 3;
+    if (hint) {
+      if (!this.tapHint) {
+        this.tapHint = h('<div class="tap-hint"><i></i><span>Tap the tower to fire</span></div>');
+        this.floatLayer.appendChild(this.tapHint);
+      }
+      const T = g.controls.target.clone();
+      T.y = Math.max(0.6, g.levelData.height * 0.45);
+      const v = T.project(g.camera);
+      this.tapHint.style.transform = `translate(${(v.x * 0.5 + 0.5) * window.innerWidth}px, ${(-v.y * 0.5 + 0.5) * window.innerHeight}px)`;
+    } else if (this.tapHint) {
+      this.tapHint.remove();
+      this.tapHint = null;
+    }
     if (g.state === 'playing' && g.comboT > 0) {
       const w = 1.4 + 0.35 * (this.save.upgrades.combo || 0);
       this.hud.querySelector('.combo-bar div').style.width = (g.comboT / w * 100) + '%';
