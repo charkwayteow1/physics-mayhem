@@ -657,6 +657,7 @@ export class Game {
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
       this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
+      if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
     }
     this.totalBlocks = this.blocks.length;
@@ -1642,6 +1643,11 @@ export class Game {
         }
       }
       if (t.y < KILL_Y && !b.scored) this.scoreBlock(b, 'knocked');
+      // Dominoes count once they lie flat.
+      if (b.topple && !b.scored && this.shotsFired > 0) {
+        const r = body.rotation();
+        if (1 - 2 * (r.x * r.x + r.z * r.z) < 0.35) this.scoreBlock(b, 'toppled');
+      }
       if (t.y < CLOUD_TOP && !b.splashed) { b.splashed = true; this.cloudSplash(t, Math.max(b.size.x, b.size.y, b.size.z)); }
       if (t.y < -40) {
         b.alive = false;

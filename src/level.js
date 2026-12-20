@@ -214,6 +214,7 @@ function dominoes(b, opts) {
   for (let i = 0; i < n; i++) {
     const h = 1.3 + Math.min(1.2, i * 0.03);
     b.add(x, 0, z, 0.16, h, 0.7 + i * 0.008, b.pick(opts.mat), ang);
+    b.blocks[b.blocks.length - 1].topple = true; // scores when it falls flat, not only when it leaves the island
     x += Math.cos(ang) * 0.68;
     z -= Math.sin(ang) * 0.68;
     ang += turn;
@@ -227,7 +228,9 @@ function pile(b, opts) {
   const c = 0.95;
   for (let i = 0; i < g; i++) {
     for (let j = 0; j < g; j++) {
-      const h = 1 + Math.floor(b.rng() * opts.maxH);
+      // Taller in the middle, lower at the edges, so lone outer columns don't wobble over.
+      const edge = Math.max(Math.abs(i - (g - 1) / 2), Math.abs(j - (g - 1) / 2)) / Math.max(1, (g - 1) / 2);
+      const h = Math.min(5, 1 + Math.floor(b.rng() * opts.maxH * (1 - 0.5 * edge)));
       for (let l = 0; l < h; l++) {
         b.add((i - (g - 1) / 2) * c, l * (c + GAP), (j - (g - 1) / 2) * c, c - 0.02, c, c - 0.02, b.pick(opts.mat));
       }
@@ -376,6 +379,25 @@ function lighthouse(b, opts) {
   return r0 + 0.5;
 }
 
+function pagoda(b, opts) {
+  // Tiers of timber posts under wide, overhanging tiled eaves, capped with a pointed roof
+  const n = opts.tiers;
+  let y = 0, w = opts.width;
+  for (let t = 0; t < n; t++) {
+    w = opts.width * (1 - 0.16 * t);
+    const h = 1.2, pw = 0.34;
+    const inset = w / 2 - pw / 2;
+    const posts = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+    if (w > 2.6) posts.push([0, -1], [0, 1], [-1, 0], [1, 0]);
+    for (const [px, pz] of posts) b.add(px * inset, y, pz * inset, pw, h, pw, b.pick(opts.mat), 0, 'cyl');
+    y += h + GAP;
+    b.add(0, y, 0, w + 0.9, 0.2, w + 0.9, opts.eave);
+    y += 0.2 + GAP;
+  }
+  b.add(0, y, 0, w + 0.9, 0.8 + w * 0.25, w + 0.9, b.pick('tile'), 0, 'roof');
+  return opts.width / 2 + 0.8;
+}
+
 function skyscraper(b, opts) {
   const w = opts.size, floors = opts.floors;
   const ph = 1.5, pw = 0.3, sh = 0.22, gt = 0.1;
@@ -424,7 +446,7 @@ export function buildStructure(type, rng, palette, difficulty) {
   let radius;
   switch (type) {
     case 'tower': radius = tower(b, { floors: ri(3, 4 + Math.round(d * 6)), size: 1.8 + rng() * 1.2, mat }); break;
-    case 'pyramid': radius = pyramid(b, { base: ri(3, 4 + Math.round(d * 3)), mat, hollow: rng() < 0.5 }); break;
+    case 'pyramid': { const base = ri(3, 4 + Math.round(d * 3)); radius = pyramid(b, { base, mat, hollow: rng() < 0.5 && base <= 4 }); break; }
     case 'wall': radius = wall(b, { len: ri(4, 6 + Math.round(d * 4)), height: ri(4, 6 + Math.round(d * 6)), mat }); break;
     case 'jenga': radius = jenga(b, { height: ri(8, 12 + Math.round(d * 14)), mat }); break;
     case 'castle': radius = castle(b, { size: 2.6 + d * 1.6, towerHeight: ri(4, 5 + Math.round(d * 4)), mat, wallMat: palette.primary(), keep: rng() < 0.5 + d * 0.4 ? ri(2, 3 + Math.round(d * 3)) : 0, round: rng() < 0.5 }); break;
@@ -432,6 +454,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
     case 'pile': radius = pile(b, { grid: ri(3, 3 + Math.round(d * 2)), maxH: ri(3, 4 + Math.round(d * 4)), mat }); break;
     case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
+    case 'pagoda': radius = pagoda(b, { tiers: ri(3, 4 + Math.round(d * 3)), width: 2.6 + rng() * 0.8 + d * 0.6, mat: rng() < 0.7 ? 'wood' : mat, eave: rng() < 0.6 ? 'tile' : 'wood' }); break;
     case 'lighthouse': radius = lighthouse(b, { drums: ri(5, 7 + Math.round(d * 7)), radius: 0.9 + rng() * 0.5, mat: 'stone', band: rng() < 0.5 ? 'tile' : 'wood' }); break;
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
     case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.5, N: ri(10, 13), layers: ri(4, 6 + Math.round(d * 6)), mat: rng() < 0.5 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
@@ -444,8 +467,8 @@ export function buildStructure(type, rng, palette, difficulty) {
 
 const FIRST_LEVELS = { 1: 'lighthouse', 2: 'roundtower', 3: 'tower' };
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
-const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const MID = ['pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const LATE = ['pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
 
 const MAX_BLOCKS = 420;
 
@@ -462,6 +485,7 @@ export const SANDBOX_KINDS = [
   { id: 'skyscraper', name: 'Skyscraper', icon: '🏙️' },
   { id: 'tower', name: 'Tower', icon: '🗼' },
   { id: 'roundtower', name: 'Round keep', icon: '🏯' },
+  { id: 'pagoda', name: 'Pagoda', icon: '🏯' },
   { id: 'lighthouse', name: 'Lighthouse', icon: '🚨' },
   { id: 'temple', name: 'Temple', icon: '🏛️' },
   { id: 'stonehenge', name: 'Stonehenge', icon: '🪨' },
@@ -555,7 +579,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
 
   // Gold: convert some of the highest blocks.
   const goldCount = Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
-  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => blocks[i].shape === 'box' || !blocks[i].shape).sort((a, b) => b[0] - a[0]);
+  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => (blocks[i].shape === 'box' || !blocks[i].shape) && Math.max(blocks[i].sx, blocks[i].sz) < 1.8).sort((a, b) => b[0] - a[0]);
   for (let k = 0; k < goldCount && k < sorted.length; k++) {
     const bl = blocks[sorted[k * 2 % sorted.length][1]];
     bl.mat = 'gold';
