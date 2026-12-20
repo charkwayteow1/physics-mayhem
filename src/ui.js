@@ -751,6 +751,10 @@ export class UI {
         <div><b>${fmt(st.oneShot)}</b><small>one-shot clears</small></div>
         <div><b>${fmt(s.chest?.opened || 0)}</b><small>chests opened</small></div>
         <div><b>${fmt(st.coinsEarned)}</b><small>coins earned</small></div>
+        <div><b>${fmt(st.tricks || 0)}</b><small>trick shots</small></div>
+        <div><b>${fmt(st.collapses || 0)}</b><small>collapses</small></div>
+        <div><b>${fmt(st.burned || 0)}</b><small>blocks burned</small></div>
+        <div><b>${fmt(st.cores || 0)}</b><small>cores destroyed</small></div>
       </div>
       <div class="trophy-list">${list}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
