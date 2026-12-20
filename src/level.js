@@ -398,6 +398,36 @@ function pagoda(b, opts) {
   return opts.width / 2 + 0.8;
 }
 
+// House of cards: rows of leaning A-frames, each row capped by a flat card that carries the next.
+function houseOfCards(b, opts) {
+  const h = 1.5, t = 0.18, dep = 1.1, th = 0.22; // card height, thickness, depth, lean (rad)
+  const sn = Math.sin(th), cs = Math.cos(th);
+  const cx = sn * h / 2 + cs * t / 2, cy = cs * h / 2 + sn * t / 2;
+  const w = 2 * (sn * h + cs * t);
+  const apex = cs * h + sn * t;
+  const pitch = w + 0.06;
+  const qL = [0, 0, Math.sin(-th / 2), Math.cos(-th / 2)], qR = [0, 0, Math.sin(th / 2), Math.cos(th / 2)];
+  let y0 = 0;
+  for (let row = 0, n = opts.base; n >= 1; row++, n--) {
+    const x0 = -((n - 1) * pitch) / 2;
+    for (let k = 0; k < n; k++) {
+      const x = x0 + k * pitch;
+      // Both cards of a frame share one material: mismatched weight or grip makes the pair slide apart.
+      // Light cards only (wood, the odd TNT): heavy or slippery ones slide out from under the deck.
+      const m = b.pick('wood') === 'tnt' ? 'tnt' : 'wood';
+      b.addOriented(x - cx, y0 + cy + 0.004, 0, t, h, dep, m, qL);
+      b.addOriented(x + cx, y0 + cy + 0.004, 0, t, h, dep, m, qR);
+    }
+    if (n === 1) break;
+    // Deck across this row's apexes.
+    const len = (n - 1) * pitch + 0.7;
+    b.add(0, y0 + apex + 0.01, 0, len, t, dep, opts.deck);
+    b.blocks[b.blocks.length - 1].nogold = true; // a heavy gold deck would crush the frames
+    y0 += apex + 0.01 + t + GAP;
+  }
+  return (opts.base * pitch) / 2 + 0.6;
+}
+
 function skyscraper(b, opts) {
   const w = opts.size, floors = opts.floors;
   const ph = 1.5, pw = 0.3, sh = 0.22, gt = 0.1;
@@ -448,7 +478,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'tower': radius = tower(b, { floors: ri(3, 4 + Math.round(d * 6)), size: 1.8 + rng() * 1.2, mat }); break;
     case 'pyramid': { const base = ri(3, 4 + Math.round(d * 3)); radius = pyramid(b, { base, mat, hollow: rng() < 0.5 && base <= 4 }); break; }
     case 'wall': radius = wall(b, { len: ri(4, 6 + Math.round(d * 4)), height: ri(4, 6 + Math.round(d * 6)), mat }); break;
-    case 'jenga': radius = jenga(b, { height: ri(8, 12 + Math.round(d * 14)), mat }); break;
+    case 'jenga': radius = jenga(b, { height: ri(8, 12 + Math.round(Math.min(1, d) * 8)), mat }); break;
     case 'castle': radius = castle(b, { size: 2.6 + d * 1.6, towerHeight: ri(4, 5 + Math.round(d * 4)), mat, wallMat: palette.primary(), keep: rng() < 0.5 + d * 0.4 ? ri(2, 3 + Math.round(d * 3)) : 0, round: rng() < 0.5 }); break;
     case 'temple': radius = temple(b, { cols: ri(3, 4 + Math.round(d * 2)), rows: ri(2, 3 + Math.round(d * 2)), levels: ri(1, 2 + Math.round(d * 2)), mat: rng() < 0.6 ? 'stone' : mat, roof: rng() < 0.7 }); break;
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
@@ -459,6 +489,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
     case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.5, N: ri(10, 13), layers: ri(4, 6 + Math.round(d * 6)), mat: rng() < 0.5 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
     case 'aqueduct': radius = aqueduct(b, { R: 1.3 + rng() * 0.5, N: rng() < 0.5 ? 7 : 9, arches: ri(2, 3 + Math.round(d * 2)), pierH: 0.8 + rng() * 1.4 + d, mat: 'stone', pier: 'stone', deck: rng() < 0.5 ? 'wood' : 'stone' }); break;
+    case 'cards': radius = houseOfCards(b, { base: ri(3, 3 + Math.round(d * 2)), deck: 'wood' }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
   }
@@ -467,8 +498,8 @@ export function buildStructure(type, rng, palette, difficulty) {
 
 const FIRST_LEVELS = { 1: 'lighthouse', 2: 'roundtower', 3: 'tower' };
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
-const MID = ['pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
-const LATE = ['pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const MID = ['cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const LATE = ['cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
 
 const MAX_BLOCKS = 420;
 
@@ -498,6 +529,7 @@ export const SANDBOX_KINDS = [
   { id: 'wall', name: 'Wall', icon: '🧱' },
   { id: 'dominoes', name: 'Dominoes', icon: '🁢' },
   { id: 'pile', name: 'Crate pile', icon: '📦' },
+  { id: 'cards', name: 'House of cards', icon: '🃏' },
 ];
 
 export function generateLevel(level, { seed = null, daily = false, only = null } = {}) {
@@ -581,7 +613,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
 
   // Gold: convert some of the highest blocks.
   const goldCount = modifier === 'gold' ? Math.min(16, 7 + Math.floor(level / 6)) : Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
-  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => (blocks[i].shape === 'box' || !blocks[i].shape) && Math.max(blocks[i].sx, blocks[i].sz) < 1.8).sort((a, b) => b[0] - a[0]);
+  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => (blocks[i].shape === 'box' || !blocks[i].shape) && !blocks[i].q && !blocks[i].nogold && Math.max(blocks[i].sx, blocks[i].sz) < 1.8).sort((a, b) => b[0] - a[0]);
   for (let k = 0; k < goldCount && k < sorted.length; k++) {
     const bl = blocks[sorted[k * 2 % sorted.length][1]];
     bl.mat = 'gold';
