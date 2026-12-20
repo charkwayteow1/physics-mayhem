@@ -306,9 +306,9 @@ export class Game {
       mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
     } else {
       mats.glass = new THREE.MeshPhysicalMaterial({
-        color: 0xffffff, transmission: 1, roughness: 0.04, metalness: 0, ior: 1.52, thickness: 0.35,
-        attenuationColor: new THREE.Color(0x8fd6e8), attenuationDistance: 1.6, normalMap: P.glass.normalMap,
-        normalScale: new THREE.Vector2(0.3, 0.3), specularIntensity: 1, envMapIntensity: 1.4,
+        color: 0xffffff, transmission: 1, roughness: 0.03, metalness: 0, ior: 1.52, thickness: 0.6,
+        attenuationColor: new THREE.Color(0x5fbfbf), attenuationDistance: 0.7, normalMap: P.glass.normalMap,
+        normalScale: new THREE.Vector2(0.3, 0.3), specularIntensity: 1, envMapIntensity: 1.1,
       });
       mats.ice = new THREE.MeshPhysicalMaterial({
         color: 0xe8f8ff, transmission: 0.9, roughnessMap: P.ice.ormMap, roughness: 1, metalness: 0, ior: 1.31, thickness: 0.8,
