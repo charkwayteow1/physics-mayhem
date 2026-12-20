@@ -60,7 +60,7 @@ export class FX {
 
   ring(pos, color, size) {
     const rm = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32), rm);
+    const ring = new THREE.Mesh(this.ringGeo ??= new THREE.RingGeometry(0.8, 1, 32), rm);
     ring.position.copy(pos);
     ring.rotation.x = -Math.PI / 2;
     this.scene.add(ring);
@@ -106,7 +106,6 @@ export class FX {
       if (t >= 1) {
         this.scene.remove(f.mesh);
         f.mesh.material.dispose();
-        if (f.ring) f.mesh.geometry.dispose();
         this.flashes.splice(i, 1);
       }
     }

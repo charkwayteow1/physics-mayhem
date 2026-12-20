@@ -6,17 +6,30 @@ function softTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d');
-  // Lumpy smoke puff: several overlapping radial gradients
-  for (let i = 0; i < 14; i++) {
-    const x = s / 2 + (Math.random() - 0.5) * s * 0.35;
-    const y = s / 2 + (Math.random() - 0.5) * s * 0.35;
-    const r = s * (0.18 + Math.random() * 0.2);
+  // Billowing puff: a few big lobes for the silhouette, then many small ones for cauliflower detail.
+  const blob = (x, y, r, a) => {
     const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, 'rgba(255,255,255,0.35)');
+    grd.addColorStop(0, `rgba(255,255,255,${a})`);
+    grd.addColorStop(0.6, `rgba(255,255,255,${a * 0.45})`);
     grd.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grd;
     g.fillRect(0, 0, s, s);
+  };
+  for (let i = 0; i < 9; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.random() * s * 0.16;
+    blob(s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, s * (0.2 + Math.random() * 0.14), 0.3);
   }
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * s * 0.3;
+    blob(s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, s * (0.05 + Math.random() * 0.07), 0.22);
+  }
+  // Fade the square's corners so no lobe gets clipped by the sprite edge.
+  g.globalCompositeOperation = 'destination-in';
+  const m = g.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.5);
+  m.addColorStop(0, 'rgba(0,0,0,1)');
+  m.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = m;
+  g.fillRect(0, 0, s, s);
   const t = new THREE.CanvasTexture(c);
   return t;
 }
@@ -45,6 +58,7 @@ const VERT = `
 const FRAG = `
   uniform sampler2D map;
   uniform float intensity;
+  uniform float lit;
   varying float vAlpha;
   varying vec3 vColor;
   varying float vRot;
@@ -54,7 +68,9 @@ const FRAG = `
     float s = sin(vRot), co = cos(vRot);
     vec2 uv = vec2(c.x * co - c.y * s, c.x * s + c.y * co) + 0.5;
     vec4 t = texture2D(map, uv);
-    gl_FragColor = vec4(vColor * intensity, t.a * vAlpha);
+    // Cheap volume shading for smoke: lit from above, dense cores darker than wispy edges.
+    float shade = mix(1.0, (1.12 - c.y * 0.7) * mix(1.1, 0.78, smoothstep(0.1, 0.7, t.a)), lit);
+    gl_FragColor = vec4(vColor * intensity * shade, t.a * vAlpha);
     if (gl_FragColor.a < 0.003) discard;
     #include <fog_fragment>
   }
@@ -75,7 +91,7 @@ class Layer {
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.color, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('rot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: tex }, scale: { value: 600 }, intensity: { value: blending === THREE.AdditiveBlending ? 8 : 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: tex }, scale: { value: 600 }, intensity: { value: blending === THREE.AdditiveBlending ? 8 : 1 }, lit: { value: blending === THREE.AdditiveBlending ? 0 : 1 } }]),
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
