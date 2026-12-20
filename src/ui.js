@@ -413,6 +413,42 @@ export class UI {
     `, 'menu');
   }
 
+  momentHtml() {
+    const src = this.game.momentURL?.();
+    return src ? `<button class="moment" data-act="share" title="Share this moment"><img src="${src}" alt="Your biggest moment"><span>📸 Best moment · tap to share</span></button>` : '';
+  }
+
+  // The best-moment frame with a caption bar, as a JPEG blob for sharing.
+  async momentCard(r) {
+    const S = this.game.snap;
+    if (!S?.canvas) return null;
+    const src = S.canvas, w = src.width, bar = 64;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = src.height + bar;
+    const x = c.getContext('2d');
+    x.drawImage(src, 0, 0);
+    const g = x.createLinearGradient(0, src.height, 0, c.height);
+    g.addColorStop(0, '#141a33');
+    g.addColorStop(1, '#0b0f22');
+    x.fillStyle = g;
+    x.fillRect(0, src.height, w, bar);
+    x.textBaseline = 'middle';
+    x.font = '900 26px Inter, system-ui, sans-serif';
+    const y = src.height + bar / 2;
+    x.fillStyle = '#fff';
+    x.fillText('PHYSICS', 16, y);
+    const pw = x.measureText('PHYSICS ').width;
+    x.fillStyle = '#ffb020';
+    x.fillText('MAYHEM', 16 + pw, y);
+    x.font = '800 20px Inter, system-ui, sans-serif';
+    x.textAlign = 'right';
+    x.fillStyle = '#fff';
+    const right = r.rampage ? `Wave ${r.wave} · ${fmt(r.score)}` : `${r.daily ? 'Daily' : `Level ${this.game.levelNum}`} · ${r.stars ? '★'.repeat(r.stars) + ' ' : ''}${fmt(r.finalScore)}`;
+    x.fillText(right, w - 16, y);
+    return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
+  }
+
   async share() {
     const r = this.lastResult;
     if (!r) return;
@@ -423,6 +459,12 @@ export class UI {
         ? `I scored ${fmt(r.finalScore)} on today's Physics Mayhem daily challenge (${Math.floor(r.pct * 100)}% destroyed). Can you beat it?`
         : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem ${'⭐'.repeat(r.stars)} ${fmt(r.finalScore)} points.`;
     try {
+      const blob = navigator.canShare ? await this.cardBlob : null;
+      const files = blob ? [new File([blob], 'physics-mayhem.jpg', { type: 'image/jpeg' })] : null;
+      if (files && navigator.canShare({ files })) {
+        await navigator.share({ title: 'Physics Mayhem', text: `${text} ${url}`, files });
+        return;
+      }
       if (navigator.share) {
         await navigator.share({ title: 'Physics Mayhem', text, url });
         return;
@@ -609,6 +651,8 @@ export class UI {
 
   showResult(r) {
     this.lastResult = r;
+    // Build the share card now so tapping Share can call navigator.share straight away.
+    this.cardBlob = this.momentCard(r).catch(() => null);
     if (r.rampage) return this.showRampageResult(r);
     const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
     const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
@@ -620,6 +664,7 @@ export class UI {
     this.openModal(`
       <h2 class="${r.passed ? 'win' : 'lose'}">${r.daily ? 'DAILY COMPLETE' : r.passed ? (r.boss ? 'FORTRESS DESTROYED!' : 'LEVEL CLEARED!') : 'NOT QUITE…'}</h2>
       <div class="stars">${starsHtml}</div>
+      ${this.momentHtml()}
       <div class="result-rows">
         <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
         <div><span>Destruction score</span><b>${fmt(r.score)}</b></div>
@@ -653,6 +698,7 @@ export class UI {
     this.openModal(`
       <h2 class="win">TIME'S UP!</h2>
       <div class="big-wave">WAVE ${r.wave}</div>
+      ${this.momentHtml()}
       <div class="result-rows">
         <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
         <div><span>Best combo</span><b>x${r.bestCombo}</b></div>

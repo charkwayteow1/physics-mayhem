@@ -24,6 +24,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Adaptive soundtrack**: generative music with pads, arpeggios and bass. Drums swell in when explosions and combos stack up. Synthesised live, so there are no audio files to download.
 - **Trick shots**: style bonuses for Multi-Island hits, Avalanches (half the structure in one shot), Chain Reactions (4+ TNT), Long Shots from far away and Clean Sweeps that empty an island.
 - **Ghost trail**: a faint dashed line shows where your last shot flew, so you can correct your aim.
+- **Best moment**: the game grabs a frame at the peak of your biggest blast. It shows on the results card, and Share sends it as a captioned picture on phones.
 - **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
 
 ## Controls

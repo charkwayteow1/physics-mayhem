@@ -899,10 +899,12 @@ export class Game {
       this.glassHit = 0;
       this.shotsFired = 0;
       this.timeLeft = 60;
+      this.snap = { gain: 0, hist: [], next: 0, canvas: null };
     }
     this.lastShotT = 0;
     this.lastFireT = -1;
     this.time = 0;
+    if (this.snap) { this.snap.hist = []; this.snap.next = 0; }
     this.endTimer = 0;
     this.waveClearT = 0;
     this.targetReachedAnnounced = false;
@@ -1396,6 +1398,37 @@ export class Game {
     this.dofOn = !this.dofOn;
     this.updateDof();
     return this.dofOn;
+  }
+
+  // Keep a frame of the level's biggest moment: whenever the points scored in the last
+  // ~0.8 s beat the best burst so far, copy the frame we just rendered (before the browser
+  // composites, so no preserveDrawingBuffer is needed). Shown on the results card and shared.
+  captureMoment() {
+    const S = this.snap;
+    if (!S || this.state !== 'playing' || this.photo || this.mode === 'sandbox') return;
+    const h = S.hist;
+    h.push(this.time, this.score);
+    while (h.length > 2 && this.time - h[0] > 0.8) h.splice(0, 2);
+    const gain = this.score - h[1];
+    if (gain < 120 || gain < S.gain * 1.15 || this.time < S.next) return;
+    S.gain = gain;
+    S.next = this.time + 0.3;
+    const src = this.renderer.domElement;
+    const w = 640, hh = Math.round(w * src.height / src.width);
+    if (!S.canvas || S.canvas.height !== hh) {
+      S.canvas = document.createElement('canvas');
+      S.canvas.width = w;
+      S.canvas.height = hh;
+    }
+    S.canvas.getContext('2d').drawImage(src, 0, 0, w, hh);
+    S.url = null;
+  }
+
+  momentURL() {
+    const S = this.snap;
+    if (!S?.canvas) return null;
+    S.url ??= S.canvas.toDataURL('image/jpeg', 0.85);
+    return S.url;
   }
 
   savePhoto() {
@@ -2657,6 +2690,7 @@ export class Game {
       this.updateShockwave(sdt);
     }
     this.composer.render(dt);
+    this.captureMoment();
     cam.position.copy(saved);
 
     this.ui?.tick(dt);
