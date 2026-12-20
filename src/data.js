@@ -57,6 +57,8 @@ export const ACHIEVEMENTS = [
   { id: 'stars100', name: 'Constellation', desc: 'Earn 100 stars', reward: 1500, check: s => totalStars(s) >= 100 },
   { id: 'collapse', name: 'Timber!', desc: 'Trigger 25 big collapses', reward: 600, check: s => (s.stats.collapses || 0) >= 25 },
   { id: 'balloons', name: 'Party Pooper', desc: 'Pop 10 bonus balloons', reward: 700, check: s => (s.stats.balloons || 0) >= 10 },
+  { id: 'arch', name: 'Arch Enemy', desc: 'Knock off 150 curved masonry stones', reward: 900, check: s => (s.stats.curved || 0) >= 150 },
+  { id: 'twist', name: 'Plot Twist', desc: 'Clear 5 twist levels', reward: 1200, check: s => (s.stats.twists || 0) >= 5 },
   { id: 'oneshot', name: 'One Shot Wonder', desc: 'Clear a level with your first shot', reward: 500, check: s => s.stats.oneShot >= 1 },
   { id: 'flawless', name: 'Flawless', desc: 'Knock off 100% of a level', reward: 400, check: s => s.stats.perfect >= 1 },
   { id: 'daily3', name: 'Habit Forming', desc: 'Reach a 3 day daily streak', reward: 500, check: s => s.daily.streak >= 3 },

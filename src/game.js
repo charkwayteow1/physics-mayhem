@@ -1104,6 +1104,7 @@ export class Game {
     }
     if (b.mat === 'tnt') { this.tntHit++; this.mission('tnt'); }
     if (b.mat === 'gold') this.mission('gold');
+    if (b.shape === 'wedge' && this.mode !== 'sandbox') this.save.stats.curved = (this.save.stats.curved || 0) + 1;
     if (how === 'shattered') { this.glassHit++; this.mission('glass'); }
     if (this.combo > 1 && this.combo % 3 === 0) this.audio.combo(this.combo);
     // Big collapse: many blocks lost in a short window gets a dramatic slow-motion beat
@@ -1533,6 +1534,9 @@ export class Game {
       return;
     }
     this.state = 'result';
+    // slow cinematic orbit around the wreckage behind the results card
+    this.controls.autoRotate = true;
+    this.controls.autoRotateSpeed = 0.6;
     if (this.mode === 'rampage') return this.finishRampage();
     const passed = pct >= L.target;
     let stars = 0;
@@ -1552,6 +1556,7 @@ export class Game {
     st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
     if (passed && this.shotsFired === 1) st.oneShot++;
     if (passed) {
+      if (L.modifier) st.twists = (st.twists || 0) + 1;
       this.mission('levels');
       this.mission('stars', stars);
     }
