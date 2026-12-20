@@ -63,6 +63,8 @@ To embed it inside an existing page, use an iframe:
 
 No special server headers are needed; the physics engine's WebAssembly is bundled inline.
 
+Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (Facebook, X) only read absolute URLs, so once you know the final address, change it to the full URL, for example `https://yoursite.com/game/og-image.jpg`.
+
 ## Project layout
 
 | File | Purpose |
