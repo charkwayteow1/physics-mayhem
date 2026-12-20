@@ -23,6 +23,9 @@ import { writeSave, todayKey } from './save.js';
 import { progressMission, missionText } from './missions.js';
 
 const _fwd = new THREE.Vector3(0, 0, -1);
+const _white = new THREE.Color(1, 1, 1);
+const _dmg = new THREE.Color(0.3, 0.27, 0.24);
+const _c = new THREE.Color();
 const GRAVITY = -14;
 const STEP = 1 / 60;
 const BASE_SPEED = 30;
@@ -552,6 +555,8 @@ export class Game {
     }
     for (const [key, g] of groups) {
       const im = new THREE.InstancedMesh(g.geo, this.blockMats[g.mat], g.n);
+      for (let i = 0; i < g.n; i++) im.setColorAt(i, _white);
+      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = true;
       im.receiveShadow = true;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -591,6 +596,7 @@ export class Game {
     if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
+    this.anyDamage = false;
     if (!keep) {
       this.knockedTotal = 0;
       this.score = 0;
@@ -1208,6 +1214,15 @@ export class Game {
           toFracture.push([b, this.nearestProjectile(t, 1.5)]);
           continue;
         }
+        // Hard knocks that don't break a block still weaken it: it darkens and cracks sooner next time.
+        if (F && dv > F.dv * 0.45 && this.shotsFired > 0) {
+          b.damage = (b.damage || 0) + (dv / F.dv) * 0.45;
+          this.anyDamage = true;
+          if (b.damage >= 1 && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
+            toFracture.push([b, this.nearestProjectile(t, 1.5)]);
+            continue;
+          }
+        }
         if (m.explode && dv > m.explode && !b.fuse) {
           b.fuse = true;
           this.pendingExplosions.push({ block: b, t: 0.05 });
@@ -1330,11 +1345,14 @@ export class Game {
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
-      this.instMeshes[b.key].setMatrixAt(idx[b.key]++, _m);
+      const im = this.instMeshes[b.key];
+      if (this.anyDamage) im.setColorAt(idx[b.key], b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _white);
+      im.setMatrixAt(idx[b.key]++, _m);
     }
     for (const [k, im] of Object.entries(this.instMeshes)) {
       im.count = idx[k];
       im.instanceMatrix.needsUpdate = true;
+      if (this.anyDamage) im.instanceColor.needsUpdate = true;
       im.boundsDirty = true;
     }
     for (const f of this.fragments) {
