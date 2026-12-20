@@ -377,7 +377,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
     case 'lighthouse': radius = lighthouse(b, { drums: ri(5, 7 + Math.round(d * 7)), radius: 0.9 + rng() * 0.5, mat: 'stone', band: rng() < 0.5 ? 'tile' : 'wood' }); break;
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
-    case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.6, N: ri(10, 14), layers: ri(5, 7 + Math.round(d * 9)), mat: rng() < 0.75 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
+    case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.5, N: ri(10, 13), layers: ri(4, 6 + Math.round(d * 6)), mat: rng() < 0.5 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
   }
@@ -386,7 +386,7 @@ export function buildStructure(type, rng, palette, difficulty) {
 
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
 const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'roundtower'];
+const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower'];
 
 const MAX_BLOCKS = 420;
 
@@ -487,8 +487,8 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     bl.mat = 'gold';
   }
 
-  const target = daily ? 0.75 : Math.min(0.72, 0.5 + level * 0.006);
-  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0);
+  const target = daily ? 0.72 : Math.min(0.7, 0.48 + level * 0.0055);
+  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);
   const islands = placed.map(p => ({ x: p.x, z: p.z, r: Math.max(2.2, p.r + margin) }));
