@@ -151,16 +151,37 @@ export function generatePBR(quality = 'high') {
     return [mix(0.45, 0.72, t) * k, mix(0.43, 0.69, t) * k, mix(0.40, 0.64, t) * k, base * 0.9 - crack * 0.9 - pores * 0.3, 0.86 + crack * 0.1, 0];
   }, { normalStrength: 4 });
 
-  // Steel: brushed plate with rust blooms.
+  // Steel: riveted, brushed plate with grime, rust creeping from the seams and drip streaks.
   sets.metal = build(S, (u, v) => {
-    const rust = sstep(0.56, 0.72, fbm(u, v, 3, 3, 6, 61));
     const brushed = vnoise2(u * 4, v * 256, 4, 256, 3);
     const scratch = sstep(0.93, 0.99, ridged(u, v, 6, 3, 8));
     const rn = fbm(u, v, 16, 16, 3, 2);
-    const r = mix(0.52 + brushed * 0.08 + scratch * 0.15, 0.36 + rn * 0.18, rust);
-    const g = mix(0.55 + brushed * 0.08 + scratch * 0.15, 0.17 + rn * 0.08, rust);
-    const b = mix(0.6 + brushed * 0.08 + scratch * 0.15, 0.07, rust);
-    return [r, g, b, rust * rn * 0.8 + brushed * 0.05, mix(0.3 + brushed * 0.15 - scratch * 0.1, 0.92, rust), 1 - rust];
+    // Distance to the plate edge (two plates per tile) feeds seam rust.
+    const pu = (u * 2) % 1, pv = (v * 2) % 1;
+    const edge = Math.min(pu, 1 - pu, pv, 1 - pv);
+    const seam = 1 - sstep(0.0, 0.012, edge);
+    const streak = fbm(u, v * 0.25, 24, 2, 3, 71); // vertical drips
+    const rustN = fbm(u, v, 4, 4, 5, 61) + (1 - sstep(0.0, 0.12, edge)) * 0.16 + (streak - 0.5) * 0.25;
+    const rust = sstep(0.66, 0.8, rustN);
+    // Rivets along each plate's border.
+    const rv = (pv * 8) % 1;
+    const rivet = 1 - sstep(0.12, 0.2, Math.hypot(Math.min(Math.abs(pu - 0.06), Math.abs(pu - 0.94)) * 8, Math.abs(rv - 0.5)));
+    const grime = fbm(u, v, 6, 6, 4, 33) * 0.12;
+    const base = 0.42 + brushed * 0.06 + scratch * 0.12 - grime - seam * 0.2;
+    const r = mix(base, 0.34 + rn * 0.16, rust);
+    const g = mix(base + 0.015, 0.16 + rn * 0.07, rust);
+    const b = mix(base + 0.035, 0.07, rust);
+    const h = rust * rn * 0.6 + brushed * 0.04 - seam * 0.8 + rivet * 0.9;
+    const rough = mix(0.42 + brushed * 0.12 + grime * 1.5 - scratch * 0.12, 0.93, rust);
+    return [r, g, b, h, rough, 1 - rust];
+  }, { normalStrength: 2.5 });
+
+  // Cast iron for the cannon and shot: fine pitting and wear, no plates or rust.
+  sets.iron = build(S >> 1, (u, v) => {
+    const pit = fbm(u, v, 24, 24, 4, 91);
+    const wear = fbm(u, v, 4, 4, 4, 92);
+    const c = 0.4 + wear * 0.1 - sstep(0.62, 0.8, pit) * 0.08;
+    return [c, c * 1.01, c * 1.04, -sstep(0.6, 0.85, pit) * 0.22 + wear * 0.1, 0.4 + pit * 0.22, 1];
   }, { normalStrength: 2 });
 
   // Gold ingot: polished with fine wear.

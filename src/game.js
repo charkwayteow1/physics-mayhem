@@ -172,16 +172,25 @@ export class Game {
     composer.addPass(new OutputPass());
     // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
     this.lens = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 } },
+      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 },
+        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `
-        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain; varying vec2 vUv;
+        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain, waveR, waveS, aspect; uniform vec2 waveC; varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
-          vec2 d = vUv - 0.5;
+          // Blast shockwave: a thin expanding ring that refracts the image like heat haze.
+          vec2 uv = vUv;
+          if (waveS > 0.0) {
+            vec2 w = (vUv - waveC) * vec2(aspect, 1.0);
+            float dist = length(w);
+            float ring = smoothstep(0.06, 0.0, abs(dist - waveR));
+            uv -= normalize(w + 1e-5) / vec2(aspect, 1.0) * ring * waveS * (dist - waveR) * 2.5;
+          }
+          vec2 d = uv - 0.5;
           float r2 = dot(d, d);
           vec2 off = d * r2 * fringe;
-          vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+          vec3 c = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
           c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
           float n = hash(vUv * vec2(1920.0, 1080.0) + fract(time) * 100.0) - 0.5;
           c += n * grain * (1.0 - c * 0.6);
@@ -279,7 +288,7 @@ export class Game {
   buildCannon() {
     // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
     const barrel = new THREE.Group();
     const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
@@ -392,7 +401,7 @@ export class Game {
       const glow = ['drill', 'singularity', 'meteor', 'firebomb', 'antigrav'].includes(p.id);
       this.projMats[p.id] = new THREE.MeshStandardMaterial({
         color: p.color, roughness: glow ? 0.4 : 0.45, metalness: glow ? 0.2 : 0.9,
-        map: glow ? null : P.metal.map, normalMap: P.metal.normalMap,
+        map: glow ? null : P.iron.map, normalMap: P.iron.normalMap,
         emissive: glow ? p.color : 0x000000, emissiveIntensity: p.id === 'meteor' ? 4 : 2,
       });
     }
@@ -404,7 +413,7 @@ export class Game {
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
   buildProjModels(P) {
     const M = this.projMats, out = {};
-    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.55, metalness: 0.85, map: P.metal.map, normalMap: P.metal.normalMap });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.55, metalness: 0.85, map: P.iron.map, normalMap: P.iron.normalMap });
     const brass = new THREE.MeshStandardMaterial({ color: 0xc09a5b, roughness: 0.32, metalness: 1 });
     const rope = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 1 });
     const spark = new THREE.MeshBasicMaterial({ color: 0xffb347 });
@@ -1197,6 +1206,28 @@ export class Game {
     this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
   }
 
+  startShockwave(pos, radius) {
+    if (this.lowQuality || radius < 2.4 || this.photo) return;
+    const v = pos.clone().project(this.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2) return;
+    const dist = this.camera.position.distanceTo(pos);
+    const s = Math.min(1, radius * 3 / dist);
+    if (this.shock && this.shock.s > s * 0.8 && this.shock.t < 0.3) return; // keep the bigger, fresher wave
+    this.shock = { c: new THREE.Vector2(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5), t: 0, s, speed: 0.9 + s * 0.6 };
+  }
+
+  updateShockwave(dt) {
+    const u = this.lens.uniforms, W = this.shock;
+    if (!W) { u.waveS.value = 0; return; }
+    W.t += dt;
+    const life = 0.55;
+    if (W.t > life) { this.shock = null; u.waveS.value = 0; return; }
+    u.waveC.value.copy(W.c);
+    u.waveR.value = W.t * W.speed;
+    u.waveS.value = W.s * 0.35 * (1 - W.t / life);
+    u.aspect.value = this.camera.aspect;
+  }
+
   // ---------------------------------------------------------------- tremors
 
   // Every few seconds the ground heaves: an oscillating sideways shove on every block. Bases are
@@ -1510,6 +1541,7 @@ export class Game {
       power *= blast;
     }
     this.fx.explosion(pos, radius);
+    this.startShockwave(pos, radius);
     this.particles.explosion(pos, radius * 0.7);
     this.scorch(pos, radius);
     this.audio.explosion(Math.min(1.5, radius / 4));
@@ -2530,7 +2562,10 @@ export class Game {
       cam.position.z += (Math.random() - 0.5) * s * 1.2;
     }
     this.shake = Math.max(0, this.shake - dt * 1.8);
-    if (this.lens) this.lens.uniforms.time.value = (this.lens.uniforms.time.value + dt * 7.3) % 100;
+    if (this.lens) {
+      this.lens.uniforms.time.value = (this.lens.uniforms.time.value + dt * 7.3) % 100;
+      this.updateShockwave(sdt);
+    }
     this.composer.render(dt);
     cam.position.copy(saved);
 
