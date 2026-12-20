@@ -4,7 +4,7 @@ import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STA
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
-import { writeSave, resetSave, todayKey } from './save.js';
+import { writeSave, resetSave, todayKey, exportSave, importSave } from './save.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const h = (html) => {
@@ -338,6 +338,19 @@ export class UI {
         break;
       }
       case 'fullscreen': this.toggleFullscreen(); break;
+      case 'save-export': {
+        writeSave(this.save);
+        const code = exportSave(this.save);
+        navigator.clipboard?.writeText(code).then(() => this.toast('Save code copied. Paste it on another device under Settings.', 'good'), () => prompt('Copy your save code:', code));
+        if (!navigator.clipboard) prompt('Copy your save code:', code);
+        break;
+      }
+      case 'save-import': {
+        const code = prompt('Paste a save code. This replaces your current progress.');
+        if (!code) break;
+        try { importSave(code); location.reload(); } catch (e) { this.toast(e.message); }
+        break;
+      }
       case 'reset':
         if (confirm('Erase all progress? This cannot be undone.')) {
           resetSave();
@@ -734,6 +747,7 @@ export class UI {
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
       <button class="btn" data-act="fullscreen">Fullscreen</button>
       ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–9</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
+      <div class="row"><button class="btn small" data-act="save-export">📋 Copy save code</button><button class="btn small" data-act="save-import">📥 Load save code</button></div>
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `);

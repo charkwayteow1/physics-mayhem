@@ -53,6 +53,19 @@ export function writeSave(save) {
   }
 }
 
+// Portable save code so progress can move between browsers and devices.
+export function exportSave(save) {
+  return 'PM1.' + btoa(unescape(encodeURIComponent(JSON.stringify(save))));
+}
+
+export function importSave(code) {
+  const raw = String(code || '').trim();
+  if (!raw.startsWith('PM1.')) throw new Error('Not a Physics Mayhem save code');
+  const data = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
+  if (!data || typeof data !== 'object' || typeof data.level !== 'number') throw new Error('Save code is damaged');
+  localStorage.setItem(KEY, JSON.stringify(merge(defaults(), data)));
+}
+
 export function resetSave() {
   localStorage.removeItem(KEY);
 }
