@@ -6,7 +6,8 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 
 ## Features
 
-- **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating.
+- **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating, and knocks that don't break a block weaken it for next time.
+- **Thirteen structure types**: towers, castles with round turrets, round keeps built from curved masonry, temples with columns and tiled roofs, skyscrapers, lighthouses, Stonehenge, bridges, pyramids, walls, Jenga stacks, domino runs and crate piles.
 - **Seven weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Singularity and Meteor Strike.
 - **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
@@ -14,6 +15,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Daily challenge**: one shared seeded level per day with a streak bonus.
 - **Daily missions**: three fresh goals every day with coin rewards.
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
+- **So close!**: narrowly miss the target and you can buy two more shots with coins.
 - **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 26 trophies. Progress saves in the browser (localStorage).
 - **Realistic rendering**: physical sky and image-based lighting, five lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
 - **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
