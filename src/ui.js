@@ -200,7 +200,7 @@ export class UI {
     // Float texts follow world positions
     for (let i = this.floatEls.length - 1; i >= 0; i--) {
       const f = this.floatEls[i];
-      f.age += dt;
+      f.age += dt; f.t += dt; f.pop = Math.max(0, f.pop - dt);
       if (f.age > 1.1) {
         f.el.remove();
         this.floatEls.splice(i, 1);
@@ -208,14 +208,26 @@ export class UI {
       }
       const v = f.pos.clone().project(g.camera);
       const x = (v.x * 0.5 + 0.5) * window.innerWidth;
-      const y = (-v.y * 0.5 + 0.5) * window.innerHeight - f.age * 60;
-      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%,-50%) scale(${1 + Math.max(0, 0.3 - f.age)})`;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight - Math.min(f.t, 1.4) * 60;
+      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%,-50%) scale(${1 + Math.max(0, 0.3 - f.t) + f.pop})`;
       f.el.style.opacity = String(1 - Math.max(0, f.age - 0.6) / 0.5);
     }
   }
 
-  floatText(pos, text, cls = '') {
+  floatText(pos, text, cls = '', value = null) {
     const special = cls === 'gold' || cls === 'big';
+    if (value != null) {
+      // Roll small hits into a nearby running tally instead of a pile of labels.
+      for (const f of this.floatEls) {
+        if (f.value == null || f.age > 0.7 || f.pos.distanceToSquared(pos) > 9) continue;
+        f.value += value;
+        f.el.textContent = `+${f.value}`;
+        if (cls === 'hot' || f.value >= 250) f.el.classList.add('hot');
+        f.age = Math.min(f.age, 0.25);
+        f.pop = Math.min(0.35, f.pop + 0.12);
+        return;
+      }
+    }
     if (!special) {
       if (this.floatEls.length > 5) return;
       // Skip labels that would stack on top of a fresh one nearby.
@@ -223,7 +235,7 @@ export class UI {
     }
     const el = h(`<div class="float ${cls}">${text}</div>`);
     this.floatLayer.appendChild(el);
-    this.floatEls.push({ el, pos: new THREE.Vector3(pos.x, Math.max(pos.y, 0.5), pos.z), age: 0 });
+    this.floatEls.push({ el, pos: new THREE.Vector3(pos.x, Math.max(pos.y, 0.5), pos.z), age: 0, t: 0, pop: 0, value });
   }
 
   banner(text) {

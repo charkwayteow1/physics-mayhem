@@ -1341,7 +1341,7 @@ export class Game {
       this.audio.coin();
       this.ui?.floatText(b.pos, `+${pts} GOLD`, 'gold');
     } else if (this.combo % 5 === 0 || pts >= 60) {
-      this.ui?.floatText(b.pos, `+${pts}`, this.combo >= 20 ? 'hot' : '');
+      this.ui?.floatText(b.pos, `+${pts}`, this.combo >= 20 ? 'hot' : '', pts);
     }
     if (b.core) this.coreDestroyed(b);
     if (b.mat === 'tnt') { this.tntHit++; this.mission('tnt'); }
