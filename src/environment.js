@@ -58,8 +58,8 @@ export class Environment {
       return t;
     };
     const core = flareTex([[0, 'rgba(255,255,240,1)'], [0.08, 'rgba(255,240,200,0.8)'], [0.3, 'rgba(255,200,140,0.15)'], [1, 'rgba(255,180,120,0)']]);
-    const ring = flareTex([[0, 'rgba(0,0,0,0)'], [0.75, 'rgba(0,0,0,0)'], [0.85, 'rgba(160,200,255,0.25)'], [1, 'rgba(0,0,0,0)']], 128);
-    const dot = flareTex([[0, 'rgba(200,230,255,0.35)'], [1, 'rgba(200,230,255,0)']], 64);
+    const ring = flareTex([[0, 'rgba(0,0,0,0)'], [0.75, 'rgba(0,0,0,0)'], [0.85, 'rgba(160,200,255,0.08)'], [1, 'rgba(0,0,0,0)']], 128);
+    const dot = flareTex([[0, 'rgba(200,230,255,0.14)'], [1, 'rgba(200,230,255,0)']], 64);
     this.flare = new Lensflare();
     this.flare.addElement(new LensflareElement(core, 320, 0, new THREE.Color(0.75, 0.7, 0.62)));
     this.flare.addElement(new LensflareElement(dot, 60, 0.5));
