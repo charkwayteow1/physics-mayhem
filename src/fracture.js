@@ -151,7 +151,11 @@ export function boxUV(geo, size, scale, offset = null, faceMode = false) {
     let a = (ax + 1) % 3, b = (ax + 2) % 3;
     if (dims[b] > dims[a]) [a, b] = [b, a];
     if (faceMode) {
-      uv[i * 2] = p[a] / dims[a] + 0.5;
+      // Labels (TNT, gold stamps): keep text upright on side faces and never mirrored.
+      if (ax !== 1) { b = 1; a = ax === 0 ? 2 : 0; }
+      const sn = [nrm.getX(i), nrm.getY(i), nrm.getZ(i)][ax] >= 0 ? 1 : -1;
+      const flip = (b === (a + 1) % 3 ? 1 : -1) * sn < 0;
+      uv[i * 2] = (flip ? -p[a] : p[a]) / dims[a] + 0.5;
       uv[i * 2 + 1] = p[b] / dims[b] + 0.5;
     } else {
       uv[i * 2] = p[a] / scale + 0.37 * ax;
