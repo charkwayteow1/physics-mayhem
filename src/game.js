@@ -1105,6 +1105,19 @@ export class Game {
           size: 0.5 + i * 0.12, grow: 2.5, life: 1.2, alpha: 0.35, r: 0.85, g: 0.85, b: 0.85, drag: 3, lift: 0.4, fadeIn: 0.03,
         });
       }
+      // Muzzle flash: a hot cone of flame and a split-second flash of light on the surroundings.
+      for (let i = 0; i < 9; i++) {
+        const sp = 4 + Math.random() * 6;
+        this.particles.emit('fire', {
+          x: aim.origin.x, y: aim.origin.y, z: aim.origin.z,
+          vx: fwd.x * sp + (Math.random() - 0.5) * 1.5, vy: fwd.y * sp + (Math.random() - 0.5) * 1.5, vz: fwd.z * sp + (Math.random() - 0.5) * 1.5,
+          size: 0.35 + Math.random() * 0.35, grow: 0.8, life: 0.09 + Math.random() * 0.08, alpha: 0.5,
+          r: 1, g: 0.75, b: 0.35, r2: 1, g2: 0.35, b2: 0.05, drag: 6, fadeIn: 0.005,
+        });
+      }
+      this.fx.flashLight.position.copy(aim.origin).addScaledVector(fwd, 0.6);
+      this.fx.flashLight.intensity = Math.max(this.fx.flashLight.intensity, 30);
+      this.fx.lightT = Math.max(this.fx.lightT || 0, 0.12);
     }
     this.lastShotT = this.time;
     this.endTimer = 0;
