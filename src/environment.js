@@ -61,7 +61,7 @@ export class Environment {
     const ring = flareTex([[0, 'rgba(0,0,0,0)'], [0.75, 'rgba(0,0,0,0)'], [0.85, 'rgba(160,200,255,0.25)'], [1, 'rgba(0,0,0,0)']], 128);
     const dot = flareTex([[0, 'rgba(200,230,255,0.35)'], [1, 'rgba(200,230,255,0)']], 64);
     this.flare = new Lensflare();
-    this.flare.addElement(new LensflareElement(core, 500, 0, new THREE.Color(1, 0.95, 0.85)));
+    this.flare.addElement(new LensflareElement(core, 320, 0, new THREE.Color(0.75, 0.7, 0.62)));
     this.flare.addElement(new LensflareElement(dot, 60, 0.5));
     this.flare.addElement(new LensflareElement(ring, 140, 0.7));
     this.flare.addElement(new LensflareElement(dot, 90, 0.9));

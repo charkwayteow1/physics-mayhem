@@ -8,6 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './data.js';
 import { generateLevel, hashString } from './level.js';
 import { FX } from './fx.js';
@@ -19,6 +20,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { writeSave, todayKey } from './save.js';
 import { progressMission, missionText } from './missions.js';
 
+const _fwd = new THREE.Vector3(0, 0, -1);
 const GRAVITY = -14;
 const STEP = 1 / 60;
 const BASE_SPEED = 30;
@@ -122,6 +124,25 @@ export class Game {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.35, 0.6, 25);
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
+    // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
+    this.lens = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec2 d = vUv - 0.5;
+          float r2 = dot(d, d);
+          vec2 off = d * r2 * fringe;
+          vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+          c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
+          float n = hash(vUv * vec2(1920.0, 1080.0) + fract(time) * 100.0) - 0.5;
+          c += n * grain * (1.0 - c * 0.6);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    composer.addPass(this.lens);
     this.composer = composer;
     this.applyQuality();
   }
@@ -214,7 +235,7 @@ export class Game {
     bore.rotation.y = Math.PI;
     barrel.add(bore);
     g.add(barrel);
-    g.scale.setScalar(0.5);
+    g.scale.setScalar(0.44);
     g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
     this.camera.add(g);
     this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
@@ -237,6 +258,8 @@ export class Game {
       const local = this.lastAim.velocity.clone().normalize();
       const inv = this.camera.quaternion.clone().invert();
       local.applyQuaternion(inv);
+      // Lean the barrel into the screen so it never lies across the view.
+      local.lerp(_fwd, 0.45).normalize();
       c.dir.lerp(local, 1 - Math.exp(-dt * 14)).normalize();
     }
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), c.dir);
@@ -308,7 +331,9 @@ export class Game {
     this.particles?.setViewport(h * this.renderer.getPixelRatio());
     if (this.cannon) {
       const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
-      this.cannon.group.position.set(t * this.camera.aspect * 0.7, -t * 0.8, -1.0);
+      const portrait = this.camera.aspect < 1;
+      this.cannon.group.scale.setScalar(portrait ? 0.3 : 0.44);
+      this.cannon.group.position.set(t * this.camera.aspect * (portrait ? 0.55 : 0.7), -t * (portrait ? 0.85 : 0.8), -1.0);
     }
   }
 
@@ -559,8 +584,13 @@ export class Game {
 
     // Camera framing
     const h = L.height;
-    const dist = Math.max(14, L.islandRadius * 2.1 + h * 0.6);
-    const ang = Math.random() * Math.PI * 2;
+    // Fit the whole layout horizontally, which matters most on portrait phones.
+    const halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
+    const dist = Math.max(11, L.islandRadius * Math.max(1.65, 1.05 / halfH) + h * 0.5);
+    // Keep the sun off to the side or behind the camera: facing straight into a low sun washes out the view.
+    const sd = this.env.sunDir;
+    const sunAng = Math.atan2(sd.z, sd.x);
+    const ang = sunAng + (Math.random() < 0.5 ? -1 : 1) * (Math.PI * (0.3 + Math.random() * 0.35));
     this.controls.target.set(0, Math.min(h * 0.4, 6), 0);
     this.camera.position.set(Math.cos(ang) * dist, h * 0.45 + dist * 0.32, Math.sin(ang) * dist);
     this.controls.maxDistance = Math.max(40, dist * 2);
@@ -1565,6 +1595,7 @@ export class Game {
       cam.position.z += (Math.random() - 0.5) * s * 1.2;
     }
     this.shake = Math.max(0, this.shake - dt * 1.8);
+    if (this.lens) this.lens.uniforms.time.value = (this.lens.uniforms.time.value + dt * 7.3) % 100;
     this.composer.render(dt);
     cam.position.copy(saved);
 
