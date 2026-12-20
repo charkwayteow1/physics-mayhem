@@ -217,3 +217,9 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .m-bar div { height: 100%; background: linear-gradient(90deg, #ffb020, #ffd15a); border-radius: 4px; }
 .m-reward { font-weight: 800; font-size: 13px; opacity: .8; white-space: nowrap; }
 .m-done { color: #7dffb0; font-weight: 800; font-size: 13px; white-space: nowrap; }
+
+@media (max-width: 480px) {
+  .row { flex-wrap: wrap; }
+  .row .btn { flex: 1 1 calc(50% - 4px); }
+  .progress-label { font-size: 10px; white-space: nowrap; }
+}
