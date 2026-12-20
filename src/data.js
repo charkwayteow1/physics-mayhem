@@ -55,6 +55,7 @@ export const ACHIEVEMENTS = [
   { id: 'level100', name: 'Entropy Itself', desc: 'Clear level 100', reward: 15000, check: s => s.level > 100 },
   { id: 'stars30', name: 'Star Collector', desc: 'Earn 30 stars', reward: 300, check: s => totalStars(s) >= 30 },
   { id: 'stars100', name: 'Constellation', desc: 'Earn 100 stars', reward: 1500, check: s => totalStars(s) >= 100 },
+  { id: 'collapse', name: 'Timber!', desc: 'Trigger 25 big collapses', reward: 600, check: s => (s.stats.collapses || 0) >= 25 },
   { id: 'oneshot', name: 'One Shot Wonder', desc: 'Clear a level with your first shot', reward: 500, check: s => s.stats.oneShot >= 1 },
   { id: 'flawless', name: 'Flawless', desc: 'Knock off 100% of a level', reward: 400, check: s => s.stats.perfect >= 1 },
   { id: 'daily3', name: 'Habit Forming', desc: 'Reach a 3 day daily streak', reward: 500, check: s => s.daily.streak >= 3 },

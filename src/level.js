@@ -254,6 +254,26 @@ function stonehenge(b, opts) {
   return R + 0.8;
 }
 
+function lighthouse(b, opts) {
+  // Stacked stone drums, a glass lantern and a tiled cap
+  const n = opts.drums;
+  const r0 = opts.radius;
+  let y = 0;
+  for (let i = 0; i < n; i++) {
+    const r = r0 * (1 - (i / n) * 0.3);
+    const mat = i % 2 ? opts.band : opts.mat;
+    b.add(0, y, 0, r * 2, 0.75, r * 2, b.pick(mat), 0, 'cyl');
+    y += 0.75 + GAP;
+  }
+  const rt = r0 * 0.7;
+  b.add(0, y, 0, rt * 2 + 0.3, 0.18, rt * 2 + 0.3, b.pick('metal'), 0, 'cyl');
+  y += 0.18 + GAP;
+  b.add(0, y, 0, rt * 1.5, 0.9, rt * 1.5, b.pick('glass'), 0, 'cyl');
+  y += 0.9 + GAP;
+  b.add(0, y, 0, rt * 1.8, 0.8, rt * 1.8, b.pick('tile'), 0, 'roof');
+  return r0 + 0.5;
+}
+
 function skyscraper(b, opts) {
   const w = opts.size, floors = opts.floors;
   const ph = 1.5, pw = 0.3, sh = 0.22, gt = 0.1;
@@ -310,6 +330,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
     case 'pile': radius = pile(b, { grid: ri(3, 3 + Math.round(d * 2)), maxH: ri(3, 4 + Math.round(d * 4)), mat }); break;
     case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
+    case 'lighthouse': radius = lighthouse(b, { drums: ri(5, 7 + Math.round(d * 7)), radius: 0.9 + rng() * 0.5, mat: 'stone', band: rng() < 0.5 ? 'tile' : 'wood' }); break;
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
@@ -317,9 +338,9 @@ export function buildStructure(type, rng, palette, difficulty) {
   return { blocks: b.blocks, radius };
 }
 
-const EARLY = ['tower', 'pyramid', 'wall', 'jenga'];
-const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper'];
+const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
+const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse'];
+const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse'];
 
 const MAX_BLOCKS = 420;
 

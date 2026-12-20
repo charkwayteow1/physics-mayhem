@@ -180,6 +180,9 @@ export class Game {
     this.traj.frustumCulled = false;
     scene.add(this.traj);
 
+    scene.add(this.camera);
+    this.buildCannon();
+
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
@@ -189,6 +192,56 @@ export class Game {
     this.controls.maxPolarAngle = Math.PI * 0.5;
     this.controls.minPolarAngle = 0.15;
     this.controls.rotateSpeed = 0.6 * (this.save.settings.sensitivity || 1);
+  }
+
+  buildCannon() {
+    // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
+    const g = new THREE.Group();
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x7a5a30, metalness: 1, roughness: 0.32, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
+    const barrel = new THREE.Group();
+    const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
+    const lathe = new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 32);
+    lathe.rotateX(-Math.PI / 2);
+    const tube = new THREE.Mesh(lathe, bronze);
+    barrel.add(tube);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bronze);
+    knob.position.z = 0.05;
+    barrel.add(knob);
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), dark);
+    bore.position.z = -1.415;
+    bore.rotation.y = Math.PI;
+    barrel.add(bore);
+    g.add(barrel);
+    g.scale.setScalar(0.62);
+    g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
+    this.camera.add(g);
+    this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
+  }
+
+  muzzleWorld() {
+    const c = this.cannon;
+    c.group.updateMatrixWorld(true);
+    return new THREE.Vector3(0, 0, -1.45).applyMatrix4(c.barrel.matrixWorld);
+  }
+
+  updateCannon(dt) {
+    const c = this.cannon;
+    const show = this.state === 'playing' || this.state === 'paused';
+    c.group.visible = show && !this.intro;
+    if (!c.group.visible) return;
+    // aim: towards the hovered target, else the screen centre
+    if (!this.hasHover) this.pointer.set(0, 0);
+    if (this.lastAim) {
+      const local = this.lastAim.velocity.clone().normalize();
+      const inv = this.camera.quaternion.clone().invert();
+      local.applyQuaternion(inv);
+      c.dir.lerp(local, 1 - Math.exp(-dt * 14)).normalize();
+    }
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), c.dir);
+    c.barrel.quaternion.copy(q);
+    c.recoil *= Math.exp(-dt * 7);
+    c.barrel.position.copy(c.dir).multiplyScalar(-c.recoil);
   }
 
   buildMaterials() {
@@ -252,6 +305,10 @@ export class Game {
     this.camera.fov = w < h ? 68 : 50;
     this.camera.updateProjectionMatrix();
     this.particles?.setViewport(h * this.renderer.getPixelRatio());
+    if (this.cannon) {
+      const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
+      this.cannon.group.position.set(t * this.camera.aspect * 0.62, -t * 0.72, -1.1);
+    }
   }
 
   // ---------------------------------------------------------------- input
@@ -447,7 +504,6 @@ export class Game {
       const bd = RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(spec.x, spec.y, spec.z)
         .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })
-        .setSleeping(true)
         .setLinearDamping(0.05)
         .setAngularDamping(0.15);
       const body = this.world.createRigidBody(bd);
@@ -587,7 +643,7 @@ export class Game {
     }
     const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...this.fragments.map(f => f.mesh)];
     const hits = ray.intersectObjects(targets, false);
-    const origin = this.camera.position.clone().add(new THREE.Vector3(0, -0.8, 0)).addScaledVector(ray.ray.direction, 3);
+    const origin = this.muzzleWorld().addScaledVector(ray.ray.direction, 0.4);
     const type = PROJECTILES.find(p => p.id === this.selected);
     const target = hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
 
@@ -612,7 +668,8 @@ export class Game {
     else angle = Math.PI / 4;
     const vel = horiz.multiplyScalar(Math.cos(angle) * v);
     vel.y = Math.sin(angle) * v;
-    return { origin, velocity: vel, target, gScale, hit: hits.length > 0 };
+    this.lastAim = { origin, velocity: vel, target, gScale, hit: hits.length > 0 };
+    return this.lastAim;
   }
 
   fire() {
@@ -633,6 +690,7 @@ export class Game {
     }
     this.save.stats.shots++;
     this.spawnProjectile(type, aim.origin, aim.velocity);
+    this.cannon.recoil = 0.35;
     if (type.id !== 'meteor') {
       // muzzle smoke drifting off the launch point
       const fwd = aim.velocity.clone().normalize();
@@ -920,6 +978,19 @@ export class Game {
     if (b.mat === 'tnt') this.tntHit++;
     if (how === 'shattered') this.glassHit++;
     if (this.combo > 1 && this.combo % 3 === 0) this.audio.combo(this.combo);
+    // Big collapse: many blocks lost in a short window gets a dramatic slow-motion beat
+    const now = performance.now();
+    this.recentKills = (this.recentKills || []).filter(t => now - t < 600);
+    this.recentKills.push(now);
+    if (this.recentKills.length === 10 && !(this.lastCollapse > now - 4000)) {
+      this.lastCollapse = now;
+      this.slowmo(0.35, 0.7);
+      this.shake = Math.max(this.shake, 0.35);
+      this.audio.explosion(0.6);
+      this.ui?.banner('COLLAPSE!');
+      this.score += 200;
+      this.save.stats.collapses = (this.save.stats.collapses || 0) + 1;
+    }
     if (this.combo === 25 || this.combo === 50 || this.combo === 100) {
       this.slowmo(0.3, 0.9);
       this.ui?.banner(`x${this.combo} COMBO!`);
@@ -993,7 +1064,12 @@ export class Game {
       }
       const v = body.linvel();
       const dvx = v.x - b.pv.x, dvy = v.y - b.pv.y - GRAVITY * STEP, dvz = v.z - b.pv.z;
-      const dv = Math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+      let dv = Math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+      // Solver jitter inside a loaded stack can swing velocity without any real impact:
+      // only count it when the block was actually moving fast before or after.
+      const sp = Math.max(Math.hypot(v.x, v.y, v.z), Math.hypot(b.pv.x, b.pv.y, b.pv.z));
+      dv = Math.min(dv, sp * 1.4);
+      if (this.time < 0.6 && this.shotsFired === 0) dv = 0;
       b.pv.x = v.x; b.pv.y = v.y; b.pv.z = v.z;
       const m = MATERIALS[b.mat];
       const t = body.translation();
@@ -1434,6 +1510,8 @@ export class Game {
     this.env.update(dt, this.particles);
     if (!this.intro) this.controls.update();
     this.updateAimPreview();
+    if (this.state === 'playing' && !this.hasHover && !this.intro && Math.random() < 0.2) this.computeAim();
+    this.updateCannon(dt);
     this.save.stats.playTime += dt;
 
     const cam = this.camera;
