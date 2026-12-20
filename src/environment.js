@@ -144,7 +144,7 @@ export class Environment {
 
   applyTheme(t) {
     this.theme = t;
-    const pc = new THREE.Color(t.cloud).multiplyScalar(t.dust ?? 1);
+    const pc = new THREE.Color(t.cloud).lerp(new THREE.Color(t.fog), 0.4).multiplyScalar(Math.max(0.75, t.dust ?? 1));
     for (const p of this.puffs.children) p.material.color.copy(pc);
     const phi = THREE.MathUtils.degToRad(90 - t.elevation);
     const theta = THREE.MathUtils.degToRad(t.azimuth);
@@ -258,7 +258,7 @@ function makePuffs() {
   // darker underside
   const sh = x.createLinearGradient(0, 120, 0, 230);
   sh.addColorStop(0, 'rgba(0,0,0,0)');
-  sh.addColorStop(1, 'rgba(70,80,100,0.35)');
+  sh.addColorStop(1, 'rgba(120,130,150,0.18)');
   x.globalCompositeOperation = 'source-atop';
   x.fillStyle = sh;
   x.fillRect(0, 0, 256, 256);

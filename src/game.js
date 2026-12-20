@@ -1268,6 +1268,8 @@ export class Game {
     const spread = this.fireTick > 0.5;
     if (spread) this.fireTick = 0;
     const toFracture = [];
+    // Big blazes: thin out per-block particles so huge fires stay cheap.
+    const thin = Math.min(1, 40 / this.burning.length);
     for (const b of this.burning) {
       if (!b.alive || b.scored) { b.burn = 0; continue; }
       b.burn -= dt * (this.theme?.rain ? 2.2 : 1);
@@ -1275,7 +1277,7 @@ export class Game {
       b.damage = (b.damage || 0) + dt * (wood ? 0.16 : 0.04);
       const t = b.body.translation();
       const s = b.size;
-      if (Math.random() < (wood ? 0.9 : 0.4)) {
+      if (Math.random() < (wood ? 0.9 : 0.4) * thin) {
         this.particles.emit('fire', {
           x: t.x + (Math.random() - 0.5) * s.x, y: t.y + s.y * 0.4, z: t.z + (Math.random() - 0.5) * s.z,
           vx: (Math.random() - 0.5) * 0.4, vy: 1.2 + Math.random(), vz: (Math.random() - 0.5) * 0.4,
@@ -1283,7 +1285,7 @@ export class Game {
           r: 1, g: 0.42, b: 0.08, r2: 0.7, g2: 0.12, b2: 0, drag: 0.5, lift: 2.5, fadeIn: 0.05,
         });
       }
-      if (Math.random() < 0.12) {
+      if (Math.random() < 0.12 * thin) {
         this.particles.emit('smoke', {
           x: t.x, y: t.y + s.y * 0.6, z: t.z, vx: (Math.random() - 0.5) * 0.3, vy: 1.4, vz: (Math.random() - 0.5) * 0.3,
           size: 0.6, grow: 1.6, life: 2.5, alpha: 0.5, r: 0.12, g: 0.11, b: 0.1, r2: 0.25, g2: 0.24, b2: 0.23, drag: 0.4, lift: 1.2, fadeIn: 0.2,
