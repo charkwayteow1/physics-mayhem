@@ -481,8 +481,13 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   const palette = paletteFor(level, rng);
   // Every 7th regular level gets a twist to keep things fresh.
   let modifier = null;
+  // Daily challenges roll a twist on roughly half of all days.
+  const dailyRoll = daily ? hashString('twist-' + seed) % (MODIFIERS.length * 2) : -1;
+  if (dailyRoll >= 0 && dailyRoll < MODIFIERS.length) modifier = MODIFIERS[dailyRoll].id;
   if (!daily && !only && !boss && level >= 7 && level % 7 === 0) {
     modifier = MODIFIERS[Math.floor(level / 7) % MODIFIERS.length].id;
+  }
+  if (modifier) {
     if (modifier === 'glass') palette.primary = () => (rng() < 0.85 ? 'glass' : 'ice');
     if (modifier === 'powder') palette.sprinkle.unshift(['tnt', 0.35]);
   }
@@ -566,7 +571,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   // Heavy masonry and metal forts are much harder to shift: ease the target and add a shot.
   const heavy = blocks.filter(b => b.mat === 'metal' || b.mat === 'stone').length / Math.max(1, blocks.length);
   const heavyEase = Math.max(0, heavy - 0.4) * 0.3;
-  const target = daily ? 0.7 : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0) - (daily ? 0 : heavyEase);
+  const target = daily ? 0.7 - (modifier ? 0.05 : 0) : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0) - (daily ? 0 : heavyEase);
   const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0) + (heavy > 0.6 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);

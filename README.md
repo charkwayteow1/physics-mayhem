@@ -13,7 +13,7 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels with a glowing reactor core to knock off for a big bonus, twist levels every 7th level (Moon Gravity, Powder Keg, Crystal Palace, Gale Force with wind that bends every shot), 1 to 3 stars per level.
 - **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
 - **Sandbox mode**: pick any structure (or a whole mega city), infinite ammo, rebuild and slow motion (unlocks at level 3).
-- **Daily challenge**: one shared seeded level per day with a streak bonus.
+- **Daily challenge**: one shared seeded level per day with a streak bonus; about half of all days roll a twist (wind, moon gravity, powder keg or crystal palace).
 - **Daily missions**: three fresh goals every day with coin rewards.
 - **Star chests**: every 10 stars fills a chest with coins and sometimes a free weapon unlock.
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
