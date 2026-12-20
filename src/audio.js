@@ -78,8 +78,8 @@ export class Audio {
   windLevel() { return 0.07 + 0.11 * (this.weather?.wind || 0); }
 
   // wind: 0..1 extra gustiness, rain: boolean
-  setWeather(wind = 0, rain = false) {
-    this.weather = { wind, rain };
+  setWeather(wind = 0, rain = false, night = false) {
+    this.weather = { wind, rain, night };
     this.applyWeather();
   }
 
@@ -107,6 +107,30 @@ export class Audio {
 
   frame() {
     this.impactsThisFrame = 0;
+    if (this.weather?.night && !this.weather.rain && this.ok) this.crickets();
+  }
+
+  // Night ambience: little trains of high chirps from a few crickets at different distances.
+  crickets() {
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (this.nextChirp && t < this.nextChirp) return;
+    this.nextChirp = t + 0.5 + Math.random() * 1.4;
+    const freq = 4200 + Math.random() * 900, gain = 0.004 + Math.random() * 0.008;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    osc.frequency.value = freq;
+    g.gain.value = 0;
+    const pulses = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < pulses; i++) {
+      const s0 = t + i * 0.055;
+      g.gain.setValueAtTime(0, s0);
+      g.gain.linearRampToValueAtTime(gain, s0 + 0.008);
+      g.gain.linearRampToValueAtTime(0, s0 + 0.035);
+    }
+    osc.connect(g);
+    if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; g.connect(pan); pan.connect(this.master); } else g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + pulses * 0.055 + 0.05);
   }
 
   _noise(dur, { type = 'lowpass', freq = 1000, endFreq = null, q = 1, gain = 0.5, attack = 0.002 } = {}) {
