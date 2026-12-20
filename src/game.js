@@ -14,7 +14,8 @@ import { FX } from './fx.js';
 import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry } from './environment.js';
-import { voronoiBox, fractureSeeds, boxUV, shardGeometry } from './fracture.js';
+import { voronoiBox, fractureSeeds, boxUV, shardGeometry, shapePlanes } from './fracture.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { writeSave, todayKey } from './save.js';
 
 const GRAVITY = -14;
@@ -27,10 +28,11 @@ const MAX_FRAGMENTS = 360;
 const FRACTURE = {
   wood: { dv: 7.5, pieces: [4, 7], stretch: 0.3, inner: [1.45, 1.3, 1.05] },
   stone: { dv: 8.5, pieces: [5, 9], stretch: 1, inner: [1.25, 1.22, 1.18] },
+  tile: { dv: 7.5, pieces: [5, 8], stretch: 1, inner: [1.3, 1.15, 1.05] },
   glass: { dv: 3.2, pieces: [8, 14], stretch: 1, inner: null },
   ice: { dv: 5.0, pieces: [6, 10], stretch: 1, inner: [1.1, 1.15, 1.2] },
 };
-const TEX_SCALE = { wood: 1.6, stone: 2.2, metal: 2.2, glass: 2, ice: 2, tnt: 1, gold: 1 };
+const TEX_SCALE = { wood: 1.6, stone: 2.2, metal: 2.2, glass: 2, ice: 2, tnt: 1, gold: 1, tile: 1.4 };
 const FACE_UV = { tnt: true, gold: true };
 
 const _v = new THREE.Vector3();
@@ -201,6 +203,7 @@ export class Game {
     mats.metal = std('metal', { normalScale: new THREE.Vector2(0.5, 0.5) });
     mats.gold = std('gold', { color: 0xffc860, envMapIntensity: 1.8 });
     mats.tnt = std('tnt', { normalScale: new THREE.Vector2(1.2, 1.2) });
+    mats.tile = std('tile', { normalScale: new THREE.Vector2(1.2, 1.2) });
     if (this.lowQuality) {
       mats.glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, envMapIntensity: 2 });
       mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
@@ -345,16 +348,54 @@ export class Game {
     this.particles.clear();
   }
 
-  blockGeometry(mat, sx, sy, sz) {
-    const key = `${mat}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}`;
+  blockGeometry(mat, sx, sy, sz, shape = 'box') {
+    const key = `${mat}|${shape}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}`;
     let g = this.geoCache.get(key);
     if (!g) {
-      const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
-      g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
-      boxUV(g, new THREE.Vector3(sx, sy, sz), TEX_SCALE[mat], null, !!FACE_UV[mat]);
+      const scale = TEX_SCALE[mat];
+      if (shape === 'cyl') {
+        const r = sx / 2;
+        g = new THREE.CylinderGeometry(r, r, sy, 28, 1);
+        // wrap texture with grain running up the column
+        const uv = g.attributes.uv, p = g.attributes.position, n = g.attributes.normal;
+        for (let i = 0; i < uv.count; i++) {
+          if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i) / scale + 0.5, p.getZ(i) / scale);
+          else uv.setXY(i, (p.getY(i) + sy / 2) / scale, uv.getX(i) * (Math.PI * sx) / scale);
+        }
+      } else if (shape === 'roof') {
+        const pts = [
+          new THREE.Vector3(-sx / 2, -sy / 2, -sz / 2), new THREE.Vector3(sx / 2, -sy / 2, -sz / 2),
+          new THREE.Vector3(-sx / 2, -sy / 2, sz / 2), new THREE.Vector3(sx / 2, -sy / 2, sz / 2),
+          new THREE.Vector3(0, sy / 2, 0),
+        ];
+        g = new ConvexGeometry(pts);
+        // tiles run down the slopes
+        const uv = new Float32Array(g.attributes.position.count * 2);
+        const p = g.attributes.position, n = g.attributes.normal;
+        for (let i = 0; i < p.count; i++) {
+          const ax = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
+          uv[i * 2] = (ax ? p.getZ(i) : p.getX(i)) / scale;
+          uv[i * 2 + 1] = -p.getY(i) * 1.4 / scale;
+        }
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      } else {
+        const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
+        g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
+        boxUV(g, new THREE.Vector3(sx, sy, sz), scale, null, !!FACE_UV[mat]);
+      }
       this.geoCache.set(key, g);
     }
     return [key, g];
+  }
+
+  colliderFor(shape, sx, sy, sz) {
+    if (shape === 'cyl') return RAPIER.ColliderDesc.cylinder(sy / 2, sx / 2);
+    if (shape === 'roof') {
+      return RAPIER.ColliderDesc.convexHull(new Float32Array([
+        -sx / 2, -sy / 2, -sz / 2, sx / 2, -sy / 2, -sz / 2, -sx / 2, -sy / 2, sz / 2, sx / 2, -sy / 2, sz / 2, 0, sy / 2, 0,
+      ]));
+    }
+    return RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2);
   }
 
   startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false } = {}) {
@@ -384,7 +425,7 @@ export class Game {
     // One instanced mesh per material + block size (sizes repeat a lot within a level).
     const groups = new Map();
     for (const spec of L.blocks) {
-      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz);
+      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz, spec.shape);
       if (!groups.has(key)) groups.set(key, { geo, mat: spec.mat, n: 0 });
       groups.get(key).n++;
       spec.key = key;
@@ -410,12 +451,12 @@ export class Game {
         .setLinearDamping(0.05)
         .setAngularDamping(0.15);
       const body = this.world.createRigidBody(bd);
-      const cd = RAPIER.ColliderDesc.cuboid(spec.sx / 2, spec.sy / 2, spec.sz / 2)
+      const cd = this.colliderFor(spec.shape, spec.sx, spec.sy, spec.sz)
         .setDensity(m.density)
         .setFriction(m.friction)
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
-      this.blocks.push({ body, mat: spec.mat, key: spec.key, size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
+      this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
     }
     this.totalBlocks = this.blocks.length;
 
@@ -688,7 +729,8 @@ export class Game {
       const ax = b.size.x >= b.size.y && b.size.x >= b.size.z ? 'x' : b.size.y >= b.size.z ? 'y' : 'z';
       stretch[ax] = F.stretch;
     }
-    const cells = voronoiBox(h, fractureSeeds(h, count, impactLocal), stretch);
+    const planes = shapePlanes(b.shape, b.size);
+    const cells = voronoiBox(h, fractureSeeds(h, count, impactLocal, planes), stretch, planes);
     const m = MATERIALS[b.mat];
     const mat = this.fragMats[b.mat];
     const wv = new THREE.Vector3(av.x, av.y, av.z);
@@ -714,7 +756,7 @@ export class Game {
           .setLinearDamping(0.08).setAngularDamping(0.25),
       );
       this.world.createCollider(cd, body);
-      const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat], F.inner);
+      const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat], F.inner, planes);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = !this.lowQuality || this.fragments.length < 120;
       mesh.receiveShadow = true;

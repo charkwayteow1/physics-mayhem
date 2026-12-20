@@ -7,6 +7,7 @@ export const MATERIALS = {
   tnt:   { name: 'TNT',   color: 0xe8352c, density: 0.8, friction: 0.7, restitution: 0.05, value: 30, roughness: 0.6,  metalness: 0.0, emissive: 0x3a0000, explode: 4.0 },
   metal: { name: 'Steel', color: 0x5b6b7d, density: 5.0, friction: 0.5, restitution: 0.05, value: 35, roughness: 0.35, metalness: 0.85 },
   gold:  { name: 'Gold',  color: 0xffc928, density: 3.0, friction: 0.5, restitution: 0.05, value: 250, roughness: 0.25, metalness: 1.0, emissive: 0x332200, coins: 25 },
+  tile:  { name: 'Roof tile', color: 0xb5583a, density: 1.8, friction: 0.7, restitution: 0.03, value: 18, roughness: 0.8, metalness: 0.0 },
   ice:   { name: 'Ice',   color: 0xd9f6ff, density: 0.9, friction: 0.2, restitution: 0.05, value: 20, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.8, shatter: 5.0 },
 };
 

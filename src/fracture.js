@@ -21,7 +21,7 @@ function intersect3(p1, p2, p3) {
  * `stretch` scales space before the Voronoi step, producing elongated splinters along an axis.
  * Returns [{ points: Vector3[] (box-local), centroid: Vector3 }]
  */
-export function voronoiBox(h, seeds, stretch = new THREE.Vector3(1, 1, 1)) {
+export function voronoiBox(h, seeds, stretch = new THREE.Vector3(1, 1, 1), extraPlanes = []) {
   const hs = new THREE.Vector3(h.x * stretch.x, h.y * stretch.y, h.z * stretch.z);
   const S = seeds.map(s => new THREE.Vector3(s.x * stretch.x, s.y * stretch.y, s.z * stretch.z));
   const boxPlanes = [
@@ -29,6 +29,12 @@ export function voronoiBox(h, seeds, stretch = new THREE.Vector3(1, 1, 1)) {
     { n: new THREE.Vector3(0, 1, 0), d: hs.y }, { n: new THREE.Vector3(0, -1, 0), d: hs.y },
     { n: new THREE.Vector3(0, 0, 1), d: hs.z }, { n: new THREE.Vector3(0, 0, -1), d: hs.z },
   ];
+  // Shape planes (cylinder sides, roof slopes) mapped into stretched space
+  for (const p of extraPlanes) {
+    const n = new THREE.Vector3(p.n.x / stretch.x, p.n.y / stretch.y, p.n.z / stretch.z);
+    const len = n.length();
+    boxPlanes.push({ n: n.divideScalar(len), d: p.d / len });
+  }
   const cells = [];
   for (let i = 0; i < S.length; i++) {
     const planes = boxPlanes.slice();
@@ -72,10 +78,32 @@ export function voronoiBox(h, seeds, stretch = new THREE.Vector3(1, 1, 1)) {
   return cells;
 }
 
-/** Seeds: half clustered around the impact point (box-local), the rest uniform. */
-export function fractureSeeds(h, count, impact) {
+/** Bounding planes (n·x <= d) for non-box shapes, in block-local space. */
+export function shapePlanes(shape, size) {
+  const planes = [];
+  if (shape === 'cyl') {
+    const r = size.x / 2;
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2;
+      planes.push({ n: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), d: r });
+    }
+  } else if (shape === 'roof') {
+    const hx = size.x / 2, hy = size.y / 2, hz = size.z / 2;
+    for (const [ax, s] of [['x', 1], ['x', -1], ['z', 1], ['z', -1]]) {
+      const half = ax === 'x' ? hx : hz;
+      const n = new THREE.Vector3(ax === 'x' ? s * size.y : 0, half, ax === 'z' ? s * size.y : 0).normalize();
+      planes.push({ n, d: n.y * hy });
+    }
+  }
+  return planes;
+}
+
+const inside = (p, planes) => planes.every(q => q.n.dot(p) <= q.d - 1e-3);
+
+/** Seeds: half clustered around the impact point (block-local), the rest uniform, all inside the shape. */
+export function fractureSeeds(h, count, impact, planes = []) {
   const seeds = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0, guard = 0; i < count && guard < count * 30; guard++) {
     let p;
     if (impact && i < count * 0.55) {
       const spread = Math.max(h.x, h.y, h.z) * 0.5;
@@ -90,7 +118,9 @@ export function fractureSeeds(h, count, impact) {
     p.x = THREE.MathUtils.clamp(p.x, -h.x * 0.98, h.x * 0.98);
     p.y = THREE.MathUtils.clamp(p.y, -h.y * 0.98, h.y * 0.98);
     p.z = THREE.MathUtils.clamp(p.z, -h.z * 0.98, h.z * 0.98);
+    if (!inside(p, planes)) continue;
     seeds.push(p);
+    i++;
   }
   return seeds;
 }
@@ -124,7 +154,7 @@ export function boxUV(geo, size, scale, offset = null, faceMode = false) {
   return geo;
 }
 
-export function shardGeometry(points, centroid, parentSize, scale, faceMode, innerColor = null) {
+export function shardGeometry(points, centroid, parentSize, scale, faceMode, innerColor = null, planes = []) {
   const local = points.map(p => p.clone().sub(centroid));
   const geo = new ConvexGeometry(local);
   boxUV(geo, parentSize, scale, centroid, faceMode);
@@ -134,8 +164,10 @@ export function shardGeometry(points, centroid, parentSize, scale, faceMode, inn
   const h = [parentSize.x / 2, parentSize.y / 2, parentSize.z / 2];
   const c = [centroid.x, centroid.y, centroid.z];
   const onFace = (i, ax, sign) => Math.abs((pos.getComponent(i, ax) + c[ax]) - sign * h[ax]) < 1e-3;
+  const v = new THREE.Vector3();
+  const onPlane = (i, q) => Math.abs(q.n.dot(v.set(pos.getX(i) + c[0], pos.getY(i) + c[1], pos.getZ(i) + c[2])) - q.d) < 2e-3;
   for (let i = 0; i < pos.count; i += 3) {
-    let exterior = false;
+    let exterior = planes.some(q => onPlane(i, q) && onPlane(i + 1, q) && onPlane(i + 2, q));
     for (let ax = 0; ax < 3 && !exterior; ax++) {
       for (const sgn of [1, -1]) {
         if (onFace(i, ax, sgn) && onFace(i + 1, ax, sgn) && onFace(i + 2, ax, sgn)) { exterior = true; break; }

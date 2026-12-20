@@ -206,6 +206,26 @@ export function generatePBR(quality = 'high') {
     },
   });
 
+  // Terracotta roof tiles: overlapping rows of curved tiles.
+  sets.tile = build(S, (u, v) => {
+    const rowsN = 8, colsN = 6;
+    const row = Math.floor(v * rowsN);
+    const rv = v * rowsN - row;
+    const cu = u * colsN + (row % 2) * 0.5;
+    const col = Math.floor(cu);
+    const su = cu - col;
+    const curve = Math.sin(su * Math.PI);
+    const edge = sstep(0.0, 0.12, rv);
+    const tint = hash2(col, row, 8);
+    const n = fbm(u, v, 8, 8, 4, 81);
+    const shade = (0.55 + 0.45 * curve) * (0.6 + 0.4 * edge);
+    const moss = sstep(0.68, 0.8, fbm(u, v, 4, 4, 4, 82)) * (1 - curve) * 0.8;
+    const r = mix(0.62 + tint * 0.15 + n * 0.08, 0.35, moss) * shade;
+    const g = mix(0.30 + tint * 0.06 + n * 0.05, 0.38, moss) * shade;
+    const bb = mix(0.20 + n * 0.04, 0.18, moss) * shade;
+    return [r, g, bb, curve * 0.8 + edge * 0.6 + n * 0.1, 0.72 + n * 0.15, 0];
+  }, { normalStrength: 5 });
+
   // Ice: frosty cracks (normal + roughness only matter).
   sets.ice = build(S / 2, (u, v) => {
     const crack = sstep(0.85, 0.98, ridged(u, v, 3, 4, 71));

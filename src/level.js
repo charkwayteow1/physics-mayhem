@@ -38,8 +38,8 @@ class Builder {
     }
     return primary;
   }
-  add(x, y, z, sx, sy, sz, mat, rot = 0) {
-    this.blocks.push({ x, y: y + sy / 2 + GAP, z, sx, sy, sz, mat, rot });
+  add(x, y, z, sx, sy, sz, mat, rot = 0, shape = 'box') {
+    this.blocks.push({ x, y: y + sy / 2 + GAP, z, sx, sy, sz, mat, rot, shape });
   }
 }
 
@@ -50,21 +50,24 @@ function tower(b, opts) {
   const size = opts.size;
   const mat = opts.mat;
   const ph = 1.3, pw = 0.34, sh = 0.26;
+  const logs = b.rng() < 0.45 ? 'cyl' : 'box';
   let y = 0;
   for (let f = 0; f < floors; f++) {
     const inset = size / 2 - pw / 2;
     for (const [px, pz] of [[-inset, -inset], [inset, -inset], [-inset, inset], [inset, inset]]) {
-      b.add(px, y, pz, pw, ph, pw, b.pick(mat));
+      b.add(px, y, pz, pw, ph, pw, b.pick(mat), 0, logs);
     }
     if (size > 2.2 && b.rng() < 0.5) {
-      b.add(0, y, 0, pw, ph, pw, b.pick(mat));
+      b.add(0, y, 0, pw, ph, pw, b.pick(mat), 0, logs);
     }
     y += ph + GAP;
     b.add(0, y, 0, size, sh, size, b.pick(f % 2 ? 'stone' === mat ? 'wood' : mat : mat));
     y += sh + GAP;
   }
-  // Little crown on top
-  if (b.rng() < 0.7) b.add(0, y, 0, 0.7, 0.7, 0.7, b.pick(mat));
+  // Pitched roof or a little crown on top
+  const r = b.rng();
+  if (r < 0.55) b.add(0, y, 0, size + 0.35, 0.55 + size * 0.35, size + 0.35, b.pick('tile'), 0, 'roof');
+  else if (r < 0.85) b.add(0, y, 0, 0.7, 0.7, 0.7, b.pick(mat));
   return size * 0.75;
 }
 
@@ -131,6 +134,7 @@ function castle(b, opts) {
       }
     }
     b.add(tx, th * (c + GAP), tz, 1.0, 0.9, 1.0, b.pick('tnt'));
+    if (b.rng() < 0.75) b.add(tx, th * (c + GAP) + 0.9 + GAP, tz, 2.0, 1.6, 2.0, b.pick('tile'), 0, 'roof');
   }
   // walls between towers
   const wh = Math.max(2, th - 2);
@@ -155,24 +159,28 @@ function castle(b, opts) {
 }
 
 function temple(b, opts) {
-  // rows of columns with lintels: a classic topple target
+  // Rows of round columns with capitals, a slab per tier and a tiled hip roof
   const cols = opts.cols, rows = opts.rows;
-  const sp = 1.5, ch = 2.2, cw = 0.4;
+  const sp = 1.5, ch = 2.2, cw = 0.46, capH = 0.16;
   let y = 0;
+  let W = 0, D = 0;
   for (let lvl = 0; lvl < opts.levels; lvl++) {
     const c = cols - lvl, r = rows - lvl;
     if (c < 2 || r < 2) break;
     for (let i = 0; i < c; i++) {
       for (let j = 0; j < r; j++) {
-        b.add((i - (c - 1) / 2) * sp, y, (j - (r - 1) / 2) * sp, cw, ch, cw, b.pick(opts.mat));
+        const x = (i - (c - 1) / 2) * sp, z = (j - (r - 1) / 2) * sp;
+        b.add(x, y, z, cw, ch - capH, cw, b.pick(opts.mat), 0, 'cyl');
+        b.add(x, y + ch - capH + GAP, z, cw + 0.18, capH, cw + 0.18, b.pick(opts.mat));
       }
     }
-    y += ch + GAP;
-    // one roof slab per tier
-    const W = (c - 1) * sp + cw + 0.2, D = (r - 1) * sp + cw + 0.2;
+    y += ch + GAP * 2;
+    W = (c - 1) * sp + cw + 0.4;
+    D = (r - 1) * sp + cw + 0.4;
     b.add(0, y, 0, W, 0.3, D, b.pick(opts.mat));
     y += 0.3 + GAP;
   }
+  if (opts.roof && W > 0) b.add(0, y, 0, W + 0.2, 0.6 + Math.min(W, D) * 0.25, D + 0.2, b.pick('tile'), 0, 'roof');
   return Math.max(cols, rows) * sp * 0.6;
 }
 
@@ -298,7 +306,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'wall': radius = wall(b, { len: ri(4, 6 + Math.round(d * 4)), height: ri(4, 6 + Math.round(d * 6)), mat }); break;
     case 'jenga': radius = jenga(b, { height: ri(8, 12 + Math.round(d * 14)), mat }); break;
     case 'castle': radius = castle(b, { size: 2.6 + d * 1.6, towerHeight: ri(4, 5 + Math.round(d * 4)), mat, wallMat: palette.primary(), keep: rng() < 0.5 + d * 0.4 ? ri(2, 3 + Math.round(d * 3)) : 0 }); break;
-    case 'temple': radius = temple(b, { cols: ri(3, 4 + Math.round(d * 2)), rows: ri(2, 3 + Math.round(d * 2)), levels: ri(1, 2 + Math.round(d * 2)), mat }); break;
+    case 'temple': radius = temple(b, { cols: ri(3, 4 + Math.round(d * 2)), rows: ri(2, 3 + Math.round(d * 2)), levels: ri(1, 2 + Math.round(d * 2)), mat: rng() < 0.6 ? 'stone' : mat, roof: rng() < 0.7 }); break;
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
     case 'pile': radius = pile(b, { grid: ri(3, 3 + Math.round(d * 2)), maxH: ri(3, 4 + Math.round(d * 4)), mat }); break;
     case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
@@ -372,7 +380,7 @@ export function generateLevel(level, { seed = null, daily = false } = {}) {
 
   // Gold: convert some of the highest blocks.
   const goldCount = Math.min(5, 1 + Math.floor(level / 7) + (boss ? 2 : 0));
-  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).sort((a, b) => b[0] - a[0]);
+  const sorted = blocks.map((b, i) => [b.y + rng() * 1.5, i]).filter(([, i]) => blocks[i].shape !== 'roof').sort((a, b) => b[0] - a[0]);
   for (let k = 0; k < goldCount && k < sorted.length; k++) {
     const bl = blocks[sorted[k * 2 % sorted.length][1]];
     bl.mat = 'gold';
