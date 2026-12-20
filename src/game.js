@@ -44,6 +44,7 @@ const BASE_SPEED = 30;
 const KILL_Y = -2.2;
 const CLOUD_TOP = -30; // height of the upper cloud-sea layer
 const MAX_FRAGMENTS = 360;
+const SHARD_VERTS = 144; // slot size in the shard batches; nearly every Voronoi shard fits (p99 ~108)
 
 // How each material breaks apart.
 const FRACTURE = {
@@ -62,6 +63,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _one = new THREE.Vector3(1, 1, 1);
+const _sc = new THREE.Vector3();
 const _zAxis = new THREE.Vector3(0, 0, 1);
 
 function dotTexture() {
@@ -84,6 +86,7 @@ export class Game {
     this.state = 'menu';
     this.blocks = [];
     this.fragments = [];
+    this.fragBatches = {};
     this.projectiles = [];
     this.singularities = [];
     this.pendingExplosions = [];
@@ -153,7 +156,7 @@ export class Game {
       // Tiny shards barely occlude anything; skipping them saves hundreds of draw calls mid-explosion.
       for (const f of this.fragments) {
         const m = f.mesh;
-        if (m.visible && !m.castShadow) { m.visible = false; this.gtao._visibilityCache.push(m); }
+        if (m && m.visible && !m.castShadow) { m.visible = false; this.gtao._visibilityCache.push(m); }
       }
     };
     this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
@@ -230,7 +233,8 @@ export class Game {
       this.buildMaterials();
       if (this.levelData && this.state !== 'menu') {
         for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
-        for (const f of this.fragments) f.mesh.material = this.fragMats[f.mat];
+        for (const f of this.fragments) if (f.mesh) f.mesh.material = this.fragMats[f.mat];
+        for (const [mat, fb] of Object.entries(this.fragBatches)) fb.bm.material = this.fragMats[mat];
       }
     }
   }
@@ -695,9 +699,12 @@ export class Game {
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     for (const s of this.singularities) this.scene.remove(s.mesh);
     for (const f of this.fragments) {
+      if (!f.mesh) continue;
       this.scene.remove(f.mesh);
       f.mesh.geometry.dispose();
     }
+    for (const fb of Object.values(this.fragBatches)) { this.scene.remove(fb.bm); fb.bm.dispose(); }
+    this.fragBatches = {};
     if (this.island) {
       this.scene.remove(this.island);
       this.island.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.isShaderMaterial) o.material.dispose(); } });
@@ -859,7 +866,7 @@ export class Game {
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
       const shadeK = SHADE[spec.mat];
-      this.blocks.push({ body, mat: spec.mat, key: spec.key, bid: this.instMeshes[spec.mat].addInstance(this.geoIds[spec.key]), shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
+      this.blocks.push({ body, mat: spec.mat, key: spec.key, bm: this.instMeshes[spec.mat], bid: this.instMeshes[spec.mat].addInstance(this.geoIds[spec.key]), shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
         shade: shadeK ? 1 - Math.random() * shadeK : 1 });
       if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
@@ -1035,10 +1042,10 @@ export class Game {
   computeAim() {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.pointer, this.camera);
-    for (const im of Object.values(this.instMeshes)) {
+    for (const im of [...Object.values(this.instMeshes), ...Object.values(this.fragBatches).map(fb => fb.bm)]) {
       if (im.boundsDirty) { im.computeBoundingSphere(); im.boundsDirty = false; }
     }
-    const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...this.fragments.map(f => f.mesh)];
+    const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...Object.values(this.fragBatches).map(fb => fb.bm), ...this.fragments.filter(f => f.mesh).map(f => f.mesh)];
     const hits = ray.intersectObjects(targets, false);
     const bl = this.balloons.list.filter(b => b.alive).map(b => b.group);
     if (bl.length) {
@@ -1526,15 +1533,24 @@ export class Game {
       );
       this.world.createCollider(cd, body);
       const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat], F.inner, planes);
-      const mesh = new THREE.Mesh(geo, mat);
-      // Tiny shards add draw calls to the shadow pass but no visible shadow.
       geo.computeBoundingSphere();
-      mesh.castShadow = geo.boundingSphere.radius > 0.22 && (!this.lowQuality || this.fragments.length < 120);
-      mesh.receiveShadow = true;
-      mesh.position.copy(wp);
-      mesh.quaternion.copy(quat);
-      this.scene.add(mesh);
-      this.fragments.push({ body, mesh, mat: b.mat, age: 0, life: 14 + Math.random() * 8, scale: 1, maxV: vel.length() + 3 });
+      const frag = { body, mesh: null, slot: -1, mat: b.mat, age: 0, life: 14 + Math.random() * 8, scale: 1, maxV: vel.length() + 3 };
+      // Shards of one material share a single multi-draw batch.
+      if (geo.attributes.position.count <= SHARD_VERTS) frag.slot = this.allocShard(b.mat, geo);
+      if (frag.slot >= 0) {
+        geo.dispose();
+        _m.compose(wp, quat, _one);
+        this.fragBatches[b.mat].bm.setMatrixAt(frag.slot, _m);
+      } else {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = geo.boundingSphere.radius > 0.22;
+        mesh.receiveShadow = true;
+        mesh.position.copy(wp);
+        mesh.quaternion.copy(quat);
+        this.scene.add(mesh);
+        frag.mesh = mesh;
+      }
+      this.fragments.push(frag);
     }
     // Dust, chips and sound
     const dustColor = b.mat === 'wood' ? 0xb08a60 : b.mat === 'stone' ? 0xc8c0b0 : 0xeaf6ff;
@@ -1559,8 +1575,40 @@ export class Game {
     if (f.alive === false) return;
     f.alive = false;
     this.world.removeRigidBody(f.body);
-    this.scene.remove(f.mesh);
-    f.mesh.geometry.dispose();
+    if (f.mesh) {
+      this.scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+    } else {
+      const fb = this.fragBatches[f.mat];
+      fb.bm.setVisibleAt(f.slot, false);
+      fb.free.push(f.slot);
+    }
+  }
+
+  // A fixed pool of shard slots per material; a freed slot is refilled with the next shard's geometry.
+  allocShard(mat, geo) {
+    let fb = this.fragBatches[mat];
+    if (!fb) {
+      const cap = MAX_FRAGMENTS + 8;
+      const bm = new THREE.BatchedMesh(cap, cap * SHARD_VERTS, 0, this.fragMats[mat]);
+      bm.castShadow = true;
+      bm.receiveShadow = true;
+      bm.sortObjects = false;
+      this.scene.add(bm);
+      fb = this.fragBatches[mat] = { bm, free: [], n: 0, cap };
+    }
+    if (fb.free.length) {
+      const id = fb.free.pop();
+      fb.bm.setGeometryAt(id, geo);
+      fb.bm.setVisibleAt(id, true);
+      return id;
+    }
+    if (fb.n >= fb.cap) return -1;
+    fb.n++;
+    const gid = fb.bm.addGeometry(geo, SHARD_VERTS);
+    const iid = fb.bm.addInstance(gid);
+    if (iid !== gid) throw new Error('shard slot mismatch');
+    return iid;
   }
 
   // ---------------------------------------------------------------- destruction & scoring
@@ -2154,7 +2202,7 @@ export class Game {
 
   syncVisuals(dt) {
     for (const b of this.blocks) {
-      const bm = this.instMeshes[b.mat];
+      const bm = b.bm;
       if (!b.alive) {
         if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; }
         continue;
@@ -2169,12 +2217,21 @@ export class Game {
     }
     for (const bm of Object.values(this.instMeshes)) bm.boundsDirty = true;
     for (const f of this.fragments) {
+      if (f.alive === false) continue;
       const t = f.body.translation();
       const r = f.body.rotation();
-      f.mesh.position.set(t.x, t.y, t.z);
-      f.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-      if (f.age > f.life) f.mesh.scale.setScalar(Math.max(0.01, 1 - (f.age - f.life)));
+      const sc = f.age > f.life ? Math.max(0.01, 1 - (f.age - f.life)) : 1;
+      if (f.mesh) {
+        f.mesh.position.set(t.x, t.y, t.z);
+        f.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+        f.mesh.scale.setScalar(sc);
+      } else {
+        _v.set(t.x, t.y, t.z);
+        _q.set(r.x, r.y, r.z, r.w);
+        this.fragBatches[f.mat].bm.setMatrixAt(f.slot, _m.compose(_v, _q, _sc.setScalar(sc)));
+      }
     }
+    for (const fb of Object.values(this.fragBatches)) fb.bm.boundsDirty = true;
     for (const p of this.projectiles) {
       const t = p.body.translation();
       const r = p.body.rotation();
