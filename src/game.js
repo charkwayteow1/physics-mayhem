@@ -314,6 +314,8 @@ export class Game {
     const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
     const lathe = new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 32);
     lathe.rotateX(-Math.PI / 2);
+    this.cannonMat = bronze;
+    this.cannonSkinBase = { map: bronze.map };
     const tube = new THREE.Mesh(lathe, bronze);
     barrel.add(tube);
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bronze);
@@ -332,6 +334,28 @@ export class Game {
     g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
     this.camera.add(g);
     this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
+    this.setCannonSkin(this.save.cannonSkin || 'iron');
+  }
+
+  setCannonSkin(id) {
+    const m = this.cannonMat;
+    if (!m) return;
+    const S = {
+      iron: { color: 0x4a443e, metalness: 0.6, roughness: 0.5 },
+      bronze: { color: 0xb8763e, metalness: 1, roughness: 0.34, map: null },
+      chrome: { color: 0xc4c9d0, metalness: 1, roughness: 0.14, map: null },
+      camo: { color: 0xffffff, metalness: 0.1, roughness: 0.75, map: this.camoTex ??= makeCamoTexture() },
+      gold: { color: 0xffc860, metalness: 1, roughness: 0.22, map: this.pbr.gold?.map ?? null },
+      magma: { color: 0x2a201c, metalness: 0.3, roughness: 0.8, map: null, emissive: 0xff5a14, emissiveIntensity: 3, emissiveMap: this.crackTex ??= makeCrackTexture() },
+    }[id] || {};
+    m.color.set(S.color ?? 0x4a443e);
+    m.metalness = S.metalness ?? 0.6;
+    m.roughness = S.roughness ?? 0.5;
+    m.map = 'map' in S ? S.map : this.cannonSkinBase.map;
+    m.emissive.set(S.emissive ?? 0x000000);
+    m.emissiveIntensity = S.emissiveIntensity ?? 1;
+    m.emissiveMap = S.emissiveMap ?? null;
+    m.needsUpdate = true;
   }
 
   muzzleWorld() {
@@ -2770,5 +2794,33 @@ function makeCrackTexture() {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
+  return t;
+}
+
+function makeCamoTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const cols = ['#4b5a2e', '#2f3a1c', '#6d6a3a', '#1f2614'];
+  x.fillStyle = cols[0];
+  x.fillRect(0, 0, 256, 256);
+  // Soft-edged blobs, drawn wrapped so the pattern tiles around the barrel.
+  for (let layer = 1; layer < cols.length; layer++) {
+    x.fillStyle = cols[layer];
+    for (let i = 0; i < 9; i++) {
+      const cx = Math.random() * 256, cy = Math.random() * 256, r = 14 + Math.random() * 26;
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        x.beginPath();
+        for (let k = 0; k <= 12; k++) {
+          const a = (k / 12) * Math.PI * 2, rr = r * (0.7 + Math.random() * 0.5);
+          x.lineTo(cx + ox + Math.cos(a) * rr * 1.6, cy + oy + Math.sin(a) * rr);
+        }
+        x.fill();
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }

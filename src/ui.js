@@ -1,6 +1,6 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
-import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS } from './data.js';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
@@ -333,6 +333,7 @@ export class UI {
       case 'resume': this.closeModal(); g.state = 'playing'; break;
       case 'back': data.back === 'result' ? this.showResult(this.lastResult) : data.back === 'pause' ? this.showPause() : this.showMenu(); break;
       case 'buy-up': if (g.buyUpgrade(data.id)) this.showShop('upgrades', data.back); else this.toast('Not enough coins'); break;
+      case 'skin': if (CANNON_SKINS.find(k => k.id === data.id && skinUnlocked(this.save, k))) { this.save.cannonSkin = data.id; writeSave(this.save); g.setCannonSkin(data.id); this.showShop('cannons', data.back); } break;
       case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
@@ -688,6 +689,7 @@ export class UI {
       </div>
     `, 'result');
     if (r.achievements.length && !r.toasted) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    if (!r.toasted) this.announceSkins();
     if (!r.toasted && r.passed && (r.stars === 3 || r.newBest)) this.confetti(r.stars === 3 ? 90 : 40);
     r.toasted = true;
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
@@ -714,6 +716,21 @@ export class UI {
       </div>
     `, 'result');
     if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    this.announceSkins();
+  }
+
+  // Cannon finishes earned since we last said so.
+  newSkins() {
+    const seen = this.save.skinsSeen || [];
+    return CANNON_SKINS.filter(k => !seen.includes(k.id) && skinUnlocked(this.save, k));
+  }
+
+  announceSkins() {
+    const fresh = this.newSkins();
+    if (!fresh.length) return;
+    this.save.skinsSeen = [...(this.save.skinsSeen || []), ...fresh.map(k => k.id)];
+    writeSave(this.save);
+    fresh.forEach(k => this.toast(`🎨 New cannon finish: <b>${k.name}</b>! Equip it in the Shop.`, 'good'));
   }
 
   nextGoal() {
@@ -780,6 +797,20 @@ export class UI {
           <button class="btn buy ${maxed ? 'maxed' : s.coins >= cost ? 'can' : ''}" ${maxed ? 'disabled' : `data-act="buy-up" data-id="${u.id}" data-back="${back}"`}>${maxed ? 'MAX' : fmt(cost) + ' 🪙'}</button>
         </div>`;
       }).join('');
+    } else if (tab === 'cannons') {
+      const fresh = this.newSkins();
+      if (fresh.length) { s.skinsSeen = [...(s.skinsSeen || []), ...fresh.map(k => k.id)]; writeSave(s); }
+      body = CANNON_SKINS.map(k => {
+        const [have, want] = k.need(s);
+        const open = have >= want;
+        const on = (s.cannonSkin || 'iron') === k.id;
+        const btn = on ? '<button class="btn buy maxed" disabled>EQUIPPED</button>'
+          : open ? `<button class="btn buy can" data-act="skin" data-id="${k.id}" data-back="${back}">Equip</button>`
+            : `<button class="btn buy" disabled>${have}/${want}</button>`;
+        return `<div class="shop-item ${open ? '' : 'dim'}">
+          <div class="si-icon"><i class="swatch" style="background:${k.swatch}"></i></div>
+          <div class="si-body"><b>${k.name}</b><small>${k.desc}</small>${open ? '' : `<div class="skin-bar"><div style="width:${Math.round(have / want * 100)}%"></div></div>`}</div>${btn}</div>`;
+      }).join('');
     } else {
       body = PROJECTILES.map(p => {
         const owned = s.unlocked[p.id];
@@ -799,6 +830,7 @@ export class UI {
       <div class="tabs">
         <button class="tab ${tab === 'upgrades' ? 'on' : ''}" data-act="shop" data-tab="upgrades" data-back="${back}">Upgrades</button>
         <button class="tab ${tab === 'arsenal' ? 'on' : ''}" data-act="shop" data-tab="arsenal" data-back="${back}">Arsenal</button>
+        <button class="tab ${tab === 'cannons' ? 'on' : ''}" data-act="shop" data-tab="cannons" data-back="${back}">Cannons${this.newSkins().length ? ' •' : ''}</button>
       </div>
       <div class="shop-list">${body}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>

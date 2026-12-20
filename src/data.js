@@ -82,3 +82,15 @@ export function totalStars(save) {
 
 // Stars needed to earn one star chest.
 export const CHEST_STARS = 10;
+
+// Cannon finishes, earned through play (never bought). `need` reports [have, want] for progress bars.
+const threeStars = s => Object.values(s.stars || {}).filter(v => v >= 3).length;
+export const CANNON_SKINS = [
+  { id: 'iron', name: 'Gunmetal', desc: 'The trusty original.', swatch: 'radial-gradient(circle at 35% 30%, #8a8a92, #2a2a2e 70%)', need: () => [1, 1] },
+  { id: 'bronze', name: 'Bronze', desc: 'Reach level 10.', swatch: 'radial-gradient(circle at 35% 30%, #f0c08a, #8a5426 70%)', need: s => [Math.min(s.level, 10), 10] },
+  { id: 'chrome', name: 'Chrome', desc: 'Earn 60 stars.', swatch: 'radial-gradient(circle at 35% 30%, #ffffff, #9aa3ad 45%, #3b4048 80%)', need: s => [Math.min(totalStars(s), 60), 60] },
+  { id: 'camo', name: 'Jungle Camo', desc: 'Reach wave 5 in Rampage.', swatch: 'conic-gradient(#4b5a2e 0 25%, #2f3a1c 0 50%, #6d6a3a 0 75%, #3a4a26 0)', need: s => [Math.min(s.rampage?.bestWave || 0, 5), 5] },
+  { id: 'gold', name: 'Gilded', desc: 'Get 3 stars on 15 levels.', swatch: 'radial-gradient(circle at 35% 30%, #fff2b0, #e0a826 45%, #7a5208 80%)', need: s => [Math.min(threeStars(s), 15), 15] },
+  { id: 'magma', name: 'Magma', desc: 'Unlock 20 trophies.', swatch: 'radial-gradient(circle at 50% 50%, #ffb347, #ff4a10 30%, #2a1a14 60%)', need: s => [Math.min(Object.keys(s.achievements || {}).length, 20), 20] },
+];
+export const skinUnlocked = (s, k) => { const [a, b] = k.need(s); return a >= b; };
