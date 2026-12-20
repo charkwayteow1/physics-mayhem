@@ -7,6 +7,7 @@ async function boot() {
   const save = loadSave();
   const audio = new Audio();
   audio.enabled = save.settings.sound;
+  audio.music.on = save.settings.music !== false;
   const game = new Game(document.getElementById('game'), save, audio);
   try {
     await game.init(msg => { document.querySelector('#loading .loading-text').textContent = msg; });

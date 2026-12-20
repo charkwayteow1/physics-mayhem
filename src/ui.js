@@ -336,6 +336,7 @@ export class UI {
       case 'toggle': {
         const s = this.save.settings;
         if (data.key === 'sound') { s.sound = !s.sound; g.audio.setEnabled(s.sound); }
+        if (data.key === 'music') { s.music = s.music === false; g.audio.music.setOn(s.music); }
         if (data.key === 'shake') s.shake = !s.shake;
         if (data.key === 'shotcam') s.shotCam = !s.shotCam;
         if (data.key === 'sensitivity') {
@@ -755,6 +756,7 @@ export class UI {
     this.openModal(`
       <h2>Settings</h2>
       <button class="btn" data-act="toggle" data-key="sound" data-back="${back}">Sound: ${s.sound ? 'ON' : 'OFF'}</button>
+      <button class="btn" data-act="toggle" data-key="music" data-back="${back}">Music: ${s.music !== false ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">Screen shake: ${s.shake ? 'ON' : 'OFF'}</button>
  <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam (C): ${s.shotCam ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>

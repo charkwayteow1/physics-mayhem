@@ -1,4 +1,5 @@
 // Procedural sound effects with WebAudio. No asset files needed.
+import { Music } from './music.js';
 
 export class Audio {
   constructor() {
@@ -6,6 +7,7 @@ export class Audio {
     this.enabled = true;
     this.lastImpact = 0;
     this.impactsThisFrame = 0;
+    this.music = new Music(this);
   }
 
   unlock() {
@@ -29,6 +31,7 @@ export class Audio {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.startAmbience();
+    this.music.start();
   }
 
   // Soft looping wind bed for atmosphere.
@@ -95,6 +98,7 @@ export class Audio {
   setEnabled(on) {
     this.enabled = on;
     this.applyWeather();
+    this.music.apply();
   }
 
   get ok() {
@@ -194,6 +198,7 @@ export class Audio {
 
   explosion(size = 1) {
     if (!this.ok) return;
+    this.music.excite(0.2 + 0.25 * size);
     this._noise(1.2 * size, { freq: 1600, endFreq: 60, gain: 0.9, attack: 0.004 });
     this._tone(80, 0.9 * size, { type: 'sine', gain: 0.8, endFreq: 25 });
   }
@@ -208,6 +213,7 @@ export class Audio {
 
   combo(n) {
     if (!this.ok) return;
+    this.music.excite(0.06);
     const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
     const step = scale[Math.min(scale.length - 1, Math.floor(n / 3))];
     this._tone(440 * Math.pow(2, step / 12), 0.12, { type: 'square', gain: 0.05 });
