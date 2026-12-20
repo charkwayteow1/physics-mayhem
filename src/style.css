@@ -264,3 +264,10 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 @keyframes chest-burst { 0% { opacity: 1; transform: scale(.3) } 100% { opacity: 0; transform: scale(3) } }
 @keyframes loot-in { from { opacity: 0; transform: translateY(10px) scale(.9) } to { opacity: 1; transform: none } }
 .core-ok { color: #ff7af5; font-style: normal; }
+
+/* Photo mode */
+body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
+.photo-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(8px); z-index: 30; pointer-events: auto; }
+.photo-bar.hidden { display: none; }
+.photo-bar span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 480px) { .photo-bar span { display: none; } }

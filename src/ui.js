@@ -73,6 +73,19 @@ export class UI {
       if (a.dataset.act === 'sb-slow') this.game.toggleSandboxSlow();
       if (a.dataset.proj) this.game.selectProjectile(a.dataset.proj);
     });
+    this.photoBar = h(`<div class="photo-bar hidden">
+      <span>Photo mode · drag to frame the shot</span>
+      <button class="btn small primary" data-act="photo-save">📸 Save photo</button>
+      <button class="btn small ghost" data-act="photo-exit">✕ Exit</button>
+    </div>`);
+    this.root.appendChild(this.photoBar);
+    this.photoBar.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      e.stopPropagation();
+      if (a.dataset.act === 'photo-save') this.game.savePhoto();
+      if (a.dataset.act === 'photo-exit') this.game.setPhoto(false);
+    });
     this.floatLayer = h('<div class="float-layer"></div>');
     this.root.appendChild(this.floatLayer);
     this.toastLayer = h('<div class="toast-layer"></div>');
@@ -273,6 +286,7 @@ export class UI {
       case 'missions': this.showMissions(); break;
       case 'share': this.share(); break;
       case 'chest': this.showChest(data.back); break;
+      case 'photo': this.closeModal(); g.state = 'playing'; g.setPhoto(true); break;
       case 'rescue-yes': this.closeModal(); if (!g.buyRescue()) { g.state = 'playing'; g.finishLevel(); } break;
       case 'rescue-no': this.closeModal(); g.state = 'playing'; g.finishLevel(); break;
       case 'claim': {
@@ -452,9 +466,15 @@ export class UI {
       <button class="btn primary" data-act="resume">Resume</button>
       <button class="btn" data-act="retry">Restart level</button>
       <button class="btn" data-act="shop" data-back="pause">Shop</button>
+      <button class="btn" data-act="photo">📸 Photo mode (P)</button>
       <button class="btn" data-act="settings" data-back="pause">Settings</button>
       <button class="btn ghost" data-act="menu">Main menu</button>
     `);
+  }
+
+  setPhotoMode(on) {
+    document.body.classList.toggle('photo-mode', on);
+    this.photoBar.classList.toggle('hidden', !on);
   }
 
   showTutorial() {

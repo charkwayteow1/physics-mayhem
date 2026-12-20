@@ -294,7 +294,7 @@ export class Game {
   updateCannon(dt) {
     const c = this.cannon;
     const show = this.state === 'playing' || this.state === 'paused';
-    c.group.visible = show && !this.intro && !this.chase;
+    c.group.visible = show && !this.intro && !this.chase && !this.photo;
     if (!c.group.visible) return;
     // aim: towards the hovered target, else the screen centre
     if (!this.hasHover) this.pointer.set(0, 0);
@@ -418,12 +418,13 @@ export class Game {
     });
     window.addEventListener('pagehide', () => writeSave(this.save));
     window.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && this.state === 'playing') this.ui?.showPause();
+      if (e.key === 'Escape' && this.state === 'playing') { if (this.photo) this.setPhoto(false); else this.ui?.showPause(); }
       if (this.state !== 'playing') return;
       const n = parseInt(e.key, 10);
       if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
       if (this.mode === 'sandbox' && (e.key === 'r' || e.key === 'R')) this.sandboxRebuild();
       if (this.mode === 'sandbox' && (e.key === 't' || e.key === 'T')) this.toggleSandboxSlow();
+      if (e.key === 'p' || e.key === 'P') this.setPhoto(!this.photo);
       if (e.key === 'c' || e.key === 'C') {
         const st = this.save.settings;
         st.shotCam = !st.shotCam;
@@ -442,7 +443,7 @@ export class Game {
   }
 
   onTap() {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.photo) return;
     const cl = this.projectiles.find(p => p.type.id === 'cluster' && !p.split && p.alive);
     if (cl) {
       this.splitCluster(cl);
@@ -552,6 +553,7 @@ export class Game {
   startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null } = {}) {
     if (keep) this.knockedTotal += this.knocked;
     if (this.chase) this.endChase(true);
+    if (this.photo) this.setPhoto(false);
     this.clearLevel();
     let seed = daily ? hashString('daily-' + todayKey()) : null;
     let genLevel = daily ? Math.max(12, Math.min(40, this.save.level + 5)) : levelNum;
@@ -911,6 +913,32 @@ export class Game {
     this.fx.ring(new THREE.Vector3(t.x, t.y, t.z), 0xb08aff, 2.5);
     this.particles.explosion(new THREE.Vector3(t.x, t.y, t.z), 0.6);
     this.audio.shatter();
+  }
+
+  // ---------------------------------------------------------------- photo mode
+
+  // Freeze the action mid-explosion, hide the HUD and let the player frame and save a shot.
+  setPhoto(on) {
+    if (on === !!this.photo) return;
+    if (on && this.chase) this.endChase(false);
+    this.photo = on;
+    this.shake = 0;
+    this.controls.enabled = !this.intro;
+    this.ui?.setPhotoMode(on);
+    if (on) this.ui?.toast('Photo mode: action frozen');
+  }
+
+  savePhoto() {
+    this.composer.render(0);
+    const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `physics-mayhem-${Date.now()}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    this.audio.click();
+    this.ui?.toast('Photo saved', 'good');
   }
 
   // ---------------------------------------------------------------- shot cam
@@ -1695,7 +1723,7 @@ export class Game {
   }
 
   updateAimPreview() {
-    const show = this.state === 'playing' && this.hasHover && this.shotsLeft > 0;
+    const show = this.state === 'playing' && this.hasHover && this.shotsLeft > 0 && !this.photo;
     this.reticle.visible = show;
     this.traj.visible = show;
     if (!show) return;
@@ -1995,7 +2023,7 @@ export class Game {
     } else {
       this.timeScale = baseScale;
     }
-    const sdt = dt * this.timeScale;
+    const sdt = this.photo ? 0 : dt * this.timeScale;
 
     if (this.world && this.state !== 'paused') {
       if (this.state === 'playing') this.time += sdt;
