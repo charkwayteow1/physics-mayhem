@@ -161,6 +161,14 @@ export class Audio {
     this._tone(80, 0.9 * size, { type: 'sine', gain: 0.8, endFreq: 25 });
   }
 
+  thunder(delay = 1) {
+    if (!this.ok) return;
+    setTimeout(() => {
+      this._noise(3.2, { freq: 900, endFreq: 40, gain: 0.5, attack: 0.08 });
+      this._tone(45, 2.6, { type: 'sine', gain: 0.35, endFreq: 28, attack: 0.15 });
+    }, delay * 1000);
+  }
+
   combo(n) {
     if (!this.ok) return;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];

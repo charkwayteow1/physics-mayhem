@@ -10,6 +10,7 @@ export const THEMES = [
   { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.3, fog: 0xc4cfdd, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8, snow: true , dust: 0.95 },
   { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true , dust: 0.38 },
   { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.72, fog: 0x5a6890, ground: 0x4f6b4a, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x8fa2d8, hemiGround: 0x2a2a38, hemiI: 1.0, cloud: 0xb8a8c8, cloudShadow: 0x404a70, water: true , dust: 0.42 },
+  { name: 'Storm Front', elevation: 26, azimuth: 170, turbidity: 20, rayleigh: 0.35, mie: 0.05, mieG: 0.7, exposure: 0.36, fog: 0x6b737e, ground: 0x4a6040, rock: 0x6a6a70, sun: 0xd8dde6, sunI: 1.3, hemiSky: 0xa4aebc, hemiGround: 0x2e3236, hemiI: 0.95, cloud: 0x8c94a0, cloudShadow: 0x454c58, rain: true, water: true, dust: 0.55 },
 ];
 
 const perlin = new ImprovedNoise();
@@ -75,6 +76,12 @@ export class Environment {
     this.snow = makeSnow();
     this.snow.visible = false;
     scene.add(this.snow);
+    this.rain = makeSnow(true);
+    this.rain.visible = false;
+    scene.add(this.rain);
+    this.flash = 0;
+    this.nextBolt = 4;
+    this.onThunder = null;
   }
 
   makeCloudSea() {
@@ -204,6 +211,25 @@ export class Environment {
       this.snow.material.uniforms.time.value = this.time;
       this.snow.material.uniforms.center.value.copy(camera.position);
     }
+    this.rain.visible = !!this.theme?.rain;
+    if (this.rain.visible) {
+      if (camera) {
+        this.rain.material.uniforms.time.value = this.time;
+        this.rain.material.uniforms.center.value.copy(camera.position);
+      }
+      // Lightning: a double flicker of sky light, then thunder a moment later.
+      this.nextBolt -= dt;
+      if (this.nextBolt <= 0) {
+        this.nextBolt = 7 + Math.random() * 12;
+        this.flash = 1;
+        this.onThunder?.(0.4 + Math.random() * 1.6);
+      }
+      if (this.flash > 0) {
+        this.flash = Math.max(0, this.flash - dt * 2.2);
+        const f = this.flash > 0.75 || (this.flash > 0.35 && this.flash < 0.5) ? this.flash : this.flash * 0.25;
+        this.hemi.intensity = this.theme.hemiI * (1 + f * 4);
+      }
+    }
     for (const c of this.clouds) c.material.uniforms.time.value = this.time * (1 + c.position.y * -0.01);
     if (this.theme?.embers && particles && Math.random() < 0.5) {
       particles.emit('fire', {
@@ -255,8 +281,8 @@ function makePuffs() {
 }
 
 // Snowfall in a box that wraps around the camera, animated entirely on the GPU.
-function makeSnow() {
-  const N = 2600, S = 44;
+function makeSnow(rain = false) {
+  const N = rain ? 5200 : 2600, S = 44;
   const pos = new Float32Array(N * 3), rnd = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     pos[i * 3] = Math.random() * S;
@@ -269,20 +295,21 @@ function makeSnow() {
   g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
+    defines: rain ? { RAIN: 1, FALL: '9.0', SWAY: '0.05', DRIFT: '1.6', PSIZE: '0.12' } : { FALL: '0.8', SWAY: '0.8', DRIFT: '0.35', PSIZE: '0.06' },
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, center: { value: new THREE.Vector3() }, size: { value: 44 } }]),
     vertexShader: `
       attribute float rnd; uniform float time, size; uniform vec3 center; varying float vA;
       #include <fog_pars_vertex>
       void main(){
         vec3 p = position;
-        p.y -= time * (0.8 + rnd * 0.9);
-        p.x += sin(time * 0.6 + rnd * 40.0) * 0.8 + time * 0.35;
-        p.z += cos(time * 0.5 + rnd * 23.0) * 0.6;
+        p.y -= time * (FALL + rnd * FALL);
+        p.x += sin(time * 0.6 + rnd * 40.0) * SWAY + time * DRIFT;
+        p.z += cos(time * 0.5 + rnd * 23.0) * SWAY * 0.75;
         p = mod(p - center + size * 0.5, size) + center - size * 0.5;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         float d = -mvPosition.z;
-        gl_PointSize = (0.06 + rnd * 0.06) * 900.0 / max(d, 0.5);
+        gl_PointSize = (PSIZE + rnd * PSIZE) * 900.0 / max(d, 0.5);
         vA = smoothstep(0.6, 2.5, d) * (1.0 - smoothstep(16.0, 22.0, d));
         #include <fog_vertex>
       }`,
@@ -291,9 +318,15 @@ function makeSnow() {
       #include <fog_pars_fragment>
       void main(){
         vec2 c = gl_PointCoord - 0.5;
+        #ifdef RAIN
+        float a = smoothstep(0.06, 0.0, abs(c.x)) * smoothstep(0.5, 0.2, abs(c.y)) * vA * 0.45;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.85, 0.9, 1.0), a);
+        #else
         float a = smoothstep(0.5, 0.1, length(c)) * vA * 0.85;
         if (a < 0.01) discard;
         gl_FragColor = vec4(vec3(1.4), a);
+        #endif
         #include <fog_fragment>
       }`,
   });

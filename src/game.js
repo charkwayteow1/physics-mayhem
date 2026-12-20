@@ -215,6 +215,10 @@ export class Game {
     this.camera.position.set(18, 12, 18);
     this.env = new Environment(scene, this.renderer);
     this.sun = this.env.sun;
+    this.env.onThunder = d => { if (this.state === 'playing' || this.state === 'menu') this.audio?.thunder(d); };
+    // One shared firelight that follows the blaze; kept in the scene at zero so shaders never recompile.
+    this.fireLight = new THREE.PointLight(0xff7a2e, 0, 9, 2);
+    scene.add(this.fireLight);
     this.fx = new FX(scene);
     this.birds = new Birds(scene);
     this.balloons = new Balloons(scene);
@@ -1164,6 +1168,21 @@ export class Game {
     if (!this.burning.includes(b)) this.burning.push(b);
   }
 
+  updateFireLight(dt) {
+    const L = this.fireLight;
+    const n = this.burning?.length || 0;
+    let target = 0;
+    if (n) {
+      let x = 0, y = 0, z = 0;
+      for (const b of this.burning) { const t = b.body.translation(); x += t.x; y += t.y; z += t.z; }
+      L.position.set(x / n, y / n + 0.6, z / n);
+      L.distance = 6 + Math.min(10, Math.sqrt(n) * 2);
+      target = Math.min(40, 6 + n * 2.5) * (0.75 + Math.random() * 0.25 + Math.sin(this.time * 23) * 0.08);
+    }
+    L.intensity += (target - L.intensity) * Math.min(1, dt * 12);
+    if (L.intensity < 0.01) L.intensity = 0;
+  }
+
   updateFire(dt) {
     if (!this.burning.length) return;
     this.fireTick = (this.fireTick || 0) + dt;
@@ -1172,7 +1191,7 @@ export class Game {
     const toFracture = [];
     for (const b of this.burning) {
       if (!b.alive || b.scored) { b.burn = 0; continue; }
-      b.burn -= dt;
+      b.burn -= dt * (this.theme?.rain ? 2.2 : 1);
       const wood = b.mat === 'wood';
       b.damage = (b.damage || 0) + dt * (wood ? 0.16 : 0.04);
       const t = b.body.translation();
@@ -1197,7 +1216,7 @@ export class Game {
           if (o === b || !o.alive || o.scored || (o.burn > 0) || (o.mat !== 'wood' && o.mat !== 'tnt')) continue;
           const q = o.body.translation();
           const reach = (s.length() + o.size.length()) * 0.5 + 0.15;
-          if (Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) < reach && Math.random() < 0.45) this.setOnFire(o, 0);
+          if (Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) < reach && Math.random() < (this.theme?.rain ? 0.2 : 0.45)) this.setOnFire(o, 0);
         }
       }
     }
@@ -1802,6 +1821,7 @@ export class Game {
     }
     this.fx.update(sdt);
     if (this.world && this.state !== 'paused' && this.burning?.length) this.updateFire(sdt);
+    this.updateFireLight(dt);
     this.birds.update(sdt, this.clock.elapsedTime);
     tickWater(this.clock.elapsedTime);
     this.balloons.update(sdt, this.clock.elapsedTime);
