@@ -165,7 +165,7 @@ export class UI {
       if (!this.save.unlocked[p.id]) return;
       const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
       const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
-        <span class="pi">${p.icon}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
+        <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
       ars.appendChild(b);
     });
     // Combo
@@ -506,6 +506,12 @@ export class UI {
     `);
   }
 
+  // Rendered 3D weapon thumbnail, falling back to the glyph.
+  projIcon(p) {
+    const src = this.game.projThumb?.(p.id);
+    return src ? `<img class="pthumb" src="${src}" alt="">` : p.icon;
+  }
+
   setPhotoMode(on) {
     document.body.classList.toggle('photo-mode', on);
     this.photoBar.classList.toggle('hidden', !on);
@@ -705,7 +711,7 @@ export class UI {
             : `<button class="btn buy ${s.coins >= p.cost ? 'can' : ''}" data-act="buy-proj" data-id="${p.id}" data-back="${back}">${fmt(p.cost)} 🪙</button>`;
         const ch = p.charges == null ? 'Unlimited' : `${p.charges + (s.upgrades.charges || 0)} per level`;
         return `<div class="shop-item ${locked && !owned ? 'dim' : ''}">
-          <div class="si-icon">${p.icon}</div>
+          <div class="si-icon">${this.projIcon(p)}</div>
           <div class="si-body"><b>${p.name}</b><small>${p.desc}</small><small class="ch">${ch}</small></div>${btn}</div>`;
       }).join('');
     }

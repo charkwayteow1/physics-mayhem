@@ -60,6 +60,7 @@ const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _one = new THREE.Vector3(1, 1, 1);
+const _zAxis = new THREE.Vector3(0, 0, 1);
 
 function dotTexture() {
   const c = document.createElement('canvas');
@@ -394,8 +395,162 @@ export class Game {
         emissive: glow ? p.color : 0x000000, emissiveIntensity: p.id === 'meteor' ? 4 : 2,
       });
     }
+    this.projModels = this.buildProjModels(P);
     this.groundMat = new THREE.MeshStandardMaterial({ map: P.ground.map, normalMap: P.ground.normalMap, roughnessMap: P.ground.ormMap, roughness: 1, metalness: 0 });
     this.rockMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5) });
+  }
+
+  // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
+  buildProjModels(P) {
+    const M = this.projMats, out = {};
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.55, metalness: 0.85, map: P.metal.map, normalMap: P.metal.normalMap });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc09a5b, roughness: 0.32, metalness: 1 });
+    const rope = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 1 });
+    const spark = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+    spark.color.multiplyScalar(30);
+    const glass = new THREE.MeshStandardMaterial({ color: 0xffd9a0, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, depthWrite: false });
+    const voidMat = new THREE.MeshStandardMaterial({ color: 0x050308, roughness: 0.15, metalness: 1 });
+    const part = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); return m; };
+    const group = (...kids) => { const g = new THREE.Group(); g.add(...kids); g.traverse(o => { if (o.isMesh) o.castShadow = o.material !== glass && o.material !== spark; }); return g; };
+    const ball = this.ballGeo;
+    out.cannonball = group(part(ball, M.cannonball));
+    {
+      const lug = part(new THREE.TorusGeometry(0.24, 0.08, 10, 20), iron, 0, 1.18, 0);
+      const neck = part(new THREE.CylinderGeometry(0.2, 0.3, 0.3, 16), iron, 0, 0.95, 0);
+      out.wrecker = group(part(ball, M.wrecker), neck, lug);
+    }
+    {
+      const cap = part(new THREE.CylinderGeometry(0.3, 0.34, 0.24, 18), brass, 0, 0.96, 0);
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 1.05, 0), new THREE.Vector3(0.05, 1.3, 0), new THREE.Vector3(0.25, 1.45, 0.05), new THREE.Vector3(0.4, 1.42, 0.1)]);
+      const fuse = part(new THREE.TubeGeometry(curve, 12, 0.045, 6), rope);
+      const tip = part(new THREE.SphereGeometry(0.09, 8, 6), spark, 0.4, 1.42, 0.1);
+      const body = part(ball, iron);
+      out.bomb = group(body, cap, fuse, tip);
+    }
+    {
+      const kids = [part(new THREE.SphereGeometry(0.72, 24, 16), M.cluster)];
+      const small = new THREE.SphereGeometry(0.4, 16, 12);
+      for (let i = 0; i < 8; i++) {
+        const d = new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).normalize().multiplyScalar(0.62);
+        kids.push(part(small, M.cluster, d.x, d.y, d.z));
+      }
+      out.cluster = group(...kids);
+    }
+    {
+      // Railgun slug: a glowing dart; syncVisuals points it along its velocity (+Z).
+      const g = new THREE.CapsuleGeometry(0.55, 1.5, 6, 16);
+      g.rotateX(Math.PI / 2);
+      const slug = part(g, iron);
+      const band = new THREE.TorusGeometry(0.58, 0.07, 8, 24);
+      out.drill = group(slug, part(band, M.drill, 0, 0, 0.45), part(band, M.drill, 0, 0, -0.1), part(band, M.drill, 0, 0, -0.65),
+        part(new THREE.SphereGeometry(0.3, 12, 8), M.drill, 0, 0, -1.25));
+      out.drill.userData.alignVel = true;
+    }
+    {
+      const core = part(new THREE.SphereGeometry(0.72, 24, 16), M.firebomb);
+      const shell = part(ball, glass);
+      const neck = part(new THREE.CylinderGeometry(0.22, 0.3, 0.45, 14), glass, 0, 1.08, 0);
+      const cork = part(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 12), rope, 0, 1.36, 0);
+      const flame = part(new THREE.SphereGeometry(0.12, 8, 6), spark, 0, 1.5, 0);
+      out.firebomb = group(core, shell, neck, cork, flame);
+    }
+    {
+      const ring = new THREE.TorusGeometry(1.15, 0.05, 8, 40);
+      const r1 = part(ring, M.antigrav), r2 = part(ring, M.antigrav);
+      r1.rotation.x = Math.PI / 2;
+      r2.rotation.set(Math.PI / 2, 0.9, 0);
+      out.antigrav = group(part(new THREE.SphereGeometry(0.62, 24, 16), M.antigrav), r1, r2, part(ball, glass));
+    }
+    {
+      const disc = part(new THREE.TorusGeometry(1.0, 0.16, 8, 48), M.singularity);
+      disc.rotation.x = Math.PI / 2 - 0.35;
+      out.singularity = group(part(new THREE.SphereGeometry(0.7, 24, 16), voidMat), disc);
+    }
+    {
+      const g = new THREE.IcosahedronGeometry(1, 3);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        _v.fromBufferAttribute(pos, i);
+        const n = Math.sin(_v.x * 3.1 + 1.3) * Math.sin(_v.y * 2.7) * Math.sin(_v.z * 3.4 + 0.7);
+        _v.multiplyScalar(0.92 + 0.14 * n + 0.04 * Math.sin(_v.x * 11 + _v.z * 7));
+        pos.setXYZ(i, _v.x, _v.y, _v.z);
+      }
+      g.computeVertexNormals();
+      // Charred rock with magma glowing through its cracks.
+      const magma = new THREE.MeshStandardMaterial({
+        color: 0x3a2a22, roughness: 0.95, metalness: 0, map: P.rock.map, normalMap: P.rock.normalMap,
+        emissive: 0xff5a14, emissiveIntensity: 6, emissiveMap: this.crackTex ??= makeCrackTexture(),
+      });
+      const heat = part(new THREE.SphereGeometry(1.08, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
+      out.meteor = group(part(g, magma), heat);
+    }
+    return out;
+  }
+
+  // Studio-lit 3D thumbnails of each weapon for the HUD and shop, rendered once with the real
+  // materials. Returns a data URL, or null if this device can't read back float render targets.
+  projThumb(id) {
+    if (this.projThumbs === undefined) {
+      this.projThumbs = null;
+      try { this.projThumbs = this.renderProjThumbs(); } catch (e) { console.warn('thumbs', e); }
+    }
+    return this.projThumbs?.[id] ?? null;
+  }
+
+  renderProjThumbs() {
+    const S = 128, out = {};
+    const scene = new THREE.Scene();
+    scene.environment = this.scene.environment;
+    scene.environmentIntensity = 0.8;
+    const key = new THREE.DirectionalLight(0xfff1dc, 3.2);
+    key.position.set(-2, 3, 2.5);
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 2.2);
+    rim.position.set(2.5, 1, -2);
+    scene.add(key, rim);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    cam.position.set(0, 0.7, 5.6);
+    cam.lookAt(0, 0, 0);
+    const holder = new THREE.Group();
+    holder.rotation.set(0.25, 0.5, 0);
+    scene.add(holder);
+    const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType, samples: 4 });
+    const buf = new Float32Array(S * S * 4);
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    const img = g.createImageData(S, S);
+    const r = this.renderer, prevRT = r.getRenderTarget();
+    const prevClear = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
+    const tone = v => { v *= 0.9; v = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14); v = Math.min(1, Math.max(0, v)); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); };
+    for (const p of PROJECTILES) {
+      holder.clear();
+      const model = this.projModels[p.id].clone();
+      if (p.id === 'drill') model.rotation.set(0.35, 1.0, 0);
+      if (p.id === 'antigrav' || p.id === 'singularity') model.scale.setScalar(0.8);
+      holder.add(model);
+      r.setRenderTarget(rt);
+      r.setClearColor(0x000000, 0);
+      r.clear();
+      r.render(scene, cam);
+      r.readRenderTargetPixels(rt, 0, 0, S, S, buf);
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const i = ((S - 1 - y) * S + x) * 4, o = (y * S + x) * 4;
+          const a = Math.min(1, buf[i + 3]);
+          // Unpremultiply is not needed: alpha is 0 or 1 apart from the antialiased rim.
+          img.data[o] = tone(buf[i] / Math.max(a, 1e-3));
+          img.data[o + 1] = tone(buf[i + 1] / Math.max(a, 1e-3));
+          img.data[o + 2] = tone(buf[i + 2] / Math.max(a, 1e-3));
+          img.data[o + 3] = 255 * a;
+        }
+      }
+      g.putImageData(img, 0, 0);
+      out[p.id] = c.toDataURL('image/png');
+    }
+    r.setRenderTarget(prevRT);
+    r.setClearColor(prevClear, prevAlpha);
+    rt.dispose();
+    return out;
   }
 
   resize() {
@@ -934,9 +1089,8 @@ export class Game {
       const m = body.mass();
       body.addForce({ x: this.wind.x * m, y: 0, z: this.wind.z * m }, true);
     }
-    const mesh = new THREE.Mesh(this.ballGeo, this.projMats[type.id]);
+    const mesh = this.projModels[type.id].clone();
     mesh.scale.setScalar(r);
-    mesh.castShadow = true;
     mesh.position.copy(origin);
     this.scene.add(mesh);
     const p = { type, body, mesh, r, age: 0, alive: true, impacted: false, impactT: 0, pv: { ...vel }, split: false, ...extra };
@@ -1850,7 +2004,11 @@ export class Game {
       const t = p.body.translation();
       const r = p.body.rotation();
       p.mesh.position.set(t.x, t.y, t.z);
-      p.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+      if (p.mesh.userData.alignVel) {
+        const lv = p.body.linvel();
+        _v.set(lv.x, lv.y, lv.z);
+        if (_v.lengthSq() > 1) p.mesh.quaternion.setFromUnitVectors(_zAxis, _v.normalize());
+      } else p.mesh.quaternion.set(r.x, r.y, r.z, r.w);
       if (p.type.id === 'meteor') this.particles.trail(p.mesh.position, 'fire');
       else if (p.type.id === 'drill') this.particles.trail(p.mesh.position, 'plasma');
       else if (p.type.id === 'firebomb') this.particles.trail(p.mesh.position, 'fire');

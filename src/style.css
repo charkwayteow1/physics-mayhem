@@ -74,6 +74,8 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .arsenal { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; pointer-events: auto; }
 .proj { position: relative; display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--bg); border: 2px solid var(--line); border-radius: 14px; backdrop-filter: blur(8px); transition: .15s; }
 .proj .pi { font-size: 18px; }
+.pthumb { width: 1.5em; height: 1.5em; display: block; filter: drop-shadow(0 2px 3px #0008); }
+.si-icon .pthumb { width: 40px; height: 40px; margin: 0 auto; }
 .proj .pn { font-size: 12px; font-weight: 700; }
 .proj .pc { font-size: 11px; background: #fff2; padding: 1px 6px; border-radius: 8px; font-weight: 800; }
 .proj.sel { border-color: var(--accent); box-shadow: 0 0 16px #ffb02077; transform: translateY(-3px); }
