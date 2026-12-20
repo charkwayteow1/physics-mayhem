@@ -486,16 +486,22 @@ function grassTexture() {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 128;
   const g = c.getContext('2d');
-  for (let i = 0; i < 22; i++) {
-    const x = 10 + Math.random() * 108;
-    const h = 60 + Math.random() * 64;
-    const lean = (Math.random() - 0.5) * 30;
-    const shade = 0.75 + Math.random() * 0.25;
-    g.fillStyle = `rgb(${Math.round(255 * shade)},${Math.round(255 * shade)},${Math.round(255 * shade)})`;
+  // Thin blades, dark and shadowed at the root and sunlit at the tip; a few dry ones.
+  for (let i = 0; i < 38; i++) {
+    const x = 8 + Math.random() * 112;
+    const h = 50 + Math.random() * 76;
+    const lean = (Math.random() - 0.5) * 36;
+    const w = 1.6 + Math.random() * 1.8;
+    const dry = Math.random() < 0.15;
+    const top = dry ? [235, 225, 160] : [255, 255, 255].map(v => v * (0.82 + Math.random() * 0.18));
+    const grd = g.createLinearGradient(0, 128, 0, 128 - h);
+    grd.addColorStop(0, `rgb(${dry ? '90,80,50' : '70,80,60'})`);
+    grd.addColorStop(1, `rgb(${top.map(Math.round).join(',')})`);
+    g.fillStyle = grd;
     g.beginPath();
-    g.moveTo(x - 3, 128);
+    g.moveTo(x - w, 128);
     g.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h);
-    g.quadraticCurveTo(x + lean * 0.3 + 1, 128 - h * 0.6, x + 3, 128);
+    g.quadraticCurveTo(x + lean * 0.3 + w * 0.4, 128 - h * 0.6, x + w, 128);
     g.fill();
   }
   bladeTex = new THREE.CanvasTexture(c);
@@ -503,15 +509,29 @@ function grassTexture() {
   return bladeTex;
 }
 
+const _grassTint = new THREE.Color();
 export function grassTufts(islands, color, density = 1) {
   const blade = new THREE.PlaneGeometry(0.5, 0.32);
   blade.translate(0, 0.16, 0);
   const g2 = blade.clone().rotateY(Math.PI / 3);
   const g3 = blade.clone().rotateY(-Math.PI / 3);
   const merged = mergeGeos([blade, g2, g3]);
+  // Up-facing normals light the tufts like the turf they grow from instead of like thin cards.
+  const nrm = merged.attributes.normal;
+  for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
   const mat = new THREE.MeshStandardMaterial({
     color, map: grassTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
   });
+  // Sway in the breeze: tips move, roots stay put; phase varies across the island.
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.time = waterUniforms.time;
+    sh.vertexShader = 'uniform float time;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec4 ip = instanceMatrix[3];
+      float sway = sin(time * 1.6 + ip.x * 0.8 + ip.z * 0.6) + 0.4 * sin(time * 3.7 + ip.x * 2.1);
+      transformed.x += sway * 0.05 * uv.y * uv.y;
+      transformed.z += sway * 0.03 * uv.y * uv.y;`);
+  };
+  mat.customProgramCacheKey = () => 'grass-sway';
   let total = 0;
   const spots = [];
   for (const is of islands) {
@@ -531,6 +551,7 @@ export function grassTufts(islands, color, density = 1) {
     d.scale.setScalar(0.6 + Math.random() * 0.8);
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
+    mesh.setColorAt(i, _grassTint.setScalar(0.8 + Math.random() * 0.35));
   });
   mesh.receiveShadow = true;
   return mesh;
