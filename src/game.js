@@ -347,6 +347,7 @@ export class Game {
       fm.vertexColors = true;
       this.fragMats[k] = fm;
     }
+    if (this.theme) this.applyWetness();
 
     this.ballGeo = new THREE.SphereGeometry(1, 32, 20);
     this.projMats = {};
@@ -684,6 +685,20 @@ export class Game {
     this.env.applyTheme(t);
     // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
     this.particles.smoke.mat.uniforms.intensity.value = t.dust ?? 1;
+    this.applyWetness();
+  }
+
+  // Rain-soaked surfaces: glossier and a little darker.
+  applyWetness() {
+    const wet = !!this.theme?.rain;
+    const list = [...Object.values(this.blockMats || {}), ...Object.values(this.fragMats || {})];
+    for (const m of list) {
+      if (!m || m.transmission || m.transparent || m.name === 'gold' || m.name === 'metal') continue;
+      m.userData.baseColor ??= m.color.clone();
+      m.roughness = wet ? 0.55 : 1;
+      m.color.copy(m.userData.baseColor).multiplyScalar(wet ? 0.8 : 1);
+    }
+    for (const m of [this.groundMat, this.rockMat]) if (m) m.roughness = wet ? 0.6 : 1;
   }
 
   buildIslands(islands, extentR) {
