@@ -673,7 +673,8 @@ export class Game {
     for (const c of cells) {
       const local = c.points.map(p => p.clone().sub(c.centroid));
       const flat = new Float32Array(local.length * 3);
-      local.forEach((p, i) => { flat[i * 3] = p.x; flat[i * 3 + 1] = p.y; flat[i * 3 + 2] = p.z; });
+      // Collider slightly smaller than the visual so neighbouring shards don't start interpenetrating
+      local.forEach((p, i) => { flat[i * 3] = p.x * 0.96; flat[i * 3 + 1] = p.y * 0.96; flat[i * 3 + 2] = p.z * 0.96; });
       const cd = RAPIER.ColliderDesc.convexHull(flat);
       if (!cd) continue;
       cd.setDensity(m.density).setFriction(m.friction).setRestitution(0.08);
@@ -698,7 +699,7 @@ export class Game {
       mesh.position.copy(wp);
       mesh.quaternion.copy(quat);
       this.scene.add(mesh);
-      this.fragments.push({ body, mesh, mat: b.mat, age: 0, life: 14 + Math.random() * 8, scale: 1 });
+      this.fragments.push({ body, mesh, mat: b.mat, age: 0, life: 14 + Math.random() * 8, scale: 1, maxV: vel.length() + 3 });
     }
     // Dust, chips and sound
     const dustColor = b.mat === 'wood' ? 0xb08a60 : b.mat === 'stone' ? 0xc8c0b0 : 0xeaf6ff;
@@ -769,7 +770,7 @@ export class Game {
       b.body.applyImpulse({ x: nx * dv * mass, y: ny * dv * mass, z: nz * dv * mass }, true);
       b.body.applyTorqueImpulse({ x: (Math.random() - 0.5) * mass * dv * 0.3, y: (Math.random() - 0.5) * mass * dv * 0.3, z: (Math.random() - 0.5) * mass * dv * 0.3 }, true);
     }
-    for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.8));
+    for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.6).clampLength(0, 12));
     const pushBody = (body, scale) => {
       const t = body.translation();
       const d = Math.hypot(t.x - pos.x, t.y - pos.y, t.z - pos.z);
@@ -927,6 +928,17 @@ export class Game {
       if (f.alive === false) continue;
       f.age += STEP;
       f.fresh = false;
+      // Shards spawned overlapping the projectile get shoved apart by the solver; keep that from flinging them.
+      if (f.age < 0.35) {
+        const v = f.body.linvel();
+        const sp = Math.hypot(v.x, v.y, v.z);
+        if (sp > f.maxV) {
+          const k = f.maxV / sp;
+          f.body.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true);
+          const w = f.body.angvel();
+          f.body.setAngvel({ x: w.x * 0.5, y: w.y * 0.5, z: w.z * 0.5 }, true);
+        }
+      }
       const t = f.body.translation();
       if (t.y < -45 || f.age > f.life + 1) this.removeFragment(f);
     }

@@ -28,6 +28,36 @@ export class Audio {
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.startAmbience();
+  }
+
+  // Soft looping wind bed for atmosphere.
+  startAmbience() {
+    if (!this.ctx || this.wind) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 420;
+    f.Q.value = 0.6;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.0;
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 220;
+    lfo.connect(lfoGain).connect(f.frequency);
+    src.connect(f).connect(g).connect(this.master);
+    src.start();
+    lfo.start();
+    g.gain.linearRampToValueAtTime(this.enabled ? 0.07 : 0, this.ctx.currentTime + 3);
+    this.wind = g;
+  }
+
+  setEnabled(on) {
+    this.enabled = on;
+    if (this.wind) this.wind.gain.setTargetAtTime(on ? 0.07 : 0, this.ctx.currentTime, 0.3);
   }
 
   get ok() {

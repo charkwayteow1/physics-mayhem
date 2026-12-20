@@ -95,6 +95,12 @@ function wall(b, opts) {
       const x = (i - (count - 1) / 2) * bw;
       b.add(x, r * (bh + GAP), 0, bw - 0.02, bh, bd, b.pick(opts.mat));
     }
+    if (r % 2) {
+      // half bricks close off the staggered rows so the row above is fully supported
+      const ex = (len * bw) / 2 - bw / 4;
+      b.add(-ex, r * (bh + GAP), 0, bw / 2 - 0.02, bh, bd, b.pick(opts.mat));
+      b.add(ex, r * (bh + GAP), 0, bw / 2 - 0.02, bh, bd, b.pick(opts.mat));
+    }
     void offset;
   }
   return (len * bw) / 2;
@@ -162,12 +168,9 @@ function temple(b, opts) {
       }
     }
     y += ch + GAP;
-    // lintels along x
-    for (let j = 0; j < r; j++) {
-      for (let i = 0; i < c - 1; i++) {
-        b.add((i - (c - 2) / 2) * sp, y, (j - (r - 1) / 2) * sp, sp + cw - 0.02, 0.3, cw + 0.1, b.pick(opts.mat));
-      }
-    }
+    // one roof slab per tier
+    const W = (c - 1) * sp + cw + 0.2, D = (r - 1) * sp + cw + 0.2;
+    b.add(0, y, 0, W, 0.3, D, b.pick(opts.mat));
     y += 0.3 + GAP;
   }
   return Math.max(cols, rows) * sp * 0.6;
@@ -219,9 +222,56 @@ function bridge(b, opts) {
   return span / 2 + 1;
 }
 
+function stonehenge(b, opts) {
+  const n = opts.count;
+  const R = opts.radius;
+  const ph = 2.3;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const x = Math.cos(a) * R, z = Math.sin(a) * R;
+    pts.push([x, z]);
+    // pillar: wide face tangent to the ring
+    b.add(x, 0, z, 0.75, ph, 0.45, b.pick(opts.mat), -a + Math.PI / 2);
+  }
+  for (let i = 0; i < n; i++) {
+    if (opts.gaps && i % 3 === 2) continue;
+    const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % n];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const rot = Math.atan2(-(z2 - z1), x2 - x1);
+    b.add((x1 + x2) / 2, ph + GAP, (z1 + z2) / 2, len * 0.98, 0.42, 0.45, b.pick(opts.mat), rot);
+  }
+  // altar stone in the middle
+  b.add(0, 0, 0, 1.4, 0.6, 0.8, b.pick('stone'));
+  return R + 0.8;
+}
+
+function skyscraper(b, opts) {
+  const w = opts.size, floors = opts.floors;
+  const ph = 1.5, pw = 0.3, sh = 0.22, gt = 0.1;
+  let y = 0;
+  const inset = w / 2 - pw / 2;
+  for (let f = 0; f < floors; f++) {
+    for (const [px, pz] of [[-inset, -inset], [inset, -inset], [-inset, inset], [inset, inset]]) {
+      b.add(px, y, pz, pw, ph, pw, b.pick(opts.frame));
+    }
+    const span = w - 2 * pw - 0.02;
+    const gy = y;
+    b.add(0, gy, inset, span, ph, gt, b.pick('glass'));
+    b.add(0, gy, -inset, span, ph, gt, b.pick('glass'));
+    b.add(inset, gy, 0, gt, ph, span, b.pick('glass'));
+    b.add(-inset, gy, 0, gt, ph, span, b.pick('glass'));
+    y += ph + GAP;
+    b.add(0, y, 0, w, sh, w, b.pick(opts.slab));
+    y += sh + GAP;
+  }
+  b.add(0, y, 0, 0.5, 0.5, 0.5, b.pick('tnt'));
+  return w * 0.75;
+}
+
 // ---- Level composition
 
-function paletteFor(level, rng) {
+export function paletteFor(level, rng) {
   const sprinkle = [];
   if (level >= 2) sprinkle.push(['tnt', Math.min(0.09, 0.03 + level * 0.002)]);
   sprinkle.push(['glass', 0.08]);
@@ -236,7 +286,7 @@ function paletteFor(level, rng) {
   return { sprinkle, primary: () => primaries[Math.floor(rng() * primaries.length)] };
 }
 
-function buildStructure(type, rng, palette, difficulty) {
+export function buildStructure(type, rng, palette, difficulty) {
   const b = new Builder(rng, palette);
   const d = difficulty; // 0..1
   const mat = palette.primary();
@@ -251,6 +301,8 @@ function buildStructure(type, rng, palette, difficulty) {
     case 'temple': radius = temple(b, { cols: ri(3, 4 + Math.round(d * 2)), rows: ri(2, 3 + Math.round(d * 2)), levels: ri(1, 2 + Math.round(d * 2)), mat }); break;
     case 'dominoes': radius = dominoes(b, { count: ri(14, 20 + Math.round(d * 20)), mat: 'wood' }); break;
     case 'pile': radius = pile(b, { grid: ri(3, 3 + Math.round(d * 2)), maxH: ri(3, 4 + Math.round(d * 4)), mat }); break;
+    case 'stonehenge': radius = stonehenge(b, { count: ri(7, 9 + Math.round(d * 5)), radius: 2.6 + d * 1.6, mat: rng() < 0.7 ? 'stone' : mat, gaps: rng() < 0.4 }); break;
+    case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
   }
@@ -258,8 +310,8 @@ function buildStructure(type, rng, palette, difficulty) {
 }
 
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga'];
-const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle'];
+const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper'];
+const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper'];
 
 const MAX_BLOCKS = 420;
 
@@ -293,12 +345,14 @@ export function generateLevel(level, { seed = null, daily = false } = {}) {
     if (idx > 0) {
       const ringR = placed[0].r + s.radius + 3 + rng() * 2.5;
       let ang = rng() * Math.PI * 2;
-      for (let tries = 0; tries < 24; tries++) {
-        ox = Math.cos(ang) * ringR;
-        oz = Math.sin(ang) * ringR;
-        const ok = placed.every(p => Math.hypot(p.x - ox, p.z - oz) > p.r + s.radius + 3);
+      let ring = ringR;
+      for (let tries = 0; tries < 200; tries++) {
+        ox = Math.cos(ang) * ring;
+        oz = Math.sin(ang) * ring;
+        const ok = placed.every(p => Math.hypot(p.x - ox, p.z - oz) > p.r + s.radius * 1.3 + 3.5);
         if (ok) break;
-        ang += 0.6;
+        ang += 0.55;
+        if (tries % 11 === 10) ring += 2;
       }
     }
     const rot = Math.floor(rng() * 4) * (Math.PI / 2) + (rng() < 0.3 ? (rng() - 0.5) * 0.6 : 0);

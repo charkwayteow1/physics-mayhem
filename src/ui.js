@@ -218,7 +218,7 @@ export class UI {
       case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
-        if (data.key === 'sound') { s.sound = !s.sound; g.audio.enabled = s.sound; }
+        if (data.key === 'sound') { s.sound = !s.sound; g.audio.setEnabled(s.sound); }
         if (data.key === 'shake') s.shake = !s.shake;
         if (data.key === 'quality') {
           s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto';
