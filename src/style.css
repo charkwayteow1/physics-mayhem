@@ -86,6 +86,11 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
   .level-tag small { display: none; }
   .progress-label { font-size: 10px; }
   .score { font-size: 18px; }
+  .hud-top { gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .hud-left { gap: 8px; }
+  .progress-wrap { min-width: 0; }
+  .progress-label { overflow: hidden; text-overflow: ellipsis; }
+  .hud-right { min-width: 64px; padding: 6px 10px; }
   .combo { top: 96px; right: 8px; }
   .combo .x { font-size: 34px; }
 }
