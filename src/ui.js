@@ -604,7 +604,9 @@ export class UI {
     const s = this.save;
     const list = ACHIEVEMENTS.map(a => {
       const got = s.achievements[a.id];
-      return `<div class="trophy ${got ? 'got' : ''}"><div class="ti">${got ? '🏆' : '🔒'}</div><div><b>${a.name}</b><small>${a.desc}</small></div><span>+${fmt(a.reward)}🪙</span></div>`;
+      const pr = !got && a.prog ? a.prog(s) : null;
+      const bar = pr ? `<div class="m-bar"><div style="width:${Math.min(100, (pr[0] / pr[1]) * 100)}%"></div></div><small>${fmt(Math.min(pr[0], pr[1]))} / ${fmt(pr[1])}</small>` : '';
+      return `<div class="trophy ${got ? 'got' : ''}"><div class="ti">${got ? '🏆' : '🔒'}</div><div class="tt"><b>${a.name}</b><small>${a.desc}</small>${bar}</div><span>+${fmt(a.reward)}🪙</span></div>`;
     }).join('');
     const st = s.stats;
     this.openModal(`
