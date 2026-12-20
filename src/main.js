@@ -1,0 +1,26 @@
+import { Game } from './game.js';
+import { UI } from './ui.js';
+import { Audio } from './audio.js';
+import { loadSave } from './save.js';
+
+async function boot() {
+  const save = loadSave();
+  const audio = new Audio();
+  audio.enabled = save.settings.sound;
+  const game = new Game(document.getElementById('game'), save, audio);
+  try {
+    await game.init();
+  } catch (e) {
+    console.error(e);
+    document.querySelector('#loading .loading-text').textContent = 'Your browser could not start WebGL or WebAssembly.';
+    return;
+  }
+  const ui = new UI(game, document.getElementById('ui'));
+  game.ui = ui;
+  ui.showMenu();
+  document.getElementById('loading').classList.add('done');
+  setTimeout(() => document.getElementById('loading').remove(), 800);
+  window.__game = game;
+}
+
+boot();

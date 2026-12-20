@@ -1,0 +1,149 @@
+// Procedural sound effects with WebAudio. No asset files needed.
+
+export class Audio {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+    this.lastImpact = 0;
+    this.impactsThisFrame = 0;
+  }
+
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.55;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    this.master.connect(comp);
+    comp.connect(this.ctx.destination);
+    // Shared noise buffer
+    const len = this.ctx.sampleRate * 1.5;
+    this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  get ok() {
+    return this.enabled && this.ctx && this.ctx.state === 'running';
+  }
+
+  frame() {
+    this.impactsThisFrame = 0;
+  }
+
+  _noise(dur, { type = 'lowpass', freq = 1000, endFreq = null, q = 1, gain = 0.5, attack = 0.002 } = {}) {
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = this.ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    f.Q.value = q;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  _tone(freq, dur, { type = 'sine', gain = 0.3, endFreq = null, delay = 0, attack = 0.005 } = {}) {
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  shoot(power = 1) {
+    if (!this.ok) return;
+    this._tone(140, 0.25, { type: 'sine', gain: 0.6, endFreq: 40 });
+    this._noise(0.22, { freq: 1800 * power, endFreq: 200, gain: 0.35 });
+  }
+
+  impact(strength, material) {
+    if (!this.ok) return;
+    const now = this.ctx.currentTime;
+    if (this.impactsThisFrame > 3 || now - this.lastImpact < 0.012) return;
+    this.impactsThisFrame++;
+    this.lastImpact = now;
+    const s = Math.min(1, strength / 12);
+    if (s < 0.08) return;
+    const gain = 0.05 + s * 0.3;
+    if (material === 'stone' || material === 'metal' || material === 'gold') {
+      this._noise(0.12 + s * 0.1, { freq: material === 'stone' ? 700 : 2200, q: material === 'stone' ? 1 : 6, type: 'bandpass', gain: gain * 1.3 });
+      if (material !== 'stone') this._tone(400 + Math.random() * 600, 0.25, { type: 'triangle', gain: gain * 0.3 });
+    } else {
+      this._noise(0.1 + s * 0.08, { freq: 500 + Math.random() * 300, q: 2, type: 'bandpass', gain: gain * 1.5 });
+      this._tone(90 + Math.random() * 40, 0.08, { gain: gain * 0.6 });
+    }
+  }
+
+  shatter() {
+    if (!this.ok) return;
+    this._noise(0.35, { type: 'highpass', freq: 3000, gain: 0.25 });
+    for (let i = 0; i < 3; i++) this._tone(2000 + Math.random() * 3000, 0.15 + Math.random() * 0.2, { type: 'sine', gain: 0.04, delay: Math.random() * 0.08 });
+  }
+
+  explosion(size = 1) {
+    if (!this.ok) return;
+    this._noise(1.2 * size, { freq: 1600, endFreq: 60, gain: 0.9, attack: 0.004 });
+    this._tone(80, 0.9 * size, { type: 'sine', gain: 0.8, endFreq: 25 });
+  }
+
+  combo(n) {
+    if (!this.ok) return;
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const step = scale[Math.min(scale.length - 1, Math.floor(n / 3))];
+    this._tone(440 * Math.pow(2, step / 12), 0.12, { type: 'square', gain: 0.05 });
+  }
+
+  coin() {
+    if (!this.ok) return;
+    this._tone(988, 0.08, { type: 'square', gain: 0.06 });
+    this._tone(1319, 0.25, { type: 'square', gain: 0.06, delay: 0.07 });
+  }
+
+  click() {
+    if (!this.ok) return;
+    this._tone(660, 0.05, { type: 'triangle', gain: 0.12 });
+  }
+
+  win(stars) {
+    if (!this.ok) return;
+    const notes = [523, 659, 784, 1047, 1319];
+    notes.slice(0, 2 + stars).forEach((f, i) => this._tone(f, 0.35, { type: 'triangle', gain: 0.18, delay: i * 0.12 }));
+  }
+
+  lose() {
+    if (!this.ok) return;
+    [392, 330, 262].forEach((f, i) => this._tone(f, 0.4, { type: 'triangle', gain: 0.15, delay: i * 0.18 }));
+  }
+
+  whoosh() {
+    if (!this.ok) return;
+    this._noise(0.6, { type: 'bandpass', freq: 300, endFreq: 3000, q: 3, gain: 0.25, attack: 0.3 });
+  }
+
+  hum(dur) {
+    if (!this.ok) return;
+    this._tone(55, dur, { type: 'sawtooth', gain: 0.12, endFreq: 220, attack: 0.3 });
+  }
+}

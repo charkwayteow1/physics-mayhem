@@ -1,0 +1,59 @@
+// Persistent progress in localStorage.
+
+const KEY = 'physics-mayhem-save-v1';
+
+function defaults() {
+  return {
+    coins: 0,
+    level: 1, // highest unlocked level
+    stars: {}, // level -> 0..3
+    best: {}, // level -> best score
+    upgrades: {},
+    unlocked: { cannonball: true },
+    achievements: {},
+    stats: {
+      blocks: 0, shots: 0, tnt: 0, gold: 0, glass: 0, maxCombo: 0,
+      levelsCleared: 0, oneShot: 0, perfect: 0, coinsEarned: 0, playTime: 0,
+    },
+    daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
+    settings: { sound: true, quality: 'auto', shake: true },
+    seenTutorial: false,
+  };
+}
+
+function merge(base, data) {
+  for (const k of Object.keys(data || {})) {
+    if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && data[k] && typeof data[k] === 'object') {
+      merge(base[k], data[k]);
+    } else {
+      base[k] = data[k];
+    }
+  }
+  return base;
+}
+
+export function loadSave() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return merge(defaults(), JSON.parse(raw));
+  } catch (e) {
+    console.warn('Save could not be read, starting fresh', e);
+  }
+  return defaults();
+}
+
+export function writeSave(save) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(save));
+  } catch (e) {
+    /* storage full or blocked: progress just won't persist */
+  }
+}
+
+export function resetSave() {
+  localStorage.removeItem(KEY);
+}
+
+export function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

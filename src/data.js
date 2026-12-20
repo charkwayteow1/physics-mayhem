@@ -1,0 +1,66 @@
+// Static game data: materials, projectiles, upgrades, achievements.
+
+export const MATERIALS = {
+  wood:  { name: 'Wood',  color: 0xc8925a, density: 0.6, friction: 0.7, restitution: 0.05, value: 10, roughness: 0.85, metalness: 0.0 },
+  stone: { name: 'Stone', color: 0x8d939c, density: 2.2, friction: 0.8, restitution: 0.02, value: 15, roughness: 0.95, metalness: 0.0 },
+  glass: { name: 'Glass', color: 0x9fe3ff, density: 1.0, friction: 0.4, restitution: 0.1,  value: 25, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55, shatter: 3.2 },
+  tnt:   { name: 'TNT',   color: 0xe8352c, density: 0.8, friction: 0.7, restitution: 0.05, value: 30, roughness: 0.6,  metalness: 0.0, emissive: 0x3a0000, explode: 4.0 },
+  metal: { name: 'Steel', color: 0x5b6b7d, density: 5.0, friction: 0.5, restitution: 0.05, value: 35, roughness: 0.35, metalness: 0.85 },
+  gold:  { name: 'Gold',  color: 0xffc928, density: 3.0, friction: 0.5, restitution: 0.05, value: 250, roughness: 0.25, metalness: 1.0, emissive: 0x332200, coins: 25 },
+  ice:   { name: 'Ice',   color: 0xd9f6ff, density: 0.9, friction: 0.02, restitution: 0.05, value: 20, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.8, shatter: 5.0 },
+};
+
+// Projectile types. `charges` null = unlimited (only limited by shots).
+export const PROJECTILES = [
+  { id: 'cannonball', name: 'Cannonball', icon: '●', desc: 'Reliable iron ball. Unlimited.', radius: 0.45, density: 9, speed: 1.0, unlockLevel: 1, cost: 0, charges: null, color: 0x2b2f36 },
+  { id: 'wrecker', name: 'Wrecking Ball', icon: '⬤', desc: 'Huge, slow and extremely heavy.', radius: 0.95, density: 14, speed: 0.75, unlockLevel: 3, cost: 150, charges: 2, color: 0x3d4450 },
+  { id: 'bomb', name: 'Bomb', icon: '💣', desc: 'Explodes shortly after first impact.', radius: 0.5, density: 4, speed: 0.95, unlockLevel: 5, cost: 400, charges: 2, color: 0x141414, explosive: { delay: 0.9, radius: 5.5, power: 34 } },
+  { id: 'cluster', name: 'Cluster Shot', icon: '✺', desc: 'Splits into 8 balls mid-flight. Tap again to split early.', radius: 0.55, density: 8, speed: 1.0, unlockLevel: 8, cost: 900, charges: 2, color: 0x6a3df0 },
+  { id: 'drill', name: 'Railgun Slug', icon: '➤', desc: 'Blistering speed. Punches straight through.', radius: 0.32, density: 60, speed: 2.1, unlockLevel: 12, cost: 1800, charges: 2, color: 0x29e0ff },
+  { id: 'singularity', name: 'Singularity', icon: '◉', desc: 'Pulls everything in, then detonates outward.', radius: 0.5, density: 3, speed: 0.9, unlockLevel: 16, cost: 3500, charges: 1, color: 0xb04dff },
+  { id: 'meteor', name: 'Meteor Strike', icon: '☄', desc: 'Calls a flaming meteor down on the aim point.', radius: 1.6, density: 10, speed: 1.0, unlockLevel: 22, cost: 7000, charges: 1, color: 0xff6a1a, explosive: { delay: 0, radius: 7, power: 45 } },
+];
+
+export const UPGRADES = [
+  { id: 'shots', name: 'Extra Shot', desc: '+1 shot every level', max: 4, base: 300, growth: 2.6, icon: '🎯' },
+  { id: 'power', name: 'Cannon Power', desc: '+8% launch speed', max: 10, base: 80, growth: 1.55, icon: '💥' },
+  { id: 'mass', name: 'Dense Alloy', desc: '+15% projectile mass', max: 10, base: 100, growth: 1.55, icon: '⚙️' },
+  { id: 'blast', name: 'Blast Radius', desc: '+12% explosion radius and force', max: 8, base: 200, growth: 1.7, icon: '🔥' },
+  { id: 'charges', name: 'Special Ammo', desc: '+1 charge for every special projectile', max: 3, base: 600, growth: 3.0, icon: '📦' },
+  { id: 'combo', name: 'Combo Keeper', desc: '+0.35s combo window', max: 6, base: 150, growth: 1.8, icon: '⛓️' },
+  { id: 'coins', name: 'Coin Magnet', desc: '+20% coins earned', max: 10, base: 120, growth: 1.6, icon: '🧲' },
+  { id: 'tnt', name: 'Volatile TNT', desc: 'TNT explodes 15% bigger', max: 5, base: 250, growth: 1.9, icon: '🧨' },
+];
+
+export function upgradeCost(u, level) {
+  return Math.round(u.base * Math.pow(u.growth, level) / 10) * 10;
+}
+
+export const ACHIEVEMENTS = [
+  { id: 'first_blood', name: 'First Blood', desc: 'Knock off your first block', reward: 50, check: s => s.stats.blocks >= 1 },
+  { id: 'demolisher', name: 'Demolisher', desc: 'Knock off 1,000 blocks', reward: 300, check: s => s.stats.blocks >= 1000 },
+  { id: 'wrecking_crew', name: 'Wrecking Crew', desc: 'Knock off 10,000 blocks', reward: 2000, check: s => s.stats.blocks >= 10000 },
+  { id: 'combo10', name: 'Chain Reaction', desc: 'Reach a x10 combo', reward: 150, check: s => s.stats.maxCombo >= 10 },
+  { id: 'combo30', name: 'Domino Theory', desc: 'Reach a x30 combo', reward: 600, check: s => s.stats.maxCombo >= 30 },
+  { id: 'combo60', name: 'Total Collapse', desc: 'Reach a x60 combo', reward: 2000, check: s => s.stats.maxCombo >= 60 },
+  { id: 'boom', name: 'Kaboom', desc: 'Detonate 50 TNT blocks', reward: 200, check: s => s.stats.tnt >= 50 },
+  { id: 'boom2', name: 'Pyromaniac', desc: 'Detonate 500 TNT blocks', reward: 1200, check: s => s.stats.tnt >= 500 },
+  { id: 'gold', name: 'Gold Digger', desc: 'Knock off 25 gold blocks', reward: 400, check: s => s.stats.gold >= 25 },
+  { id: 'glass', name: 'Bull in a China Shop', desc: 'Shatter 250 glass blocks', reward: 400, check: s => s.stats.glass >= 250 },
+  { id: 'level10', name: 'Getting Started', desc: 'Clear level 10', reward: 300, check: s => s.level > 10 },
+  { id: 'level25', name: 'Siege Engineer', desc: 'Clear level 25', reward: 1000, check: s => s.level > 25 },
+  { id: 'level50', name: 'Agent of Chaos', desc: 'Clear level 50', reward: 4000, check: s => s.level > 50 },
+  { id: 'level100', name: 'Entropy Itself', desc: 'Clear level 100', reward: 15000, check: s => s.level > 100 },
+  { id: 'stars30', name: 'Star Collector', desc: 'Earn 30 stars', reward: 300, check: s => totalStars(s) >= 30 },
+  { id: 'stars100', name: 'Constellation', desc: 'Earn 100 stars', reward: 1500, check: s => totalStars(s) >= 100 },
+  { id: 'oneshot', name: 'One Shot Wonder', desc: 'Clear a level with your first shot', reward: 500, check: s => s.stats.oneShot >= 1 },
+  { id: 'flawless', name: 'Flawless', desc: 'Knock off 100% of a level', reward: 400, check: s => s.stats.perfect >= 1 },
+  { id: 'daily3', name: 'Habit Forming', desc: 'Reach a 3 day daily streak', reward: 500, check: s => s.daily.streak >= 3 },
+  { id: 'daily7', name: 'Devotee', desc: 'Reach a 7 day daily streak', reward: 2000, check: s => s.daily.streak >= 7 },
+  { id: 'rich', name: 'Loaded', desc: 'Earn 50,000 coins in total', reward: 2500, check: s => s.stats.coinsEarned >= 50000 },
+  { id: 'arsenal', name: 'Full Arsenal', desc: 'Unlock every projectile', reward: 3000, check: s => PROJECTILES.every(p => s.unlocked[p.id]) },
+];
+
+export function totalStars(save) {
+  return Object.values(save.stars).reduce((a, b) => a + b, 0);
+}

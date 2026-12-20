@@ -1,0 +1,413 @@
+// DOM user interface: menus, HUD, result screens, shop.
+import * as THREE from 'three';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
+import { THEMES } from './level.js';
+import { writeSave, resetSave, todayKey } from './save.js';
+
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const h = (html) => {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+};
+
+export class UI {
+  constructor(game, root) {
+    this.game = game;
+    this.save = game.save;
+    this.root = root;
+    this.floatEls = [];
+    this.buildHUD();
+    this.modal = null;
+  }
+
+  // ------------------------------------------------------------ HUD
+
+  buildHUD() {
+    this.hud = h(`
+      <div class="hud hidden">
+        <div class="hud-top">
+          <div class="hud-left">
+            <button class="icon-btn" data-act="pause" title="Menu">❚❚</button>
+            <div class="level-tag"><span class="lvl"></span><small class="theme"></small></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress"><div class="bar"></div>
+              <div class="mark m0"></div><div class="mark m1"></div><div class="mark m2"></div>
+            </div>
+            <div class="progress-label"><span class="pct">0%</span> knocked off · target <span class="tgt"></span></div>
+          </div>
+          <div class="hud-right">
+            <div class="score">0</div>
+            <div class="coins">🪙 <span>0</span></div>
+          </div>
+        </div>
+        <div class="combo"><span class="x">x0</span><small>COMBO</small><div class="combo-bar"><div></div></div></div>
+        <div class="banner"></div>
+        <div class="hud-bottom">
+          <div class="shots"></div>
+          <div class="arsenal"></div>
+          <button class="finish-btn hidden" data-act="finish">Finish level ▶</button>
+        </div>
+      </div>`);
+    this.root.appendChild(this.hud);
+    this.hud.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (!a) return;
+      this.game.audio.click();
+      if (a.dataset.act === 'pause') this.showPause();
+      if (a.dataset.act === 'finish') this.game.finishLevel();
+      if (a.dataset.proj) this.game.selectProjectile(a.dataset.proj);
+    });
+    this.floatLayer = h('<div class="float-layer"></div>');
+    this.root.appendChild(this.floatLayer);
+    this.toastLayer = h('<div class="toast-layer"></div>');
+    this.root.appendChild(this.toastLayer);
+  }
+
+  onLevelStart(game) {
+    const L = game.levelData;
+    const q = s => this.hud.querySelector(s);
+    q('.lvl').textContent = game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
+    q('.theme').textContent = THEMES[L.themeIdx].name;
+    q('.tgt').textContent = Math.round(L.target * 100) + '%';
+    L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; });
+    this.hud.classList.remove('hidden');
+    this.updateHUD(game);
+    if (!this.save.seenTutorial) this.showTutorial();
+    else this.banner(game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+  }
+
+  updateHUD(game) {
+    const q = s => this.hud.querySelector(s);
+    const pct = game.totalBlocks ? game.knocked / game.totalBlocks : 0;
+    q('.bar').style.width = Math.min(100, pct * 100) + '%';
+    q('.bar').classList.toggle('reached', pct >= game.levelData.target);
+    q('.pct').textContent = Math.floor(pct * 100) + '%';
+    q('.score').textContent = fmt(game.score);
+    q('.coins span').textContent = fmt(this.save.coins);
+    const marks = this.hud.querySelectorAll('.mark');
+    game.levelData.stars.forEach((s, i) => marks[i].classList.toggle('on', pct >= s));
+    // Shots
+    const shots = q('.shots');
+    if (shots.childElementCount !== game.shotsTotal) {
+      shots.innerHTML = '';
+      for (let i = 0; i < game.shotsTotal; i++) shots.appendChild(h('<i></i>'));
+    }
+    [...shots.children].forEach((el, i) => el.classList.toggle('used', i >= game.shotsLeft));
+    // Arsenal
+    const ars = q('.arsenal');
+    ars.innerHTML = '';
+    PROJECTILES.forEach((p, i) => {
+      if (!this.save.unlocked[p.id]) return;
+      const ch = p.charges == null ? '∞' : game.charges[p.id];
+      const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
+        <span class="pi">${p.icon}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
+      ars.appendChild(b);
+    });
+    // Combo
+    const combo = q('.combo');
+    combo.classList.toggle('on', game.combo >= 3);
+    combo.classList.toggle('hot', game.combo >= 20);
+    q('.combo .x').textContent = 'x' + game.combo;
+    const fin = q('.finish-btn');
+    fin.classList.toggle('hidden', !(game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
+    if (!fin.classList.contains('hidden')) fin.textContent = `Finish level · +${game.shotsLeft} shot bonus ▶`;
+  }
+
+  tick(dt) {
+    const g = this.game;
+    if (g.state === 'playing' && g.comboT > 0) {
+      const w = 1.4 + 0.35 * (this.save.upgrades.combo || 0);
+      this.hud.querySelector('.combo-bar div').style.width = (g.comboT / w * 100) + '%';
+    }
+    // Float texts follow world positions
+    for (let i = this.floatEls.length - 1; i >= 0; i--) {
+      const f = this.floatEls[i];
+      f.age += dt;
+      if (f.age > 1.1) {
+        f.el.remove();
+        this.floatEls.splice(i, 1);
+        continue;
+      }
+      const v = f.pos.clone().project(g.camera);
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight - f.age * 60;
+      f.el.style.transform = `translate(${x}px, ${y}px) translate(-50%,-50%) scale(${1 + Math.max(0, 0.3 - f.age)})`;
+      f.el.style.opacity = String(1 - Math.max(0, f.age - 0.6) / 0.5);
+    }
+  }
+
+  floatText(pos, text, cls = '') {
+    if (this.floatEls.length > 25) return;
+    const el = h(`<div class="float ${cls}">${text}</div>`);
+    this.floatLayer.appendChild(el);
+    this.floatEls.push({ el, pos: new THREE.Vector3(pos.x, Math.max(pos.y, 0.5), pos.z), age: 0 });
+  }
+
+  banner(text) {
+    const b = this.hud.querySelector('.banner');
+    b.textContent = text;
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+  }
+
+  toast(html, cls = '') {
+    const t = h(`<div class="toast ${cls}">${html}</div>`);
+    this.toastLayer.appendChild(t);
+    setTimeout(() => t.classList.add('out'), 3200);
+    setTimeout(() => t.remove(), 3800);
+  }
+
+  // ------------------------------------------------------------ modals
+
+  openModal(html, cls = '') {
+    this.closeModal();
+    const m = h(`<div class="modal-bg"><div class="modal ${cls}">${html}</div></div>`);
+    this.root.appendChild(m);
+    this.modal = m;
+    requestAnimationFrame(() => m.classList.add('in'));
+    m.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]');
+      if (a) {
+        this.game.audio.unlock();
+        this.game.audio.click();
+        this.handle(a.dataset.act, a.dataset);
+      }
+    });
+    return m;
+  }
+
+  closeModal() {
+    if (this.modal) {
+      this.modal.remove();
+      this.modal = null;
+    }
+  }
+
+  handle(act, data) {
+    const g = this.game;
+    switch (act) {
+      case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
+      case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
+      case 'retry': this.closeModal(); g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
+      case 'levels': this.showLevels(); break;
+      case 'shop': this.showShop(data.tab || 'upgrades', data.back); break;
+      case 'trophies': this.showTrophies(data.back); break;
+      case 'settings': this.showSettings(data.back); break;
+      case 'menu': this.showMenu(); break;
+      case 'resume': this.closeModal(); g.state = 'playing'; break;
+      case 'back': data.back === 'result' ? this.showResult(this.lastResult) : data.back === 'pause' ? this.showPause() : this.showMenu(); break;
+      case 'buy-up': if (g.buyUpgrade(data.id)) this.showShop('upgrades', data.back); else this.toast('Not enough coins'); break;
+      case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
+      case 'toggle': {
+        const s = this.save.settings;
+        if (data.key === 'sound') { s.sound = !s.sound; g.audio.enabled = s.sound; }
+        if (data.key === 'shake') s.shake = !s.shake;
+        if (data.key === 'quality') {
+          s.quality = s.quality === 'auto' ? 'high' : s.quality === 'high' ? 'low' : 'auto';
+          g.setQuality(s.quality === 'low');
+        }
+        writeSave(this.save);
+        this.showSettings(data.back);
+        break;
+      }
+      case 'reset':
+        if (confirm('Erase all progress? This cannot be undone.')) {
+          resetSave();
+          location.reload();
+        }
+        break;
+      case 'tutorial-ok':
+        this.save.seenTutorial = true;
+        writeSave(this.save);
+        this.closeModal();
+        g.state = 'playing';
+        break;
+    }
+  }
+
+  showMenu() {
+    const s = this.save;
+    this.hud.classList.add('hidden');
+    this.game.showMenuScene();
+    const daily = s.daily.date === todayKey();
+    const affordable = UPGRADES.some(u => (s.upgrades[u.id] || 0) < u.max && s.coins >= upgradeCost(u, s.upgrades[u.id] || 0))
+      || PROJECTILES.some(p => !s.unlocked[p.id] && s.level >= p.unlockLevel && s.coins >= p.cost);
+    this.openModal(`
+      <div class="logo big">PHYSICS<span>MAYHEM</span></div>
+      <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
+      <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
+      <div class="menu-grid">
+        <button class="btn" data-act="levels">🗺️ Levels</button>
+        <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
+        <button class="btn ${affordable ? 'pulse' : ''}" data-act="shop">🛒 Shop</button>
+        <button class="btn" data-act="trophies">🏆 Trophies ${Object.keys(s.achievements).length}/${ACHIEVEMENTS.length}</button>
+      </div>
+      <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
+      ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
+    `, 'menu');
+  }
+
+  showPause() {
+    if (this.game.state === 'playing') this.game.state = 'paused';
+    this.openModal(`
+      <h2>Paused</h2>
+      <button class="btn primary" data-act="resume">Resume</button>
+      <button class="btn" data-act="retry">Restart level</button>
+      <button class="btn" data-act="shop" data-back="pause">Shop</button>
+      <button class="btn" data-act="settings" data-back="pause">Settings</button>
+      <button class="btn ghost" data-act="menu">Main menu</button>
+    `);
+  }
+
+  showTutorial() {
+    this.game.state = 'paused';
+    this.openModal(`
+      <h2>How to play</h2>
+      <div class="tut">
+        <div><b>👆 Tap / click</b> anywhere to launch. The shot arcs to hit exactly where you aim.</div>
+        <div><b>✋ Drag</b> to orbit the camera, <b>pinch / scroll</b> to zoom.</div>
+        <div><b>🏝️ Knock blocks off the island.</b> Reach the target % to clear the level. More % means more stars.</div>
+        <div><b>⛓️ Chain reactions</b> build combos and multiply your score. TNT explodes, glass shatters, gold pays out big.</div>
+        <div><b>🪙 Spend coins</b> on upgrades and new weapons between levels.</div>
+      </div>
+      <button class="btn primary" data-act="tutorial-ok">Let's wreck it</button>
+    `);
+  }
+
+  showResult(r) {
+    this.lastResult = r;
+    const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
+    const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
+    const nextBtn = r.daily
+      ? `<button class="btn primary" data-act="menu">Main menu</button>`
+      : r.passed
+        ? `<button class="btn primary huge" data-act="next">Next level ▶</button>`
+        : `<button class="btn primary huge" data-act="retry">Try again ↻</button>`;
+    this.openModal(`
+      <h2 class="${r.passed ? 'win' : 'lose'}">${r.daily ? 'DAILY COMPLETE' : r.passed ? (r.boss ? 'FORTRESS DESTROYED!' : 'LEVEL CLEARED!') : 'NOT QUITE…'}</h2>
+      <div class="stars">${starsHtml}</div>
+      <div class="result-rows">
+        <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
+        <div><span>Destruction score</span><b>${fmt(r.score)}</b></div>
+        ${r.shotBonus ? `<div><span>Unused shots bonus</span><b>+${fmt(r.shotBonus)}</b></div>` : ''}
+        <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
+        <div class="total"><span>Total ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.finalScore)}</b></div>
+        <div class="coins-row"><span>Coins earned${r.boss ? ' (boss x2)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
+        ${r.dailyBonus ? `<div class="coins-row"><span>Daily streak bonus</span><b>incl. ${fmt(r.dailyBonus)} 🪙</b></div>` : ''}
+      </div>
+      ${ach}
+      ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
+      ${nextBtn}
+      <div class="row">
+        ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
+        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
+        <button class="btn ghost" data-act="menu">Menu</button>
+      </div>
+    `, 'result');
+    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
+  hint() {
+    const tips = [
+      'Aim low. Knocking out supports drops everything above.',
+      'Hit TNT to start a chain reaction.',
+      'Upgrades in the shop make every shot hit harder.',
+      'Tall towers topple best when hit near the top from the side.',
+      'Glass shatters on a hard hit and counts as destroyed.',
+      'Push structures toward the nearest edge of the island.',
+    ];
+    return '💡 ' + tips[Math.floor(Math.random() * tips.length)];
+  }
+
+  showLevels() {
+    const s = this.save;
+    const max = Math.max(s.level + 2, 30);
+    let cells = '';
+    for (let i = 1; i <= max; i++) {
+      const locked = i > s.level;
+      const st = s.stars[i] || 0;
+      cells += `<button class="lvl-cell ${locked ? 'locked' : ''} ${i % 10 === 0 ? 'boss' : ''}" ${locked ? '' : `data-act="play" data-level="${i}"`}>
+        <b>${locked ? '🔒' : i}</b><small>${locked ? '' : '★'.repeat(st) + '☆'.repeat(3 - st)}</small></button>`;
+    }
+    this.openModal(`<h2>Levels</h2><div class="lvl-grid">${cells}</div><button class="btn ghost" data-act="menu">Back</button>`, 'wide');
+    const cur = this.modal.querySelectorAll('.lvl-cell:not(.locked)');
+    cur[cur.length - 1]?.scrollIntoView({ block: 'center' });
+  }
+
+  showShop(tab = 'upgrades', back = '') {
+    const s = this.save;
+    let body = '';
+    if (tab === 'upgrades') {
+      body = UPGRADES.map(u => {
+        const lvl = s.upgrades[u.id] || 0;
+        const maxed = lvl >= u.max;
+        const cost = upgradeCost(u, lvl);
+        const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+        return `<div class="shop-item">
+          <div class="si-icon">${u.icon}</div>
+          <div class="si-body"><b>${u.name}</b><small>${u.desc}</small><div class="pips">${pips}</div></div>
+          <button class="btn buy ${maxed ? 'maxed' : s.coins >= cost ? 'can' : ''}" ${maxed ? 'disabled' : `data-act="buy-up" data-id="${u.id}" data-back="${back}"`}>${maxed ? 'MAX' : fmt(cost) + ' 🪙'}</button>
+        </div>`;
+      }).join('');
+    } else {
+      body = PROJECTILES.map(p => {
+        const owned = s.unlocked[p.id];
+        const locked = s.level < p.unlockLevel;
+        const btn = owned ? '<button class="btn buy maxed" disabled>OWNED</button>'
+          : locked ? `<button class="btn buy" disabled>Level ${p.unlockLevel}</button>`
+            : `<button class="btn buy ${s.coins >= p.cost ? 'can' : ''}" data-act="buy-proj" data-id="${p.id}" data-back="${back}">${fmt(p.cost)} 🪙</button>`;
+        const ch = p.charges == null ? 'Unlimited' : `${p.charges + (s.upgrades.charges || 0)} per level`;
+        return `<div class="shop-item ${locked && !owned ? 'dim' : ''}">
+          <div class="si-icon">${p.icon}</div>
+          <div class="si-body"><b>${p.name}</b><small>${p.desc}</small><small class="ch">${ch}</small></div>${btn}</div>`;
+      }).join('');
+    }
+    this.openModal(`
+      <h2>Shop</h2>
+      <div class="wallet">🪙 ${fmt(s.coins)}</div>
+      <div class="tabs">
+        <button class="tab ${tab === 'upgrades' ? 'on' : ''}" data-act="shop" data-tab="upgrades" data-back="${back}">Upgrades</button>
+        <button class="tab ${tab === 'arsenal' ? 'on' : ''}" data-act="shop" data-tab="arsenal" data-back="${back}">Arsenal</button>
+      </div>
+      <div class="shop-list">${body}</div>
+      <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
+    `, 'wide');
+  }
+
+  showTrophies(back = '') {
+    const s = this.save;
+    const list = ACHIEVEMENTS.map(a => {
+      const got = s.achievements[a.id];
+      return `<div class="trophy ${got ? 'got' : ''}"><div class="ti">${got ? '🏆' : '🔒'}</div><div><b>${a.name}</b><small>${a.desc}</small></div><span>+${fmt(a.reward)}🪙</span></div>`;
+    }).join('');
+    const st = s.stats;
+    this.openModal(`
+      <h2>Trophies</h2>
+      <div class="stats-row">
+        <div><b>${fmt(st.blocks)}</b><small>blocks</small></div>
+        <div><b>${fmt(st.tnt)}</b><small>TNT</small></div>
+        <div><b>x${st.maxCombo}</b><small>best combo</small></div>
+        <div><b>${Math.floor(st.playTime / 60)}m</b><small>played</small></div>
+      </div>
+      <div class="trophy-list">${list}</div>
+      <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
+    `, 'wide');
+  }
+
+  showSettings(back = '') {
+    const s = this.save.settings;
+    this.openModal(`
+      <h2>Settings</h2>
+      <button class="btn" data-act="toggle" data-key="sound" data-back="${back}">Sound: ${s.sound ? 'ON' : 'OFF'}</button>
+      <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">Screen shake: ${s.shake ? 'ON' : 'OFF'}</button>
+      <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
+      <button class="btn danger small" data-act="reset">Reset progress</button>
+      <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
+    `);
+  }
+}
