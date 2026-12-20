@@ -570,6 +570,7 @@ export class Game {
     this.daily = daily;
 
     this.gravity = GRAVITY * (L.modifier === 'moon' ? 0.4 : 1);
+    this.wind = L.wind || null;
     this.world = new RAPIER.World({ x: 0, y: this.gravity, z: 0 });
     this.world.timestep = STEP;
     this.eventQueue = new RAPIER.EventQueue(true);
@@ -874,6 +875,10 @@ export class Game {
     const body = this.world.createRigidBody(bd);
     if (type.id === 'meteor' || type.id === 'drill') body.setGravityScale(type.id === 'drill' ? 0.25 : 0.6, true);
     this.world.createCollider(RAPIER.ColliderDesc.ball(r).setDensity(type.density * massMul).setRestitution(0.2).setFriction(0.5), body);
+    if (this.wind) {
+      const m = body.mass();
+      body.addForce({ x: this.wind.x * m, y: 0, z: this.wind.z * m }, true);
+    }
     const mesh = new THREE.Mesh(this.ballGeo, this.projMats[type.id]);
     mesh.scale.setScalar(r);
     mesh.castShadow = true;
@@ -1625,6 +1630,7 @@ export class Game {
         n++;
       }
       v.y += g * dt;
+      if (this.wind) { v.x += this.wind.x * dt; v.z += this.wind.z * dt; }
       p.addScaledVector(v, dt);
     }
     this.traj.geometry.setDrawRange(0, n);
@@ -1903,6 +1909,7 @@ export class Game {
     this.fx.update(sdt);
     if (this.world && this.state !== 'paused' && this.burning?.length) this.updateFire(sdt);
     this.updateFireLight(dt);
+    if (this.wind) this.ui?.updateWind(this);
     this.birds.update(sdt, this.clock.elapsedTime);
     tickWater(this.clock.elapsedTime);
     this.balloons.update(sdt, this.clock.elapsedTime);

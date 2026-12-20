@@ -35,6 +35,9 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .level-tag { background: var(--bg); padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line); backdrop-filter: blur(8px); }
 .level-tag .lvl { font-weight: 800; letter-spacing: .06em; font-size: 14px; display: block; }
 .level-tag small { color: var(--muted); font-size: 11px; }
+.wind { background: var(--bg); padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; }
+.wind.hidden { display: none; }
+.wind .w-arrow { display: inline-block; color: #8fd3ff; font-size: 16px; transition: transform .15s linear; text-shadow: 0 0 8px #8fd3ff88; }
 .progress-wrap { flex: 1; max-width: 460px; text-align: center; }
 .progress { position: relative; height: 16px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); overflow: visible; }
 .progress .bar { height: 100%; width: 0; border-radius: 10px; background: linear-gradient(90deg, #ff8a3d, #ffd34d); transition: width .25s; box-shadow: 0 0 14px #ffb02088; }
@@ -219,6 +222,8 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .m-done { color: #7dffb0; font-weight: 800; font-size: 13px; white-space: nowrap; }
 
 @media (max-width: 480px) {
+  .wind { padding: 5px 7px; gap: 4px; font-size: 11px; }
+  .wind .w-arrow { font-size: 13px; }
   .row { flex-wrap: wrap; }
   .row .btn { flex: 1 1 calc(50% - 4px); }
   .progress-label { font-size: 10px; white-space: nowrap; }

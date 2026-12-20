@@ -32,6 +32,7 @@ export class UI {
           <div class="hud-left">
             <button class="icon-btn" data-act="pause" title="Menu">❚❚</button>
             <div class="level-tag"><span class="lvl"></span><small class="theme"></small></div>
+            <div class="wind hidden" title="Wind"><span class="w-arrow">➤</span><b class="w-val"></b></div>
           </div>
           <div class="progress-wrap">
             <div class="progress"><div class="bar"></div>
@@ -96,6 +97,8 @@ export class UI {
     q('.sandbox-bar [data-act="sb-slow"]').classList.toggle('on', !!game.sandboxSlow);
     q('.lvl').textContent = sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
     const mod = MODIFIERS.find(m => m.id === L.modifier);
+    q('.wind').classList.toggle('hidden', !game.wind);
+    if (game.wind) q('.w-val').textContent = `${Math.round(Math.hypot(game.wind.x, game.wind.z) * 6)} km/h`;
     q('.theme').textContent = THEMES[L.themeIdx].name + (mod ? ' · ' + mod.name.toLowerCase() : '');
     q('.tgt').textContent = ramp ? '75% for next wave' : Math.round(L.target * 100) + '%';
     L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; q('.m' + i).classList.toggle('hidden', ramp && i > 0); });
@@ -209,6 +212,19 @@ export class UI {
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
+  }
+
+  // Wind arrow points where the wind blows, relative to the current view.
+  updateWind(game) {
+    const el = this._windArrow ??= this.root.querySelector('.w-arrow');
+    if (!el) return;
+    const c = game.camera, w = game.wind;
+    const yaw = Math.atan2(c.position.x - game.controls.target.x, c.position.z - game.controls.target.z);
+    // Screen-space: right = +x after removing camera yaw, up = into the screen.
+    const rx = w.x * Math.cos(yaw) - w.z * Math.sin(yaw);
+    const rz = w.x * Math.sin(yaw) + w.z * Math.cos(yaw);
+    const ang = Math.atan2(rz, rx);
+    el.style.transform = `rotate(${ang}rad)`;
   }
 
   toast(html, cls = '') {

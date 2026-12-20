@@ -452,6 +452,7 @@ export const MODIFIERS = [
   { id: 'moon', name: 'MOON GRAVITY', desc: 'Everything falls slowly. Shots fly further.' },
   { id: 'powder', name: 'POWDER KEG', desc: 'Packed with TNT. Start a chain reaction.' },
   { id: 'glass', name: 'CRYSTAL PALACE', desc: 'Built almost entirely of glass.' },
+  { id: 'gale', name: 'GALE FORCE', desc: 'Strong wind bends every shot. Watch the gauge.' },
 ];
 
 export const SANDBOX_KINDS = [
@@ -483,6 +484,12 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     modifier = MODIFIERS[Math.floor(level / 7) % MODIFIERS.length].id;
     if (modifier === 'glass') palette.primary = () => (rng() < 0.85 ? 'glass' : 'ice');
     if (modifier === 'powder') palette.sprinkle.unshift(['tnt', 0.35]);
+  }
+  // Wind is an acceleration (m/s²) in the horizontal plane.
+  let wind = null;
+  if (modifier === 'gale') {
+    const a = rng() * Math.PI * 2, k = 2.5 + rng() * 1.5 + difficulty;
+    wind = { x: Math.cos(a) * k, z: Math.sin(a) * k };
   }
 
   let count = level < 3 ? 1 : Math.min(5, 1 + Math.floor((level - 1) / 5) + (rng() < 0.3 ? 1 : 0));
@@ -557,7 +564,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   const themeIdx = daily ? 1 + (hashString(String(seed)) % 5) : Math.floor((level - 1) / 10) % 6;
 
   return {
-    level, daily, boss, modifier, blocks, target, shots, islandRadius, islands, height, themeIdx,
+    level, daily, boss, modifier, wind, blocks, target, shots, islandRadius, islands, height, themeIdx,
     stars: [target, target + (0.95 - target) * 0.5, 0.95],
   };
 }
