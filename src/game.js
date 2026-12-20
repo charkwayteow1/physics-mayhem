@@ -119,6 +119,16 @@ export class Game {
     this.gtao = new GTAOPass(this.scene, this.camera, w, h);
     this.gtao.output = GTAOPass.OUTPUT.Default;
     this.gtao.blendIntensity = 0.9;
+    // Leave the cannon out of the AO depth pass: it sits right in front of the lens and would go black.
+    const hideForAO = this.gtao._overrideVisibility.bind(this.gtao);
+    this.gtao._overrideVisibility = () => {
+      hideForAO();
+      const c = this.cannon?.group;
+      if (c?.visible) {
+        c.visible = false;
+        this.gtao._visibilityCache.push(c);
+      }
+    };
     this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     composer.addPass(this.gtao);
@@ -227,7 +237,7 @@ export class Game {
   buildCannon() {
     // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x3a3430, metalness: 0.85, roughness: 0.55, envMapIntensity: 0.6, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
     const barrel = new THREE.Group();
     const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
@@ -1590,7 +1600,7 @@ export class Game {
     this.fx.update(sdt);
     this.birds.update(sdt, this.clock.elapsedTime);
     this.particles.update(sdt);
-    this.env.update(dt, this.particles);
+    this.env.update(dt, this.particles, this.camera);
     if (!this.intro) this.controls.update();
     this.updateAimPreview();
     if (this.state === 'playing' && !this.hasHover && !this.intro && Math.random() < 0.2) this.computeAim();

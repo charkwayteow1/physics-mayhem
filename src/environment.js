@@ -7,7 +7,7 @@ import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 export const THEMES = [
   { name: 'Sky Islands', elevation: 34, azimuth: 150, turbidity: 2.2, rayleigh: 1.9, mie: 0.005, mieG: 0.8, exposure: 0.44, fog: 0xa8c3e2, ground: 0x6f9a3e, rock: 0x9c8f80, sun: 0xfff0dc, sunI: 3.4, hemiSky: 0xc4dcff, hemiGround: 0x5b5040, hemiI: 0.55, cloud: 0xffffff, cloudShadow: 0x9fb2cc },
   { name: 'Golden Hour', elevation: 7, azimuth: 205, turbidity: 7, rayleigh: 2.2, mie: 0.008, mieG: 0.86, exposure: 0.42, fog: 0xd9a27c, ground: 0xa99550, rock: 0xb3805c, sun: 0xffb877, sunI: 3.0, hemiSky: 0xffc9a0, hemiGround: 0x4a3426, hemiI: 0.5, cloud: 0xffe2c4, cloudShadow: 0xa0707a },
-  { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.3, fog: 0xc4cfdd, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8 },
+  { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.3, fog: 0xc4cfdd, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8, snow: true },
   { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true },
   { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.6, fog: 0x5a6890, ground: 0x4f6b4a, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x8fa2d8, hemiGround: 0x2a2a38, hemiI: 0.6, cloud: 0xb8a8c8, cloudShadow: 0x404a70 },
 ];
@@ -70,6 +70,9 @@ export class Environment {
     this.makeCloudSea();
     this.time = 0;
     this.embers = [];
+    this.snow = makeSnow();
+    this.snow.visible = false;
+    scene.add(this.snow);
   }
 
   makeCloudSea() {
@@ -186,8 +189,13 @@ export class Environment {
     sc.updateProjectionMatrix();
   }
 
-  update(dt, particles) {
+  update(dt, particles, camera) {
     this.time += dt;
+    this.snow.visible = !!this.theme?.snow;
+    if (this.snow.visible && camera) {
+      this.snow.material.uniforms.time.value = this.time;
+      this.snow.material.uniforms.center.value.copy(camera.position);
+    }
     for (const c of this.clouds) c.material.uniforms.time.value = this.time * (1 + c.position.y * -0.01);
     if (this.theme?.embers && particles && Math.random() < 0.5) {
       particles.emit('fire', {
@@ -197,6 +205,55 @@ export class Environment {
       });
     }
   }
+}
+
+// Snowfall in a box that wraps around the camera, animated entirely on the GPU.
+function makeSnow() {
+  const N = 2600, S = 44;
+  const pos = new Float32Array(N * 3), rnd = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = Math.random() * S;
+    pos[i * 3 + 1] = Math.random() * S;
+    pos[i * 3 + 2] = Math.random() * S;
+    rnd[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, center: { value: new THREE.Vector3() }, size: { value: 44 } }]),
+    vertexShader: `
+      attribute float rnd; uniform float time, size; uniform vec3 center; varying float vA;
+      #include <fog_pars_vertex>
+      void main(){
+        vec3 p = position;
+        p.y -= time * (0.8 + rnd * 0.9);
+        p.x += sin(time * 0.6 + rnd * 40.0) * 0.8 + time * 0.35;
+        p.z += cos(time * 0.5 + rnd * 23.0) * 0.6;
+        p = mod(p - center + size * 0.5, size) + center - size * 0.5;
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        float d = -mvPosition.z;
+        gl_PointSize = (0.06 + rnd * 0.06) * 900.0 / max(d, 0.5);
+        vA = smoothstep(0.6, 2.5, d) * (1.0 - smoothstep(16.0, 22.0, d));
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      varying float vA;
+      #include <fog_pars_fragment>
+      void main(){
+        vec2 c = gl_PointCoord - 0.5;
+        float a = smoothstep(0.5, 0.1, length(c)) * vA * 0.85;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vec3(1.4), a);
+        #include <fog_fragment>
+      }`,
+  });
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  pts.renderOrder = 3;
+  return pts;
 }
 
 // ---------------------------------------------------------------- terrain
