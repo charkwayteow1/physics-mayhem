@@ -296,3 +296,22 @@ body.photo-mode .hud, body.photo-mode .float-layer { display: none !important; }
 
 .btn.supply { background: linear-gradient(180deg, #2f5d3a, #1f4229); border-color: #4fbf6a66; }
 .supply-wait { color: var(--muted); font-size: 12px; text-align: center; margin: -2px 0 2px; }
+
+/* Short screens (phones in landscape): one-row arsenal, compact menus */
+@media (max-height: 480px) {
+  .arsenal { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; justify-content: flex-start; padding: 4px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .arsenal::-webkit-scrollbar { display: none; }
+  .proj { flex: none; padding: 5px 9px; }
+  .proj .pn { display: none; }
+  .hud-bottom { gap: 4px; }
+  .shots i { width: 12px; height: 12px; }
+  .modal { padding: 14px 16px; gap: 7px; border-radius: 16px; }
+  .modal h2 { font-size: 21px; }
+  .logo.big { font-size: 30px; margin-bottom: 0; }
+  .modal-bg { padding: 8px; }
+  .modal .btn { padding-top: 8px; padding-bottom: 8px; }
+  .toast-layer { padding-top: 54px; }
+  .banner { top: 26%; }
+  .chapters { max-height: 70vh; }
+  .shop-list, .trophy-list { max-height: 60vh; }
+}
