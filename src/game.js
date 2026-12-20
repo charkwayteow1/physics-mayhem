@@ -39,6 +39,7 @@ const STEP = 1 / 60;
 
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
+const CLOUD_TOP = -30; // height of the upper cloud-sea layer
 const MAX_FRAGMENTS = 360;
 
 // How each material breaks apart.
@@ -1350,6 +1351,26 @@ export class Game {
     this.ui?.hud.querySelector('[data-act="sb-slow"]')?.classList.toggle('on', this.sandboxSlow);
   }
 
+  // A falling block punches through the cloud sea: a puff of mist that spreads and rises.
+  cloudSplash(t, size) {
+    const now = this.clock.elapsedTime;
+    if (now - (this.lastSplashT || 0) < 0.12) return;
+    this.lastSplashT = now;
+    // Smoke is unlit and scaled by the theme's dust level; undo that so the mist matches the lit cloud sea.
+    const th = this.theme || {};
+    const c = new THREE.Color(th.cloud ?? 0xffffff).multiplyScalar(0.85 / Math.max(0.3, th.exposure ?? 0.5) / Math.max(0.3, th.dust ?? 1));
+    const n = Math.min(10, 4 + Math.round(size * 3));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 2.5 + size;
+      this.particles.emit('smoke', {
+        x: t.x, y: CLOUD_TOP + 0.5, z: t.z,
+        vx: Math.cos(a) * sp, vy: 1 + Math.random() * 2.5, vz: Math.sin(a) * sp,
+        size: 1.2 + size, grow: 3, life: 2 + Math.random(), alpha: 0.55,
+        r: c.r, g: c.g, b: c.b, r2: c.r, g2: c.g, b2: c.b, drag: 1.2, lift: 0.3, fadeIn: 0.05,
+      });
+    }
+  }
+
   slowmo(scale, dur) {
     this.timeScale = Math.min(this.timeScale, scale);
     this.slowmoT = Math.max(this.slowmoT, dur);
@@ -1445,6 +1466,7 @@ export class Game {
         }
       }
       if (t.y < KILL_Y && !b.scored) this.scoreBlock(b, 'knocked');
+      if (t.y < CLOUD_TOP && !b.splashed) { b.splashed = true; this.cloudSplash(t, Math.max(b.size.x, b.size.y, b.size.z)); }
       if (t.y < -40) {
         b.alive = false;
         this.world.removeRigidBody(body);
