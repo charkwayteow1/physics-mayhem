@@ -17,6 +17,7 @@ import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometr
 import { voronoiBox, fractureSeeds, boxUV, shardGeometry, shapePlanes } from './fracture.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { writeSave, todayKey } from './save.js';
+import { progressMission, missionText } from './missions.js';
 
 const GRAVITY = -14;
 const STEP = 1 / 60;
@@ -699,6 +700,7 @@ export class Game {
     }
     this.save.stats.shots++;
     this.spawnProjectile(type, aim.origin, aim.velocity);
+    if (type.id !== 'cannonball') this.mission('special');
     this.cannon.recoil = 0.35;
     if (type.id !== 'meteor') {
       // muzzle smoke drifting off the launch point
@@ -974,6 +976,8 @@ export class Game {
     else this.combo = 1;
     this.comboT = window;
     if (this.combo > this.bestCombo) this.bestCombo = this.combo;
+    this.mission('blocks');
+    if (this.combo >= 10) this.mission('combo', this.combo);
     const mult = Math.min(10, 1 + (this.combo - 1) * 0.1) * (1 + 0.1 * (this.save.upgrades.rank || 0));
     const pts = Math.round(m.value * mult);
     this.score += pts;
@@ -984,8 +988,9 @@ export class Game {
     } else if (this.combo % 5 === 0 || pts >= 60) {
       this.ui?.floatText(b.pos, `+${pts}`, this.combo >= 20 ? 'hot' : '');
     }
-    if (b.mat === 'tnt') this.tntHit++;
-    if (how === 'shattered') this.glassHit++;
+    if (b.mat === 'tnt') { this.tntHit++; this.mission('tnt'); }
+    if (b.mat === 'gold') this.mission('gold');
+    if (how === 'shattered') { this.glassHit++; this.mission('glass'); }
     if (this.combo > 1 && this.combo % 3 === 0) this.audio.combo(this.combo);
     // Big collapse: many blocks lost in a short window gets a dramatic slow-motion beat
     const now = performance.now();
@@ -999,6 +1004,7 @@ export class Game {
       this.ui?.banner('COLLAPSE!');
       this.score += 200;
       this.save.stats.collapses = (this.save.stats.collapses || 0) + 1;
+      this.mission('collapse');
     }
     if (this.combo === 25 || this.combo === 50 || this.combo === 100) {
       this.slowmo(0.3, 0.9);
@@ -1010,6 +1016,14 @@ export class Game {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
       this.ui?.updateHUD(this);
+    }
+  }
+
+  mission(type, amount = 1) {
+    if (this.mode === 'sandbox' || this.state === 'menu') return;
+    for (const m of progressMission(this.save, type, amount)) {
+      this.ui?.toast(`🎯 Mission complete: <b>${missionText(m)}</b><br><small>Claim +${m.reward} 🪙 from the main menu</small>`, 'good');
+      this.audio.coin();
     }
   }
 
@@ -1367,6 +1381,10 @@ export class Game {
     st.glass += this.glassHit;
     st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
     if (passed && this.shotsFired === 1) st.oneShot++;
+    if (passed) {
+      this.mission('levels');
+      this.mission('stars', stars);
+    }
     if (pct >= 0.999) st.perfect++;
     let newBest = false;
     let dailyBonus = 0;
@@ -1420,6 +1438,7 @@ export class Game {
     st.gold += this.goldHit;
     st.glass += this.glassHit;
     st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
+    this.mission('wave', this.wave);
     const newBest = this.score > s.rampage.best;
     s.rampage.best = Math.max(s.rampage.best, this.score);
     s.rampage.bestWave = Math.max(s.rampage.bestWave, this.wave);

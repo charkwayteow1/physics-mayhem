@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS } from './level.js';
+import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey } from './save.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -232,6 +233,20 @@ export class UI {
       case 'rampage': this.closeModal(); g.startLevel(0, { rampage: true, wave: 1 }); break;
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
       case 'sandbox': this.showSandbox(); break;
+      case 'missions': this.showMissions(); break;
+      case 'claim': {
+        const m = ensureMissions(this.save).list[Number(data.i)];
+        if (m && m.progress >= m.n && !m.claimed) {
+          m.claimed = true;
+          this.save.coins += m.reward;
+          this.save.stats.coinsEarned += m.reward;
+          writeSave(this.save);
+          g.audio.coin();
+          this.toast(`+${fmt(m.reward)} 🪙`, 'good');
+        }
+        this.showMissions();
+        break;
+      }
       case 'sb-theme': this.sandboxTheme = data.theme === '' ? null : Number(data.theme); this.showSandbox(); break;
       case 'sb-start': this.closeModal(); g.startLevel(0, { sandbox: data.kind, themeIdx: this.sandboxTheme ?? null }); break;
       case 'levels': this.showLevels(); break;
@@ -287,6 +302,7 @@ export class UI {
       <div class="logo big">PHYSICS<span>MAYHEM</span></div>
       <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
+      ${this.missionStrip()}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
@@ -302,6 +318,36 @@ export class UI {
       <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');
+  }
+
+  missionStrip() {
+    const ms = ensureMissions(this.save);
+    const done = ms.list.filter(m => m.progress >= m.n).length;
+    const claim = claimableCount(this.save);
+    return `<button class="btn mission-strip ${claim ? 'pulse' : ''}" data-act="missions">🎯 Daily missions <b>${done}/${ms.list.length}</b>${claim ? ' · <span class="claim">CLAIM REWARD</span>' : ''}</button>`;
+  }
+
+  showMissions() {
+    const ms = ensureMissions(this.save);
+    const now = new Date();
+    const mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const hrs = Math.floor((mid - now) / 3600000), mins = Math.floor(((mid - now) % 3600000) / 60000);
+    const rows = ms.list.map((m, i) => {
+      const done = m.progress >= m.n;
+      const btn = m.claimed ? '<span class="m-done">✓ Claimed</span>'
+        : done ? `<button class="btn small primary" data-act="claim" data-i="${i}">Claim ${fmt(m.reward)} 🪙</button>`
+          : `<span class="m-reward">${fmt(m.reward)} 🪙</span>`;
+      return `<div class="mission ${done ? 'done' : ''}">
+        <div class="m-text">${missionText(m)}<div class="m-bar"><div style="width:${(m.progress / m.n) * 100}%"></div></div><small>${fmt(m.progress)} / ${fmt(m.n)}</small></div>
+        ${btn}</div>`;
+    }).join('');
+    this.openModal(`
+      <h2>Daily missions</h2>
+      <p class="sub">New missions in ${hrs}h ${mins}m. Campaign, Daily and Rampage all count.</p>
+      ${rows}
+      <button class="btn primary" data-act="play" data-level="${this.save.level}">Play level ${this.save.level}</button>
+      <button class="btn ghost" data-act="menu">Back</button>
+    `);
   }
 
   showSandbox() {

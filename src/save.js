@@ -17,6 +17,7 @@ function defaults() {
     },
     daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
     rampage: { best: 0, bestWave: 0 },
+    missions: { date: '', list: [] },
     settings: { sound: true, quality: 'auto', shake: true, sensitivity: 1 },
     seenTutorial: false,
   };
