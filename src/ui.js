@@ -128,6 +128,7 @@ export class UI {
       this.toast(`<b>${mod.name}</b><br><small>${mod.desc}</small>`);
     }
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+    if (ramp && game.wave === 1) this.toast('<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>');
     if (L.boss && game.core && !game.preview) this.toast('<b>Reactor core</b><br><small>Knock the glowing core off the fortress for a huge bonus.</small>');
   }
 

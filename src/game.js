@@ -595,7 +595,7 @@ export class Game {
     this.birds.reset(L.islandRadius * 1.5 + 14, L.height + 7);
     let nBalloons = 0;
     if (preview) nBalloons = 1;
-    else if (rampage) nBalloons = Math.random() < 0.6 ? 1 : 0;
+    else if (rampage) nBalloons = 1 + (Math.random() < 0.4 ? 1 : 0);
     else if (daily) nBalloons = 1;
     else if (!sandbox && levelNum >= 2) nBalloons = Math.random() < 0.55 ? (Math.random() < 0.25 ? 2 : 1) : 0;
     this.balloons.spawn(nBalloons, L.islandRadius + 4, L.height);
@@ -1419,8 +1419,15 @@ export class Game {
     this.save.stats.coinsEarned += coins;
     this.save.stats.balloons = (this.save.stats.balloons || 0) + 1;
     this.score += 300;
-    this.ui?.floatText(at, `+${coins} 🪙 BONUS`, 'gold');
-    this.ui?.banner('BALLOON POPPED!');
+    if (this.mode === 'rampage') {
+      // In Rampage a balloon is a time pickup as well.
+      this.timeLeft += 6;
+      this.ui?.floatText(at, `+6s  +${coins} 🪙`, 'gold');
+      this.ui?.banner('+6 SECONDS!');
+    } else {
+      this.ui?.floatText(at, `+${coins} 🪙 BONUS`, 'gold');
+      this.ui?.banner('BALLOON POPPED!');
+    }
     this.ui?.updateHUD(this);
     writeSave(this.save);
   }
