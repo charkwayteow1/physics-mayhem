@@ -56,6 +56,8 @@ export class Birds {
   constructor(scene) {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
     const body = bodyGeometry();
+    this.mat = mat;
+    this.flapMul = 1;
     this.body = new THREE.InstancedMesh(body, mat, N);
     this.wl = new THREE.InstancedMesh(wingGeometry(-1), mat, N);
     this.wr = new THREE.InstancedMesh(wingGeometry(1), mat, N);
@@ -95,6 +97,14 @@ export class Birds {
   }
 
   // Scare birds within range of a blast.
+  // Moonlit skies get bats instead of gulls: dark, small and twitchy.
+  setNight(night) {
+    this.mat.color.set(night ? 0x17130f : 0xffffff);
+    this.flapMul = night ? 2.2 : 1;
+    const k = night ? 0.7 : 1;
+    _s.set(k, k, k);
+  }
+
   scare(pos, range = 30) {
     for (const b of this.birds) {
       const d = b.pos.distanceTo(pos);
@@ -142,8 +152,8 @@ export class Birds {
       _qw.setFromAxisAngle(_z, bank);
       _q.multiply(_qw);
       // glide part of the time, flap faster in a panic
-      const flapRate = b.flap * (1 + b.panic * 0.8);
-      const gliding = !b.free && b.panic < 0.1 && Math.sin(t * 0.4 + b.phase) > 0.3;
+      const flapRate = b.flap * this.flapMul * (1 + b.panic * 0.8);
+      const gliding = !b.free && b.panic < 0.1 && this.flapMul === 1 && Math.sin(t * 0.4 + b.phase) > 0.3;
       const flap = gliding ? 0.12 : Math.sin(t * flapRate + b.phase) * 0.7;
       _m.compose(b.pos, _q, _s);
       this.body.setMatrixAt(i, _m);

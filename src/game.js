@@ -979,6 +979,7 @@ export class Game {
   }
 
   applyTheme(t) {
+    this.birds?.setNight(!!t.night);
     this.theme = t;
     this.env.applyTheme(t);
     // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
@@ -988,7 +989,9 @@ export class Game {
     for (const m of [this.blockMats?.glass, this.fragMats?.glass]) {
       if (!m) continue;
       m.emissive.set(t.night ? 0xffb35a : 0x000000);
-      m.emissiveIntensity = t.night ? 0.1 : 1;
+      m.emissiveIntensity = t.night ? 0.45 : 1;
+      m.emissiveMap = t.night ? (this.windowTex ??= makeWindowTexture()) : null;
+      m.needsUpdate = true;
     }
   }
 
@@ -2823,6 +2826,31 @@ function makeCamoTexture() {
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Night windows: mullioned panes, some lit warm, some dim, a few dark.
+function makeWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, 256, 256);
+  const n = 4, cell = 256 / n, frame = 7;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const r = Math.random();
+      const lit = r < 0.28 ? 0.04 : r < 0.5 ? 0.35 + Math.random() * 0.2 : 0.75 + Math.random() * 0.25;
+      const g = x.createRadialGradient(i * cell + cell / 2, j * cell + cell * 0.6, 2, i * cell + cell / 2, j * cell + cell / 2, cell * 0.8);
+      const v = Math.round(lit * 255), v2 = Math.round(lit * 150);
+      g.addColorStop(0, `rgb(${v},${v},${v})`);
+      g.addColorStop(1, `rgb(${v2},${v2},${v2})`);
+      x.fillStyle = g;
+      x.fillRect(i * cell + frame, j * cell + frame, cell - frame * 2, cell - frame * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
