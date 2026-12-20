@@ -140,15 +140,19 @@ export function generatePBR(quality = 'high') {
     return [r, g, b, grain * 0.35 + rings * 0.15 - seam * 1.2 - knot * 0.3, 0.62 + 0.25 * (1 - t) + seam * 0.1, 0];
   }, { normalStrength: 3 });
 
-  // Stone: weathered cut limestone with cracks and pores.
+  // Stone: weathered cut limestone with soft strata, fine grain, cracks and rounded pores.
   sets.stone = build(S, (u, v) => {
     const base = fbm(u, v, 4, 4, 6, 21);
     const crack = sstep(0.82, 0.97, ridged(u, v, 3, 4, 41));
-    const pores = sstep(0.72, 0.8, vnoise2(u * 96, v * 96, 96, 96, 5)) * 0.6;
+    const poreN = fbm(u, v, 40, 40, 2, 5);
+    const pores = sstep(0.66, 0.78, poreN) * 0.55;
+    const grain = fbm(u, v, 128, 128, 2, 13) - 0.5;
     const stain = fbm(u, v, 2, 2, 3, 99);
-    const t = clamp01(base * 0.8 + 0.15 - stain * 0.15);
-    const k = 1 - crack * 0.5 - pores * 0.25;
-    return [mix(0.45, 0.72, t) * k, mix(0.43, 0.69, t) * k, mix(0.40, 0.64, t) * k, base * 0.9 - crack * 0.9 - pores * 0.3, 0.86 + crack * 0.1, 0];
+    const strata = Math.sin((v * 6 + fbm(u, v, 3, 3, 3, 7) * 1.5) * Math.PI * 2) * 0.035;
+    const t = clamp01(base * 0.75 + 0.18 - stain * 0.18 + strata + grain * 0.08);
+    const k = 1 - crack * 0.5 - pores * 0.22;
+    const warm = stain * 0.04;
+    return [mix(0.4, 0.64, t) * k + warm, mix(0.38, 0.61, t) * k + warm * 0.6, mix(0.345, 0.555, t) * k, base * 0.9 - crack * 0.9 - pores * 0.35 + grain * 0.1, 0.84 + crack * 0.1 + pores * 0.05, 0];
   }, { normalStrength: 4 });
 
   // Steel: riveted, brushed plate with grime, rust creeping from the seams and drip streaks.

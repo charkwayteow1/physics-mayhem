@@ -35,6 +35,8 @@ function wedgePoints(sx, sy, sz) {
 const _white = new THREE.Color(1, 1, 1);
 const _dmg = new THREE.Color(0.3, 0.27, 0.24);
 const _c = new THREE.Color();
+// How much each material's blocks vary in shade, so walls don't look like copy-pasted tiles.
+const SHADE = { stone: 0.16, wood: 0.2, tile: 0.14, metal: 0.12 };
 const GRAVITY = -14;
 const STEP = 1 / 60;
 
@@ -362,7 +364,10 @@ export class Game {
         sh.uniforms.crackMap = { value: this.crackTex };
         sh.fragmentShader = 'uniform sampler2D crackMap;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 #if defined( USE_COLOR ) && defined( USE_MAP )
-          float dmgK = clamp((1.0 - vColor.r) / 0.56, 0.0, 1.0);
+          // Damage tints toward warm grey; per-block shade variation is neutral grey, so the
+          // red/blue ratio isolates damage from the shade (inverse of the lerp in syncVisuals).
+          float q = vColor.r / max(vColor.b, 0.01);
+          float dmgK = clamp(1.25 * (1.0 - q) / (0.7 - 0.76 * q), 0.0, 1.0);
           float crack = texture2D(crackMap, vMapUv * 0.85).r;
           diffuseColor.rgb *= 1.0 - crack * smoothstep(0.08, 0.75, dmgK) * 0.9;
 #endif`);
@@ -838,7 +843,9 @@ export class Game {
         .setFriction(m.friction)
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
-      this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
+      const shadeK = SHADE[spec.mat];
+      this.blocks.push({ body, mat: spec.mat, key: spec.key, shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
+        shade: shadeK ? 1 - Math.random() * shadeK : 1 });
       if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
     }
@@ -856,7 +863,7 @@ export class Game {
     if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
-    this.anyDamage = false;
+    this.anyDamage = this.blocks.some(b => b.shade !== 1); // shaded blocks need instance colours every frame
     this.burning = [];
     this.offeredRescue = false;
     if (!keep) {
@@ -2126,7 +2133,7 @@ export class Game {
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
       const im = this.instMeshes[b.key];
-      if (this.anyDamage) im.setColorAt(idx[b.key], b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _white);
+      if (this.anyDamage) im.setColorAt(idx[b.key], (b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _c.copy(_white)).multiplyScalar(b.shade ?? 1));
       im.setMatrixAt(idx[b.key]++, _m);
     }
     for (const [k, im] of Object.entries(this.instMeshes)) {
