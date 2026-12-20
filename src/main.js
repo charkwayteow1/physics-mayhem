@@ -19,6 +19,9 @@ async function boot() {
   const ui = new UI(game, document.getElementById('ui'));
   game.ui = ui;
   ui.showMenu();
+  document.querySelector('#loading .loading-text').textContent = 'Warming up shaders…';
+  await game.warmup();
+  game.start();
   document.getElementById('loading').classList.add('done');
   setTimeout(() => document.getElementById('loading').remove(), 800);
   window.__game = game;

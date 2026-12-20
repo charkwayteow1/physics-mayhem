@@ -105,21 +105,34 @@ export class Game {
   }
 
   async init(onProgress = () => {}) {
+    const T = this.bootTimes = {};
+    let t0 = performance.now();
+    const lap = k => { const t = performance.now(); T[k] = Math.round(t - t0); t0 = t; };
     onProgress('Starting physics engine…');
     await RAPIER.init();
+    lap('rapier');
     this.setupRenderer();
     onProgress('Generating materials…');
     await new Promise(r => setTimeout(r, 30));
+    t0 = performance.now();
     this.pbr = generatePBR(this.lowQuality ? 'low' : 'high');
+    lap('pbr');
     onProgress('Building the world…');
     await new Promise(r => setTimeout(r, 30));
+    t0 = performance.now();
     this.setupScene();
+    lap('scene');
     this.setupPost();
     this.setupInput();
     this.buildMaterials();
+    lap('post');
     window.addEventListener('resize', () => this.resize());
     this.resize();
     this.clock = new THREE.Clock();
+  }
+
+  start() {
+    this.clock.getDelta();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -2602,6 +2615,19 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.5;
+  }
+
+  // Compile the scene's shaders in the background while the loading screen is still up, so the
+  // first frames don't stall. Gives up after a few seconds rather than holding the game back.
+  async warmup() {
+    const t0 = performance.now();
+    try {
+      await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise(r => setTimeout(r, 4000))]);
+    } catch (e) { /* compiling on first draw is fine too */ }
+    // One full frame uploads textures and builds the shadow, AO and post shaders too.
+    await new Promise(r => setTimeout(r, 0));
+    try { this.composer.render(0); } catch (e) { /* the loop will try again */ }
+    if (this.bootTimes) this.bootTimes.warmup = Math.round(performance.now() - t0);
   }
 
   frame() {
