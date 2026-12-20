@@ -571,6 +571,8 @@ export class Game {
 
     this.gravity = GRAVITY * (L.modifier === 'moon' ? 0.4 : 1);
     this.wind = L.wind || null;
+    this.particles.wind = this.wind;
+    this.env.wind = this.wind;
     this.world = new RAPIER.World({ x: 0, y: this.gravity, z: 0 });
     this.world.timestep = STEP;
     this.eventQueue = new RAPIER.EventQueue(true);

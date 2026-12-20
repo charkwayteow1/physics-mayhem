@@ -193,6 +193,7 @@ export class Particles {
         if (q.age >= q.life) { list.splice(i, 1); continue; }
         const k = Math.exp(-q.drag * dt);
         q.vx *= k; q.vy = q.vy * k + q.lift * dt; q.vz *= k;
+        if (this.wind) { q.vx += this.wind.x * dt * 0.7; q.vz += this.wind.z * dt * 0.7; }
         q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
         q.rot += q.spin * dt;
       }

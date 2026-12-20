@@ -211,6 +211,9 @@ export class Environment {
       this.snow.material.uniforms.time.value = this.time;
       this.snow.material.uniforms.center.value.copy(camera.position);
     }
+    const wx = this.wind ? this.wind.x * 1.2 : 0, wz = this.wind ? this.wind.z * 1.2 : 0;
+    this.snow.material.uniforms.wind.value.set(wx, wz);
+    this.rain.material.uniforms.wind.value.set(wx, wz);
     this.rain.visible = !!this.theme?.rain;
     if (this.rain.visible) {
       if (camera) {
@@ -296,15 +299,15 @@ function makeSnow(rain = false) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     defines: rain ? { RAIN: 1, FALL: '9.0', SWAY: '0.05', DRIFT: '1.6', PSIZE: '0.12' } : { FALL: '0.8', SWAY: '0.8', DRIFT: '0.35', PSIZE: '0.06' },
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, center: { value: new THREE.Vector3() }, size: { value: 44 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, center: { value: new THREE.Vector3() }, size: { value: 44 }, wind: { value: new THREE.Vector2() } }]),
     vertexShader: `
-      attribute float rnd; uniform float time, size; uniform vec3 center; varying float vA;
+      attribute float rnd; uniform float time, size; uniform vec3 center; uniform vec2 wind; varying float vA;
       #include <fog_pars_vertex>
       void main(){
         vec3 p = position;
         p.y -= time * (FALL + rnd * FALL);
-        p.x += sin(time * 0.6 + rnd * 40.0) * SWAY + time * DRIFT;
-        p.z += cos(time * 0.5 + rnd * 23.0) * SWAY * 0.75;
+        p.x += sin(time * 0.6 + rnd * 40.0) * SWAY + time * (DRIFT + wind.x);
+        p.z += cos(time * 0.5 + rnd * 23.0) * SWAY * 0.75 + time * wind.y;
         p = mod(p - center + size * 0.5, size) + center - size * 0.5;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
