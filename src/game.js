@@ -330,6 +330,21 @@ export class Game {
     mats.gold = std('gold', { color: 0xffc860, envMapIntensity: 1.8 });
     mats.tnt = std('tnt', { normalScale: new THREE.Vector2(1.2, 1.2) });
     mats.tile = std('tile', { normalScale: new THREE.Vector2(1.2, 1.2) });
+    // Damage cracks: a shared crack map fades in as a block's damage tint deepens.
+    this.crackTex ??= makeCrackTexture();
+    for (const k of ['wood', 'stone', 'metal', 'gold', 'tnt', 'tile']) {
+      const m = mats[k];
+      m.onBeforeCompile = sh => {
+        sh.uniforms.crackMap = { value: this.crackTex };
+        sh.fragmentShader = 'uniform sampler2D crackMap;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+#if defined( USE_COLOR ) && defined( USE_MAP )
+          float dmgK = clamp((1.0 - vColor.r) / 0.56, 0.0, 1.0);
+          float crack = texture2D(crackMap, vMapUv * 0.85).r;
+          diffuseColor.rgb *= 1.0 - crack * smoothstep(0.08, 0.75, dmgK) * 0.9;
+#endif`);
+      };
+      m.customProgramCacheKey = () => 'cracks';
+    }
     if (this.lowQuality) {
       mats.glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, envMapIntensity: 2 });
       mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
@@ -2207,4 +2222,32 @@ export class Game {
       this.setQuality(true);
     }
   }
+}
+
+// Procedural crack network: branching random walks, white on black.
+function makeCrackTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, 512, 512);
+  x.strokeStyle = '#fff';
+  x.lineCap = 'round';
+  const walk = (px, py, a, len, w, depth) => {
+    x.lineWidth = w;
+    x.beginPath();
+    x.moveTo(px, py);
+    for (let i = 0; i < len; i++) {
+      a += (Math.random() - 0.5) * 0.7;
+      px += Math.cos(a) * 6; py += Math.sin(a) * 6;
+      x.lineTo(px, py);
+      if (depth < 3 && Math.random() < 0.06) walk(px, py, a + (Math.random() < 0.5 ? 1 : -1) * (0.6 + Math.random() * 0.6), len * 0.5, w * 0.6, depth + 1);
+    }
+    x.stroke();
+  };
+  for (let i = 0; i < 9; i++) walk(Math.random() * 512, Math.random() * 512, Math.random() * Math.PI * 2, 30 + Math.random() * 40, 2.6, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
 }
