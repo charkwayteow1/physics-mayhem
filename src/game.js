@@ -197,7 +197,7 @@ export class Game {
   buildCannon() {
     // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x7a5a30, metalness: 1, roughness: 0.32, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x3a3430, metalness: 0.85, roughness: 0.55, envMapIntensity: 0.6, side: THREE.DoubleSide, map: this.pbr.metal.map, normalMap: this.pbr.metal.normalMap });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
     const barrel = new THREE.Group();
     const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
@@ -213,7 +213,7 @@ export class Game {
     bore.rotation.y = Math.PI;
     barrel.add(bore);
     g.add(barrel);
-    g.scale.setScalar(0.62);
+    g.scale.setScalar(0.5);
     g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
     this.camera.add(g);
     this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
@@ -307,7 +307,7 @@ export class Game {
     this.particles?.setViewport(h * this.renderer.getPixelRatio());
     if (this.cannon) {
       const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
-      this.cannon.group.position.set(t * this.camera.aspect * 0.62, -t * 0.72, -1.1);
+      this.cannon.group.position.set(t * this.camera.aspect * 0.7, -t * 0.8, -1.0);
     }
   }
 
