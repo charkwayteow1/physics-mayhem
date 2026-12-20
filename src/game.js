@@ -246,6 +246,13 @@ export class Game {
     this.traj.visible = false;
     this.traj.frustumCulled = false;
     scene.add(this.traj);
+    // Ghost of the previous shot's flight path, to help the player correct their aim.
+    const ghostGeo = new THREE.BufferGeometry();
+    ghostGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3));
+    this.ghost = new THREE.Line(ghostGeo, new THREE.LineDashedMaterial({ color: 0xffc46b, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.6, depthWrite: false }));
+    this.ghost.visible = false;
+    this.ghost.frustumCulled = false;
+    scene.add(this.ghost);
 
     scene.add(this.camera);
     this.buildCannon();
@@ -481,6 +488,8 @@ export class Game {
 
   clearLevel() {
     this.removeCore();
+    this.ghostRec = null;
+    this.ghostPts = 0;
     this.floating = [];
     this.coreBonus = 0;
     if (this.world) {
@@ -881,6 +890,7 @@ export class Game {
     }
     this.save.stats.shots++;
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
+    if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
     if (this.save.settings.shotCam && this.mode !== 'sandbox' && type.id !== 'meteor') this.startChase(shot);
     if (type.id !== 'cannonball') this.mission('special');
     this.cannon.recoil = 0.35;
@@ -989,6 +999,32 @@ export class Game {
       if (F.t <= 0 && !F.dead) { F.body.setGravityScale(1, true); F.dead = true; }
     }
     this.floating = this.floating.filter(F => !F.dead);
+  }
+
+  // ---------------------------------------------------------------- ghost trail
+
+  updateGhost() {
+    const R = this.ghostRec;
+    if (R) {
+      const p = R.p;
+      const done = !p.alive || p.impacted || R.pts.length >= 240;
+      if (!done) {
+        const last = R.pts[R.pts.length - 1];
+        if (last.distanceToSquared(p.mesh.position) > 0.09) R.pts.push(p.mesh.position.clone());
+      }
+      if (done) {
+        if (p.alive) R.pts.push(p.mesh.position.clone());
+        const arr = this.ghost.geometry.attributes.position.array;
+        R.pts.forEach((v, i) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; });
+        this.ghost.geometry.setDrawRange(0, R.pts.length);
+        this.ghost.geometry.attributes.position.needsUpdate = true;
+        this.ghost.geometry.computeBoundingSphere();
+        this.ghost.computeLineDistances();
+        this.ghostPts = R.pts.length;
+        this.ghostRec = null;
+      }
+    }
+    this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
   }
 
   // ---------------------------------------------------------------- photo mode
@@ -2187,6 +2223,7 @@ export class Game {
     if (this.chase) this.updateChase(dt);
     else if (!this.intro) this.controls.update();
     this.updateAimPreview();
+    this.updateGhost();
     if (this.state === 'playing' && !this.hasHover && !this.intro && !this.chase && Math.random() < 0.2) this.computeAim();
     this.updateCannon(dt);
     this.save.stats.playTime += dt;
