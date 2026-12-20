@@ -223,3 +223,8 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
   .row .btn { flex: 1 1 calc(50% - 4px); }
   .progress-label { font-size: 10px; white-space: nowrap; }
 }
+
+/* Narrow-miss rescue */
+.rescue-pct { text-align: center; font-size: 15px; opacity: .9; }
+.progress.big { height: 12px; border-radius: 8px; overflow: hidden; background: #ffffff14; position: relative; }
+.progress.big .bar { height: 100%; background: linear-gradient(90deg, #ff7a3c, #ffb020); }

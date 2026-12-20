@@ -618,6 +618,7 @@ export class Game {
 
     this.knocked = 0;
     this.anyDamage = false;
+    this.offeredRescue = false;
     if (!keep) {
       this.knockedTotal = 0;
       this.score = 0;
@@ -1495,11 +1496,37 @@ export class Game {
     if ((moving < 2 && this.endTimer > 1.5) || since > 9) this.finishLevel();
   }
 
+  rescueCost() {
+    return 60 + Math.round((this.daily ? 30 : this.levelNum) * 12 / 10) * 10;
+  }
+
+  buyRescue() {
+    const cost = this.rescueCost();
+    if (this.save.coins < cost) return false;
+    this.save.coins -= cost;
+    writeSave(this.save);
+    this.shotsLeft += 2;
+    this.shotsTotal += 2;
+    this.endTimer = 0;
+    this.lastShotT = this.time;
+    this.state = 'playing';
+    this.ui?.updateHUD(this);
+    this.ui?.banner('+2 SHOTS');
+    return true;
+  }
+
   finishLevel() {
     if (this.state !== 'playing') return;
-    this.state = 'result';
     const L = this.levelData;
     const pct = this.knocked / this.totalBlocks;
+    // Narrow miss: offer two more shots for coins once per attempt.
+    if (this.mode === 'campaign' && !this.offeredRescue && pct < L.target && pct >= L.target - 0.18 && this.save.coins >= this.rescueCost()) {
+      this.offeredRescue = true;
+      this.state = 'paused';
+      this.ui?.showRescue(pct, L.target, this.rescueCost());
+      return;
+    }
+    this.state = 'result';
     if (this.mode === 'rampage') return this.finishRampage();
     const passed = pct >= L.target;
     let stars = 0;

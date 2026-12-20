@@ -240,6 +240,8 @@ export class UI {
       case 'sandbox': this.showSandbox(); break;
       case 'missions': this.showMissions(); break;
       case 'share': this.share(); break;
+      case 'rescue-yes': this.closeModal(); if (!g.buyRescue()) { g.state = 'playing'; g.finishLevel(); } break;
+      case 'rescue-no': this.closeModal(); g.state = 'playing'; g.finishLevel(); break;
       case 'claim': {
         const m = ensureMissions(this.save).list[Number(data.i)];
         if (m && m.progress >= m.n && !m.claimed) {
@@ -378,6 +380,16 @@ export class UI {
       ${rows}
       <button class="btn primary" data-act="play" data-level="${this.save.level}">Play level ${this.save.level}</button>
       <button class="btn ghost" data-act="menu">Back</button>
+    `);
+  }
+
+  showRescue(pct, target, cost) {
+    this.openModal(`
+      <h2 class="lose">SO CLOSE!</h2>
+      <div class="rescue-pct"><b>${Math.floor(pct * 100)}%</b> of <b>${Math.round(target * 100)}%</b> needed</div>
+      <div class="progress big"><div class="bar" style="width:${Math.min(100, (pct / target) * 100)}%"></div></div>
+      <button class="btn primary huge" data-act="rescue-yes">+2 shots · ${fmt(cost)} 🪙</button>
+      <button class="btn ghost" data-act="rescue-no">No thanks, show results</button>
     `);
   }
 
