@@ -269,8 +269,9 @@ export function generatePBR(quality = 'high') {
     const n = fbm(u, v, 8, 8, 6, 101);
     const patches = sstep(0.45, 0.65, fbm(u, v, 3, 3, 4, 102));
     const blades = vnoise2(u * 220, v * 220, 220, 220, 103);
-    const pebbles = sstep(0.8, 0.86, vnoise2(u * 48, v * 48, 48, 48, 104));
-    const g = mix(0.55 + blades * 0.35, 0.5 + n * 0.2, patches);
+    const pebbles = sstep(0.72, 0.8, fbm(u, v, 36, 36, 2, 104)) * 0.8; // soft, rounded stones (no square cells)
+    const clover = fbm(u, v, 14, 14, 3, 105) - 0.5;
+    const g = mix(0.55 + blades * 0.35, 0.5 + n * 0.2, patches) + clover * 0.12;
     const k = 1 - pebbles * 0.3;
     return [mix(g * 0.85, g * 1.05, patches) * k, g * k, mix(g * 0.8, g * 0.85, patches) * k, blades * 0.35 * (1 - patches) + n * 0.6 + pebbles * 0.4, 0.92, 0];
   }, { normalStrength: 3 });
