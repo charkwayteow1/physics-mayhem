@@ -18,9 +18,10 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Star chests**: every 10 stars fills a chest with coins and sometimes a free weapon unlock.
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins.
 - **So close!**: narrowly miss the target and you can buy two more shots with coins.
-- **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 32 trophies. Progress saves in the browser (localStorage), and Settings can copy a save code to move progress to another device.
+- **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, 33 trophies. Progress saves in the browser (localStorage), and Settings can copy a save code to move progress to another device.
 - **Realistic rendering**: physical sky and image-based lighting, six lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
 - **Adaptive soundtrack**: generative music with pads, arpeggios and bass. Drums swell in when explosions and combos stack up. Synthesised live, so there are no audio files to download.
+- **Trick shots**: style bonuses for Multi-Island hits, Avalanches (half the structure in one shot), Chain Reactions (4+ TNT), Long Shots from far away and Clean Sweeps that empty an island.
 - **Ghost trail**: a faint dashed line shows where your last shot flew, so you can correct your aim.
 - **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
 

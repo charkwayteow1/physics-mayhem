@@ -649,6 +649,7 @@ export class Game {
 
   clearLevel() {
     this.removeCore();
+    this.trick = null;
     this.ghostRec = null;
     this.ghostPts = 0;
     this.floating = [];
@@ -1052,6 +1053,7 @@ export class Game {
     this.save.stats.shots++;
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
     if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
+    this.startTrick(shot, aim.origin);
     if (this.save.settings.shotCam && this.mode !== 'sandbox' && type.id !== 'meteor') this.startChase(shot);
     if (type.id !== 'cannonball') this.mission('special');
     this.cannon.recoil = 0.35;
@@ -1185,6 +1187,66 @@ export class Game {
       }
     }
     this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
+  }
+
+  // ---------------------------------------------------------------- trick shots
+
+  // Each shot is watched until the dust settles, then judged for style bonuses.
+  startTrick(p, origin) {
+    this.evalTrick();
+    const alive = this.blocks.filter(b => b.alive && !b.scored);
+    const perIsland = new Map();
+    for (const b of alive) {
+      const t = b.body.translation();
+      const i = b.isl = this.islandOf(t);
+      perIsland.set(i, (perIsland.get(i) || 0) + 1);
+    }
+    this.trick = { p, origin: origin.clone(), knocked: 0, islands: new Map(), tnt0: this.tntHit, remaining: alive.length, perIsland, hitDist: null, t: 0, quiet: 0, done: false };
+  }
+
+  islandOf(pos) {
+    let best = 0, bd = Infinity;
+    this.levelData.islands.forEach((is, i) => { const d = Math.hypot(pos.x - is.x, pos.z - is.z) - is.r; if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+
+  updateTrick(dt) {
+    const T = this.trick;
+    T.t += dt;
+    T.quiet += dt;
+    if (T.hitDist == null && T.p.impacted) {
+      const t = T.p.alive ? T.p.body.translation() : T.p.mesh.position;
+      T.hitDist = Math.hypot(t.x - T.origin.x, t.z - T.origin.z);
+      T.hitPos = new THREE.Vector3(t.x, t.y, t.z);
+    }
+    if ((T.t > 1.5 && T.quiet > 1.8) || T.t > 10) this.evalTrick();
+  }
+
+  evalTrick() {
+    const T = this.trick;
+    if (!T || T.done) return;
+    T.done = true;
+    if (this.mode === 'sandbox' || T.knocked < 3) return;
+    const got = [];
+    if ([...T.islands.values()].filter(n => n >= 2).length >= 2) got.push(['MULTI-ISLAND', 300]);
+    if (T.remaining >= 12 && T.knocked >= Math.max(8, T.remaining * 0.5)) got.push(['AVALANCHE', 250]);
+    if (this.tntHit - T.tnt0 >= 4) got.push(['CHAIN REACTION', 300]);
+    if (T.hitDist != null && T.hitDist >= 28) got.push(['LONG SHOT', 150]);
+    if (this.levelData.islands.length > 1) {
+      const left = new Map();
+      for (const b of this.blocks) if (b.alive && !b.scored && b.isl != null) left.set(b.isl, (left.get(b.isl) || 0) + 1);
+      for (const i of T.islands.keys()) if ((T.perIsland.get(i) || 0) >= 4 && !left.get(i)) { got.push(['CLEAN SWEEP', 200]); break; }
+    }
+    if (!got.length) return;
+    const bonus = got.reduce((a, g) => a + g[1], 0);
+    this.score += bonus;
+    const st = this.save.stats;
+    st.tricks = (st.tricks || 0) + got.length;
+    this.ui?.banner(got.map(g => g[0]).join(' + '));
+    const at = T.hitPos ?? this.controls.target;
+    this.ui?.floatText(at, `TRICK +${bonus}`, 'big');
+    this.audio.coin();
+    this.audio.music.excite(0.3);
   }
 
   // ---------------------------------------------------------------- photo mode
@@ -1522,6 +1584,8 @@ export class Game {
     }
     if (b.core) this.coreDestroyed(b);
     if (b.mat === 'tnt') { this.tntHit++; this.mission('tnt'); }
+    const T = this.trick;
+    if (T && !T.done) { T.knocked++; T.quiet = 0; if (b.isl != null) T.islands.set(b.isl, (T.islands.get(b.isl) || 0) + 1); }
     if (b.mat === 'gold') this.mission('gold');
     if (b.shape === 'wedge' && this.mode !== 'sandbox') this.save.stats.curved = (this.save.stats.curved || 0) + 1;
     if (how === 'shattered') { this.glassHit++; this.mission('glass'); }
@@ -1780,6 +1844,7 @@ export class Game {
 
   physicsStep() {
     if (this.floating?.length) this.updateFloating(STEP);
+    if (this.trick && !this.trick.done) this.updateTrick(STEP);
     const w = this.world;
     for (const s of this.singularities) {
       s.t += STEP;
@@ -2138,6 +2203,7 @@ export class Game {
 
   finishLevel() {
     if (this.state !== 'playing') return;
+    this.evalTrick();
     const L = this.levelData;
     const pct = this.knocked / this.totalBlocks;
     // Narrow miss: offer two more shots for coins once per attempt.

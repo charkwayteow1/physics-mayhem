@@ -57,6 +57,7 @@ export const ACHIEVEMENTS = [
   { id: 'level100', name: 'Entropy Itself', desc: 'Clear level 100', reward: 15000, prog: s => [s.level - 1, 100], check: s => s.level > 100 },
   { id: 'stars30', name: 'Star Collector', desc: 'Earn 30 stars', reward: 300, prog: s => [totalStars(s), 30], check: s => totalStars(s) >= 30 },
   { id: 'stars100', name: 'Constellation', desc: 'Earn 100 stars', reward: 1500, prog: s => [totalStars(s), 100], check: s => totalStars(s) >= 100 },
+  { id: 'trickster', name: 'Trickster', desc: 'Land 15 trick shots (multi-island, avalanche, chain reaction, long shot, clean sweep)', reward: 500, prog: s => [s.stats.tricks || 0, 15], check: s => (s.stats.tricks || 0) >= 15 },
   { id: 'collapse', name: 'Timber!', desc: 'Trigger 25 big collapses', reward: 600, prog: s => [s.stats.collapses || 0, 25], check: s => (s.stats.collapses || 0) >= 25 },
   { id: 'balloons', name: 'Party Pooper', desc: 'Pop 10 bonus balloons', reward: 700, prog: s => [s.stats.balloons || 0, 10], check: s => (s.stats.balloons || 0) >= 10 },
   { id: 'arch', name: 'Arch Enemy', desc: 'Knock off 150 curved masonry stones', reward: 900, prog: s => [s.stats.curved || 0, 150], check: s => (s.stats.curved || 0) >= 150 },
