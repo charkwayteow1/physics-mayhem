@@ -92,6 +92,7 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .float { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 20px; color: #fff; text-shadow: 0 2px 0 #000a, 0 0 10px #000; white-space: nowrap; will-change: transform; }
 .float.gold { color: #ffd34d; font-size: 24px; }
 .float.hot { color: #ff8a3d; font-size: 24px; }
+.float.big { color: #ff7af5; font-size: 34px; z-index: 2; text-shadow: 0 2px 0 #000a, 0 0 18px #ff3df0aa; }
 
 .toast-layer { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 80px; gap: 8px; }
 .toast { background: var(--panel); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; animation: toastIn .3s ease-out; box-shadow: 0 10px 30px #0008; transition: opacity .5s, transform .5s; }

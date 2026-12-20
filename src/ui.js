@@ -214,7 +214,12 @@ export class UI {
   }
 
   floatText(pos, text, cls = '') {
-    if (this.floatEls.length > 8 && cls !== 'gold') return;
+    const special = cls === 'gold' || cls === 'big';
+    if (!special) {
+      if (this.floatEls.length > 5) return;
+      // Skip labels that would stack on top of a fresh one nearby.
+      for (const f of this.floatEls) if (f.age < 0.35 && f.pos.distanceToSquared(pos) < 1.5) return;
+    }
     const el = h(`<div class="float ${cls}">${text}</div>`);
     this.floatLayer.appendChild(el);
     this.floatEls.push({ el, pos: new THREE.Vector3(pos.x, Math.max(pos.y, 0.5), pos.z), age: 0 });

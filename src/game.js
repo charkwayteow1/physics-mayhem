@@ -145,6 +145,11 @@ export class Game {
           this.gtao._visibilityCache.push(c);
         }
       }
+      // Tiny shards barely occlude anything; skipping them saves hundreds of draw calls mid-explosion.
+      for (const f of this.fragments) {
+        const m = f.mesh;
+        if (m.visible && !m.castShadow) { m.visible = false; this.gtao._visibilityCache.push(m); }
+      }
     };
     this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
@@ -1075,7 +1080,7 @@ export class Game {
     }
     const [lo, hi] = F.pieces;
     let count = Math.round(lo + Math.random() * (hi - lo) * Math.min(1, vol / 0.6 + 0.3));
-    const budget = MAX_FRAGMENTS - this.fragments.length;
+    const budget = (this.lowQuality ? 180 : MAX_FRAGMENTS) - this.fragments.length;
     if (budget < count) this.trimFragments(count - budget);
     // Splinters along the longest axis for wood
     const stretch = new THREE.Vector3(1, 1, 1);
@@ -1112,7 +1117,9 @@ export class Game {
       this.world.createCollider(cd, body);
       const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat], F.inner, planes);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = !this.lowQuality || this.fragments.length < 120;
+      // Tiny shards add draw calls to the shadow pass but no visible shadow.
+      geo.computeBoundingSphere();
+      mesh.castShadow = geo.boundingSphere.radius > 0.22 && (!this.lowQuality || this.fragments.length < 120);
       mesh.receiveShadow = true;
       mesh.position.copy(wp);
       mesh.quaternion.copy(quat);
@@ -1482,7 +1489,7 @@ export class Game {
     this.score += bonus;
     this.coreBonus = bonus;
     this.save.stats.cores = (this.save.stats.cores || 0) + 1;
-    this.ui?.floatText(at, `CORE +${bonus}`, 'gold');
+    this.ui?.floatText(at, `CORE +${bonus}`, 'big');
     this.ui?.banner('CORE DESTROYED');
     this.fx.ring(at, 0xff3df0, 7);
     this.explode(at, 5.5, 26, 'core');
