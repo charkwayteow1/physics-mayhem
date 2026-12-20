@@ -581,6 +581,17 @@ export class Game {
     }
     this.save.stats.shots++;
     this.spawnProjectile(type, aim.origin, aim.velocity);
+    if (type.id !== 'meteor') {
+      // muzzle smoke drifting off the launch point
+      const fwd = aim.velocity.clone().normalize();
+      for (let i = 0; i < 5; i++) {
+        this.particles.emit('smoke', {
+          x: aim.origin.x + fwd.x * 0.5, y: aim.origin.y + fwd.y * 0.5, z: aim.origin.z + fwd.z * 0.5,
+          vx: fwd.x * (2 + i) + (Math.random() - 0.5), vy: fwd.y * (2 + i) + 0.3, vz: fwd.z * (2 + i) + (Math.random() - 0.5),
+          size: 0.5 + i * 0.12, grow: 2.5, life: 1.2, alpha: 0.35, r: 0.85, g: 0.85, b: 0.85, drag: 3, lift: 0.4, fadeIn: 0.03,
+        });
+      }
+    }
     this.lastShotT = this.time;
     this.endTimer = 0;
     this.audio.shoot(type.speed);
@@ -1348,13 +1359,23 @@ export class Game {
   }
 
   autoQuality(dt) {
-    if (this.save.settings.quality !== 'auto' || this.lowQuality) return;
+    if (this.save.settings.quality !== 'auto' || this.lowQuality || this.state === 'menu') return;
     this.fpsSamples.push(dt);
-    if (this.fpsSamples.length >= 240) {
-      const sorted = this.fpsSamples.slice().sort((a, b) => a - b);
-      const median = sorted[sorted.length >> 1];
-      this.fpsSamples.length = 0;
-      if (median > 1 / 36) this.setQuality(true);
+    if (this.fpsSamples.length < 150) return;
+    const sorted = this.fpsSamples.slice().sort((a, b) => a - b);
+    const median = sorted[sorted.length >> 1];
+    this.fpsSamples.length = 0;
+    if (median <= 1 / 40) return;
+    // Step down gradually: ambient occlusion, then resolution, then the low preset.
+    this.qualityStep = (this.qualityStep || 0) + 1;
+    if (this.qualityStep === 1 && this.gtao.enabled) {
+      this.gtao.enabled = false;
+    } else if (this.qualityStep <= 2 && this.renderer.getPixelRatio() > 1.25) {
+      this.renderer.setPixelRatio(1.25);
+      this.composer.setPixelRatio(1.25);
+      this.resize();
+    } else {
+      this.setQuality(true);
     }
   }
 }

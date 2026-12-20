@@ -319,6 +319,7 @@ export class UI {
       </div>
       ${ach}
       ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
+      ${this.nextGoal()}
       ${nextBtn}
       <div class="row">
         ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
@@ -349,6 +350,21 @@ export class UI {
       </div>
     `, 'result');
     if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+  }
+
+  nextGoal() {
+    const s = this.save;
+    const buyable = PROJECTILES.find(p => !s.unlocked[p.id] && s.level >= p.unlockLevel);
+    if (buyable) {
+      return s.coins >= buyable.cost
+        ? `<div class="goal can">🛒 You can buy the <b>${buyable.name}</b> now! <button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
+        : `<div class="goal">${buyable.icon} <b>${buyable.name}</b>: ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
+    }
+    const next = PROJECTILES.find(p => !s.unlocked[p.id]);
+    if (next) return `<div class="goal">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</div>`;
+    const up = UPGRADES.find(u => (s.upgrades[u.id] || 0) < u.max && s.coins >= upgradeCost(u, s.upgrades[u.id] || 0));
+    if (up) return `<div class="goal can">⬆️ You can afford <b>${up.name}</b> <button class="btn small" data-act="shop" data-back="result">Shop</button></div>`;
+    return '';
   }
 
   hint() {
