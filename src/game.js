@@ -268,6 +268,10 @@ export class Game {
     barrel.add(bore);
     g.add(barrel);
     g.scale.setScalar(0.44);
+    // soft fill so the barrel never reads as a black silhouette against a low sun
+    const fill = new THREE.PointLight(0xfff0e0, 5, 3, 2);
+    fill.position.set(-0.6, 0.8, 0.6);
+    g.add(fill);
     g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
     this.camera.add(g);
     this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };

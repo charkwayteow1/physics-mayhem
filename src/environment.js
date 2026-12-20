@@ -9,7 +9,7 @@ export const THEMES = [
   { name: 'Golden Hour', elevation: 7, azimuth: 205, turbidity: 7, rayleigh: 2.2, mie: 0.008, mieG: 0.86, exposure: 0.42, fog: 0xd9a27c, ground: 0xa99550, rock: 0xb3805c, sun: 0xffb877, sunI: 3.0, hemiSky: 0xffc9a0, hemiGround: 0x4a3426, hemiI: 0.5, cloud: 0xffe2c4, cloudShadow: 0xa0707a, water: true , dust: 0.7 },
   { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.3, fog: 0xc4cfdd, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8, snow: true , dust: 0.95 },
   { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true , dust: 0.38 },
-  { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.6, fog: 0x5a6890, ground: 0x4f6b4a, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x8fa2d8, hemiGround: 0x2a2a38, hemiI: 0.6, cloud: 0xb8a8c8, cloudShadow: 0x404a70, water: true , dust: 0.42 },
+  { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.72, fog: 0x5a6890, ground: 0x4f6b4a, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x8fa2d8, hemiGround: 0x2a2a38, hemiI: 1.0, cloud: 0xb8a8c8, cloudShadow: 0x404a70, water: true , dust: 0.42 },
 ];
 
 const perlin = new ImprovedNoise();
