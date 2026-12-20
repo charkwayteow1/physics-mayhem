@@ -16,6 +16,7 @@ function defaults() {
       levelsCleared: 0, oneShot: 0, perfect: 0, coinsEarned: 0, playTime: 0,
     },
     daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
+    rampage: { best: 0, bestWave: 0 },
     settings: { sound: true, quality: 'auto', shake: true },
     seenTutorial: false,
   };

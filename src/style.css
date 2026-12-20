@@ -168,3 +168,9 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .stats-row div { background: #0004; border-radius: 10px; padding: 8px 4px; }
 .stats-row b { display: block; font-size: 18px; }
 .stats-row small { color: var(--muted); font-size: 11px; }
+
+.timer { font-size: 26px; font-weight: 900; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; backdrop-filter: blur(8px); font-variant-numeric: tabular-nums; }
+.timer.low { color: #ff6a4a; animation: pulse 0.6s infinite; }
+.btn.rampage { background: linear-gradient(180deg, #7a3dff, #4a1fc0); border: 0; font-weight: 900; color: #fff; box-shadow: 0 4px 0 #2a0f80, 0 10px 24px #7a3dff44; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.btn.rampage small { font-weight: 600; opacity: .8; font-size: 11px; }
+.big-wave { text-align: center; font-size: 42px; font-weight: 900; color: #c9a8ff; text-shadow: 0 0 20px #7a3dff; }

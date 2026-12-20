@@ -102,6 +102,23 @@ export class Audio {
     for (let i = 0; i < 3; i++) this._tone(2000 + Math.random() * 3000, 0.15 + Math.random() * 0.2, { type: 'sine', gain: 0.04, delay: Math.random() * 0.08 });
   }
 
+  crack(material, volume = 0.5) {
+    if (!this.ok) return;
+    const big = Math.min(1, 0.4 + volume);
+    if (material === 'wood') {
+      // splintering: a few sharp crackles plus a hollow knock
+      for (let i = 0; i < 4; i++) {
+        const d = i * (0.015 + Math.random() * 0.03);
+        setTimeout(() => this.ok && this._noise(0.05 + Math.random() * 0.05, { type: 'bandpass', freq: 1800 + Math.random() * 2500, q: 4, gain: 0.25 * big }), d * 1000);
+      }
+      this._tone(180 + Math.random() * 60, 0.12, { type: 'triangle', gain: 0.25 * big, endFreq: 90 });
+    } else {
+      // stone: gritty crumble with a low thud
+      this._noise(0.45, { type: 'lowpass', freq: 2200, endFreq: 300, gain: 0.4 * big });
+      this._tone(70, 0.25, { gain: 0.45 * big, endFreq: 40 });
+    }
+  }
+
   explosion(size = 1) {
     if (!this.ok) return;
     this._noise(1.2 * size, { freq: 1600, endFreq: 60, gain: 0.9, attack: 0.004 });

@@ -57,6 +57,8 @@ export const ACHIEVEMENTS = [
   { id: 'flawless', name: 'Flawless', desc: 'Knock off 100% of a level', reward: 400, check: s => s.stats.perfect >= 1 },
   { id: 'daily3', name: 'Habit Forming', desc: 'Reach a 3 day daily streak', reward: 500, check: s => s.daily.streak >= 3 },
   { id: 'daily7', name: 'Devotee', desc: 'Reach a 7 day daily streak', reward: 2000, check: s => s.daily.streak >= 7 },
+  { id: 'rampage5', name: 'Unstoppable', desc: 'Reach wave 5 in Rampage', reward: 800, check: s => s.rampage.bestWave >= 5 },
+  { id: 'rampage10', name: 'Force of Nature', desc: 'Reach wave 10 in Rampage', reward: 3000, check: s => s.rampage.bestWave >= 10 },
   { id: 'rich', name: 'Loaded', desc: 'Earn 50,000 coins in total', reward: 2500, check: s => s.stats.coinsEarned >= 50000 },
   { id: 'arsenal', name: 'Full Arsenal', desc: 'Unlock every projectile', reward: 3000, check: s => PROJECTILES.every(p => s.unlocked[p.id]) },
 ];

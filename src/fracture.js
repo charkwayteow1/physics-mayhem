@@ -124,9 +124,30 @@ export function boxUV(geo, size, scale, offset = null, faceMode = false) {
   return geo;
 }
 
-export function shardGeometry(points, centroid, parentSize, scale, faceMode) {
+export function shardGeometry(points, centroid, parentSize, scale, faceMode, innerColor = null) {
   const local = points.map(p => p.clone().sub(centroid));
   const geo = new ConvexGeometry(local);
   boxUV(geo, parentSize, scale, centroid, faceMode);
+  // Freshly broken (interior) faces get a lighter tint, like raw wood or stone.
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const h = [parentSize.x / 2, parentSize.y / 2, parentSize.z / 2];
+  const c = [centroid.x, centroid.y, centroid.z];
+  const onFace = (i, ax, sign) => Math.abs((pos.getComponent(i, ax) + c[ax]) - sign * h[ax]) < 1e-3;
+  for (let i = 0; i < pos.count; i += 3) {
+    let exterior = false;
+    for (let ax = 0; ax < 3 && !exterior; ax++) {
+      for (const sgn of [1, -1]) {
+        if (onFace(i, ax, sgn) && onFace(i + 1, ax, sgn) && onFace(i + 2, ax, sgn)) { exterior = true; break; }
+      }
+    }
+    const k = exterior || !innerColor ? [1, 1, 1] : innerColor;
+    for (let j = 0; j < 3; j++) {
+      col[(i + j) * 3] = k[0];
+      col[(i + j) * 3 + 1] = k[1];
+      col[(i + j) * 3 + 2] = k[2];
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
 }

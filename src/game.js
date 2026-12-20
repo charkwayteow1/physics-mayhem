@@ -25,10 +25,10 @@ const MAX_FRAGMENTS = 360;
 
 // How each material breaks apart.
 const FRACTURE = {
-  wood: { dv: 7.5, pieces: [4, 7], stretch: 0.3, texScale: 1.6 },
-  stone: { dv: 8.5, pieces: [5, 9], stretch: 1, texScale: 2.2 },
-  glass: { dv: 3.2, pieces: [8, 14], stretch: 1, texScale: 2 },
-  ice: { dv: 5.0, pieces: [6, 10], stretch: 1, texScale: 2 },
+  wood: { dv: 7.5, pieces: [4, 7], stretch: 0.3, inner: [1.45, 1.3, 1.05] },
+  stone: { dv: 8.5, pieces: [5, 9], stretch: 1, inner: [1.25, 1.22, 1.18] },
+  glass: { dv: 3.2, pieces: [8, 14], stretch: 1, inner: null },
+  ice: { dv: 5.0, pieces: [6, 10], stretch: 1, inner: [1.1, 1.15, 1.2] },
 };
 const TEX_SCALE = { wood: 1.6, stone: 2.2, metal: 2.2, glass: 2, ice: 2, tnt: 1, gold: 1 };
 const FACE_UV = { tnt: true, gold: true };
@@ -72,6 +72,7 @@ export class Game {
     this.levelData = null;
     this.fpsSamples = [];
     this.lowQuality = save.settings.quality === 'low';
+    this.isTouch = window.matchMedia?.('(pointer: coarse)').matches;
   }
 
   async init(onProgress = () => {}) {
@@ -132,7 +133,7 @@ export class Game {
       this.env.sun.shadow.map?.dispose();
       this.env.sun.shadow.map = null;
     }
-    if (this.gtao) this.gtao.enabled = !low;
+    if (this.gtao) this.gtao.enabled = !low && !(this.isTouch && this.save.settings.quality === 'auto');
     if (this.bloom) this.bloom.enabled = !low;
     if (this.composer) this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.resize?.();
@@ -146,7 +147,7 @@ export class Game {
       this.buildMaterials();
       if (this.levelData && this.state !== 'menu') {
         for (const [key, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[key.split('|')[0]];
-        for (const f of this.fragments) f.mesh.material = this.blockMats[f.mat];
+        for (const f of this.fragments) f.mesh.material = this.fragMats[f.mat];
       }
     }
   }
@@ -216,7 +217,14 @@ export class Game {
     }
     for (const [k, m] of Object.entries(mats)) m.name = k;
     if (this.blockMats) for (const m of Object.values(this.blockMats)) m.dispose();
+    if (this.fragMats) for (const m of Object.values(this.fragMats)) m.dispose();
     this.blockMats = mats;
+    this.fragMats = {};
+    for (const [k, m] of Object.entries(mats)) {
+      const fm = m.clone();
+      fm.vertexColors = true;
+      this.fragMats[k] = fm;
+    }
 
     this.ballGeo = new THREE.SphereGeometry(1, 32, 20);
     this.projMats = {};
@@ -341,11 +349,19 @@ export class Game {
     return [key, g];
   }
 
-  startLevel(levelNum, { daily = false, preview = false } = {}) {
+  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false } = {}) {
+    if (keep) this.knockedTotal += this.knocked;
     this.clearLevel();
-    const seed = daily ? hashString('daily-' + todayKey()) : null;
-    const dailyLevel = daily ? Math.max(12, Math.min(40, this.save.level + 5)) : levelNum;
-    const L = generateLevel(dailyLevel, { seed, daily });
+    let seed = daily ? hashString('daily-' + todayKey()) : null;
+    let genLevel = daily ? Math.max(12, Math.min(40, this.save.level + 5)) : levelNum;
+    if (rampage) {
+      seed = (Math.random() * 1e9) | 0;
+      genLevel = Math.min(60, 1 + wave * 3);
+    }
+    const L = generateLevel(genLevel, { seed, daily });
+    if (rampage) L.themeIdx = (wave - 1) % THEMES.length;
+    this.mode = rampage ? 'rampage' : daily ? 'daily' : 'campaign';
+    this.wave = wave;
     this.levelData = L;
     this.levelNum = levelNum;
     this.daily = daily;
@@ -397,26 +413,32 @@ export class Game {
 
     // Player loadout
     const up = this.save.upgrades;
-    this.shotsLeft = L.shots + (up.shots || 0);
+    this.shotsLeft = rampage ? Infinity : L.shots + (up.shots || 0);
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? p.charges + (up.charges || 0) : 0;
+      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? (rampage ? 1 : p.charges + (up.charges || 0)) : 0;
     }
     if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
-    this.score = 0;
-    this.combo = 0;
-    this.comboT = 0;
-    this.bestCombo = 0;
+    if (!keep) {
+      this.knockedTotal = 0;
+      this.score = 0;
+      this.combo = 0;
+      this.comboT = 0;
+      this.bestCombo = 0;
+      this.goldHit = 0;
+      this.tntHit = 0;
+      this.glassHit = 0;
+      this.shotsFired = 0;
+      this.timeLeft = 60;
+    }
     this.lastShotT = 0;
+    this.lastFireT = -1;
     this.time = 0;
     this.endTimer = 0;
-    this.shotsFired = 0;
-    this.goldHit = 0;
-    this.tntHit = 0;
-    this.glassHit = 0;
+    this.waveClearT = 0;
     this.targetReachedAnnounced = false;
     this.state = 'playing';
 
@@ -430,6 +452,15 @@ export class Game {
     this.controls.enabled = true;
     this.controls.autoRotate = false;
     this.controls.update();
+    this.intro = null;
+    if (!preview) {
+      // Sweeping fly-in to the starting view
+      const to = this.camera.position.clone();
+      const from = to.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.9).multiplyScalar(1.8).add(new THREE.Vector3(0, 14, 0));
+      this.intro = { t: 0, dur: keep ? 0.9 : 1.6, from, to };
+      this.camera.position.copy(from);
+      this.controls.enabled = false;
+    }
 
     if (!preview) this.ui?.onLevelStart(this);
   }
@@ -469,11 +500,11 @@ export class Game {
     const rng = Math.random;
     this.floaters = [];
     for (let i = 0; i < 14; i++) {
-      const size = 0.6 + rng() * 2.6;
+      const size = 1.2 + rng() * 4;
       const rock = new THREE.Mesh(rockGeometry(size, i * 3.1), this.rockMat);
       const a = rng() * Math.PI * 2;
-      const r = extentR + 8 + rng() * 40;
-      rock.position.set(Math.cos(a) * r, -14 + rng() * 26, Math.sin(a) * r);
+      const r = extentR + 28 + rng() * 60;
+      rock.position.set(Math.cos(a) * r, -18 + rng() * 22, Math.sin(a) * r);
       rock.rotation.set(rng() * 6, rng() * 6, rng() * 6);
       rock.castShadow = true;
       rock.userData = { baseY: rock.position.y, phase: rng() * 6, spin: (rng() - 0.5) * 0.1 };
@@ -533,7 +564,11 @@ export class Game {
   }
 
   fire() {
-    if (this.shotsLeft <= 0) return;
+    if (this.shotsLeft <= 0 || this.intro) return;
+    if (this.mode === 'rampage') {
+      if (this.time - this.lastFireT < 0.45) return;
+      this.lastFireT = this.time;
+    }
     const type = PROJECTILES.find(p => p.id === this.selected);
     if (type.charges != null && !(this.charges[type.id] > 0)) return;
     const aim = this.computeAim();
@@ -633,7 +668,7 @@ export class Game {
     }
     const cells = voronoiBox(h, fractureSeeds(h, count, impactLocal), stretch);
     const m = MATERIALS[b.mat];
-    const mat = this.blockMats[b.mat];
+    const mat = this.fragMats[b.mat];
     const wv = new THREE.Vector3(av.x, av.y, av.z);
     for (const c of cells) {
       const local = c.points.map(p => p.clone().sub(c.centroid));
@@ -656,7 +691,7 @@ export class Game {
           .setLinearDamping(0.08).setAngularDamping(0.25),
       );
       this.world.createCollider(cd, body);
-      const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat]);
+      const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat], F.inner);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = !this.lowQuality || this.fragments.length < 120;
       mesh.receiveShadow = true;
@@ -673,7 +708,7 @@ export class Game {
     } else {
       this.particles.dust(pos, dustColor, Math.min(2.2, 0.6 + vol * 1.5), Math.min(1.6, 0.6 + Math.cbrt(vol)));
       this.fx.debris(pos, m.color, 8, 3.5, 0.07);
-      this.audio.impact(12, b.mat);
+      this.audio.crack(b.mat, vol);
     }
   }
 
@@ -794,7 +829,7 @@ export class Game {
     }
     this.ui?.updateHUD(this);
     const pct = this.knocked / this.totalBlocks;
-    if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing') {
+    if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing' && this.mode !== 'rampage') {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
       this.ui?.updateHUD(this);
@@ -1052,6 +1087,27 @@ export class Game {
   checkEnd(dt) {
     if (this.state !== 'playing') return;
     const pct = this.knocked / this.totalBlocks;
+    if (this.mode === 'rampage') {
+      if (this.waveClearT > 0) {
+        this.waveClearT -= dt;
+        if (this.waveClearT <= 0) this.startLevel(0, { rampage: true, wave: this.wave + 1, keep: true });
+        return;
+      }
+      if (!this.intro) this.timeLeft -= dt;
+      this.ui?.updateTimer(this);
+      if (pct >= 0.75) {
+        this.waveClearT = 1.3;
+        const bonus = 12 + Math.min(8, this.wave);
+        this.timeLeft += bonus;
+        this.score += 250 * this.wave;
+        this.ui?.banner(`WAVE ${this.wave} CLEARED! +${bonus}s`);
+        this.audio.win(2);
+      } else if (this.timeLeft <= 0) {
+        this.timeLeft = 0;
+        this.finishLevel();
+      }
+      return;
+    }
     const busy = this.projectiles.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
     if (pct >= 0.999) {
       this.endTimer += dt;
@@ -1080,6 +1136,7 @@ export class Game {
     this.state = 'result';
     const L = this.levelData;
     const pct = this.knocked / this.totalBlocks;
+    if (this.mode === 'rampage') return this.finishRampage();
     const passed = pct >= L.target;
     let stars = 0;
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
@@ -1137,6 +1194,30 @@ export class Game {
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
       level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch,
+    });
+  }
+
+  finishRampage() {
+    const s = this.save;
+    const st = s.stats;
+    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
+    const coins = Math.round((this.score / 5) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    st.blocks += this.knockedTotal + this.knocked;
+    st.tnt += this.tntHit;
+    st.gold += this.goldHit;
+    st.glass += this.glassHit;
+    st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
+    const newBest = this.score > s.rampage.best;
+    s.rampage.best = Math.max(s.rampage.best, this.score);
+    s.rampage.bestWave = Math.max(s.rampage.bestWave, this.wave);
+    s.coins += coins;
+    st.coinsEarned += coins;
+    const ach = this.checkAchievements();
+    writeSave(s);
+    this.audio.win(1);
+    this.ui?.showResult({
+      rampage: true, passed: true, stars: 0, pct: 0, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
+      bestCombo: this.bestCombo, wave: this.wave, achievements: ach,
     });
   }
 
@@ -1219,10 +1300,22 @@ export class Game {
       this.checkEnd(sdt);
     }
 
+    if (this.intro) {
+      const I = this.intro;
+      I.t += dt;
+      const k = Math.min(1, I.t / I.dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      this.camera.position.lerpVectors(I.from, I.to, e);
+      this.camera.lookAt(this.controls.target);
+      if (k >= 1) {
+        this.intro = null;
+        this.controls.enabled = true;
+      }
+    }
     this.fx.update(sdt);
     this.particles.update(sdt);
     this.env.update(dt, this.particles);
-    this.controls.update();
+    if (!this.intro) this.controls.update();
     this.updateAimPreview();
     this.save.stats.playTime += dt;
 

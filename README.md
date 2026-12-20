@@ -1,1 +1,68 @@
-# physics-mayhem
+# Physics Mayhem
+
+A physics destruction game for the browser, built with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
+
+Smash floating fortresses off their sky islands. Wood splinters, stone cracks into chunks, glass shatters, TNT sets off chain reactions and gold pays out big. Earn coins, buy upgrades and new weapons, and keep pushing through endless procedurally generated levels.
+
+## Features
+
+- **Real-time destruction**: every block is a rigid body. Hard hits fracture blocks into convex Voronoi shards that keep simulating.
+- **Seven weapons**: Cannonball, Wrecking Ball, Bomb, Cluster Shot, Railgun Slug, Singularity and Meteor Strike.
+- **Endless campaign**: procedural levels that grow in size and complexity, boss fortresses every 10 levels, 1 to 3 stars per level.
+- **Rampage mode**: beat the clock through endless waves (unlocks at level 5).
+- **Daily challenge**: one shared seeded level per day with a streak bonus.
+- **Progression**: 8 upgrade tracks, weapon unlocks, 24 trophies. Progress saves in the browser (localStorage).
+- **Realistic rendering**: physical sky and image-based lighting, five lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, soft smoke, dust and fire.
+- **Mobile ready**: tap to fire, drag to orbit, pinch to zoom. Graphics quality adapts automatically.
+
+## Controls
+
+| Action | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Fire at a point | Click | Tap |
+| Orbit camera | Drag | Drag |
+| Zoom | Scroll | Pinch |
+| Pick weapon | 1 to 7 or click the weapon bar | Tap the weapon bar |
+| Split a cluster shot early | Click again | Tap again |
+
+## Development
+
+```bash
+npm install
+npm run dev      # local dev server
+npm run build    # production build into dist/
+npm run preview  # serve the production build
+```
+
+## Hosting on your website
+
+`npm run build` produces a fully static `dist/` folder (HTML, JS, CSS, no server code). The build uses relative paths, so it works from any URL path.
+
+1. Run `npm install` then `npm run build`.
+2. Upload the **contents** of `dist/` to any folder on your web host, for example `yoursite.com/game/`.
+3. Open that URL. That's it.
+
+Every push to `main` also builds the game in GitHub Actions and attaches the ready-to-upload `dist` folder as a downloadable artifact on the run (Actions tab, latest run, "physics-mayhem-dist").
+
+To embed it inside an existing page, use an iframe:
+
+```html
+<iframe src="/game/index.html" style="width:100%;height:80vh;border:0" allow="fullscreen; autoplay"></iframe>
+```
+
+No special server headers are needed; the physics engine's WebAssembly is bundled inline.
+
+## Project layout
+
+| File | Purpose |
+| --- | --- |
+| `src/game.js` | Rendering, physics, shooting, fracture, scoring, level flow |
+| `src/level.js` | Seeded procedural level generator |
+| `src/fracture.js` | Voronoi box fracture and shard geometry |
+| `src/environment.js` | Sky, lighting moods, cloud sea, island terrain |
+| `src/pbr.js` | Procedural PBR texture generation |
+| `src/particles.js`, `src/fx.js` | Smoke, dust, fire, sparks and debris |
+| `src/audio.js` | Synthesised sound effects (WebAudio, no asset files) |
+| `src/ui.js`, `src/style.css` | Menus, HUD, shop, trophies |
+| `src/data.js` | Materials, weapons, upgrades, achievements |
+| `src/save.js` | Local save data |

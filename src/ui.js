@@ -45,6 +45,7 @@ export class UI {
         <div class="combo"><span class="x">x0</span><small>COMBO</small><div class="combo-bar"><div></div></div></div>
         <div class="banner"></div>
         <div class="hud-bottom">
+          <div class="timer hidden"></div>
           <div class="shots"></div>
           <div class="arsenal"></div>
           <button class="finish-btn hidden" data-act="finish">Finish level ▶</button>
@@ -68,14 +69,26 @@ export class UI {
   onLevelStart(game) {
     const L = game.levelData;
     const q = s => this.hud.querySelector(s);
-    q('.lvl').textContent = game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
+    const ramp = game.mode === 'rampage';
+    q('.lvl').textContent = ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
     q('.theme').textContent = THEMES[L.themeIdx].name;
-    q('.tgt').textContent = Math.round(L.target * 100) + '%';
-    L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; });
+    q('.tgt').textContent = ramp ? '75% for next wave' : Math.round(L.target * 100) + '%';
+    L.stars.forEach((s, i) => { q('.m' + i).style.left = (s * 100) + '%'; q('.m' + i).classList.toggle('hidden', ramp && i > 0); });
+    if (ramp) q('.m0').style.left = '75%';
+    q('.timer').classList.toggle('hidden', !ramp);
+    q('.shots').classList.toggle('hidden', ramp);
+    if (ramp) this.updateTimer(game);
     this.hud.classList.remove('hidden');
     this.updateHUD(game);
     if (!this.save.seenTutorial) this.showTutorial();
-    else this.banner(game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+    else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+  }
+
+  updateTimer(game) {
+    const t = Math.max(0, game.timeLeft);
+    const el = this.hud.querySelector('.timer');
+    el.textContent = `⏱ ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    el.classList.toggle('low', t < 10);
   }
 
   updateHUD(game) {
@@ -90,7 +103,7 @@ export class UI {
     game.levelData.stars.forEach((s, i) => marks[i].classList.toggle('on', pct >= s));
     // Shots
     const shots = q('.shots');
-    if (shots.childElementCount !== game.shotsTotal) {
+    if (Number.isFinite(game.shotsTotal) && shots.childElementCount !== game.shotsTotal) {
       shots.innerHTML = '';
       for (let i = 0; i < game.shotsTotal; i++) shots.appendChild(h('<i></i>'));
     }
@@ -111,7 +124,7 @@ export class UI {
     combo.classList.toggle('hot', game.combo >= 20);
     q('.combo .x').textContent = 'x' + game.combo;
     const fin = q('.finish-btn');
-    fin.classList.toggle('hidden', !(game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
+    fin.classList.toggle('hidden', !(game.mode !== 'rampage' && game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
     if (!fin.classList.contains('hidden')) fin.textContent = `Finish level · +${game.shotsLeft} shot bonus ▶`;
   }
 
@@ -191,7 +204,8 @@ export class UI {
     switch (act) {
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
       case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
-      case 'retry': this.closeModal(); g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'retry': this.closeModal(); g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'rampage': this.closeModal(); g.startLevel(0, { rampage: true, wave: 1 }); break;
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
       case 'levels': this.showLevels(); break;
       case 'shop': this.showShop(data.tab || 'upgrades', data.back); break;
@@ -246,6 +260,9 @@ export class UI {
         <button class="btn ${affordable ? 'pulse' : ''}" data-act="shop">🛒 Shop</button>
         <button class="btn" data-act="trophies">🏆 Trophies ${Object.keys(s.achievements).length}/${ACHIEVEMENTS.length}</button>
       </div>
+      ${s.level >= 5
+        ? `<button class="btn rampage" data-act="rampage">⚡ RAMPAGE <small>${s.rampage.best ? `best ${fmt(s.rampage.best)} · wave ${s.rampage.bestWave}` : 'beat the clock, endless waves'}</small></button>`
+        : `<button class="btn" disabled>🔒 Rampage unlocks at level 5</button>`}
       <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');
@@ -280,6 +297,7 @@ export class UI {
 
   showResult(r) {
     this.lastResult = r;
+    if (r.rampage) return this.showRampageResult(r);
     const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
     const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
     const nextBtn = r.daily
@@ -310,6 +328,27 @@ export class UI {
     `, 'result');
     if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
+  showRampageResult(r) {
+    const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
+    this.openModal(`
+      <h2 class="win">TIME'S UP!</h2>
+      <div class="big-wave">WAVE ${r.wave}</div>
+      <div class="result-rows">
+        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
+        <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
+        <div><span>Personal best</span><b>${fmt(this.save.rampage.best)} · wave ${this.save.rampage.bestWave}</b></div>
+        <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
+      </div>
+      ${ach}
+      <button class="btn primary huge" data-act="rampage">Go again ⚡</button>
+      <div class="row">
+        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
+        <button class="btn ghost" data-act="menu">Menu</button>
+      </div>
+    `, 'result');
+    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
   }
 
   hint() {
