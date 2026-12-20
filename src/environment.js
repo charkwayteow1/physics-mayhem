@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 
 export const THEMES = [
@@ -555,19 +556,27 @@ function mergeGeos(geos) {
 }
 
 export function rockGeometry(size, seed) {
-  const g = new THREE.IcosahedronGeometry(size, 3);
+  // Indexed so normals are smoothed across faces: weathered boulders, not low-poly gems.
+  let g = new THREE.IcosahedronGeometry(size, 4);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  g = mergeVertices(g);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
-    const k = 1 + n3(v.x * 1.5 + seed, v.y * 1.5, v.z * 1.5) * 0.45 + n3(v.x * 5, v.y * 5 + seed, v.z * 5) * 0.12;
+    // Big lumps, then ledges (ridged) and fine chips.
+    const ridge = 1 - Math.abs(n3(v.x * 3.2, v.y * 3.2 + seed * 0.7, v.z * 3.2));
+    const k = 1 + n3(v.x * 1.5 + seed, v.y * 1.5, v.z * 1.5) * 0.45 + n3(v.x * 5, v.y * 5 + seed, v.z * 5) * 0.12
+      + ridge * ridge * 0.08 + n3(v.x * 14, v.y * 14, v.z * 14 + seed) * 0.03;
     v.multiplyScalar(size * k);
     v.y *= 0.7;
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
-  const uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + p.getZ(i)) / 4, p.getY(i) / 4);
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = (p.getX(i) + p.getZ(i)) / 4; uv[i * 2 + 1] = p.getY(i) / 4; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
 

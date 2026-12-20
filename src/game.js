@@ -143,7 +143,8 @@ export class Game {
     const hideForAO = this.gtao._overrideVisibility.bind(this.gtao);
     this.gtao._overrideVisibility = () => {
       hideForAO();
-      for (const c of [this.cannon?.group, this.env?.puffs, this.env?.moon, this.env?.stars]) {
+      // Grass cards are alpha-tested; the AO depth pass would see them as solid quads (ghost squares).
+      for (const c of [this.cannon?.group, this.env?.puffs, this.env?.moon, this.env?.stars, this.grass]) {
         if (c?.visible) {
           c.visible = false;
           this.gtao._visibilityCache.push(c);
@@ -413,6 +414,17 @@ export class Game {
     this.projModels = this.buildProjModels(P);
     this.groundMat = new THREE.MeshStandardMaterial({ map: P.ground.map, normalMap: P.ground.normalMap, roughnessMap: P.ground.ormMap, roughness: 1, metalness: 0 });
     this.rockMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5) });
+    // Cliffs taper to a point, which squeezes lathe UVs into streaks: sample the albedo triplanar
+    // in object space instead (static for the mesas, and it rides along with the drifting rocks).
+    this.rockMat.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = position; vTriN = normal;');
+      sh.fragmentShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec3 bw = pow(abs(normalize(vTriN)), vec3(4.0)); bw /= dot(bw, vec3(1.0));
+        vec3 tp = vTriP * 0.2;
+        vec4 sampledDiffuseColor = texture2D(map, tp.zy) * bw.x + texture2D(map, tp.xz) * bw.y + texture2D(map, tp.xy) * bw.z;
+        diffuseColor *= sampledDiffuseColor;`);
+    };
+    this.rockMat.customProgramCacheKey = () => 'triplanar-rock';
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -977,9 +989,11 @@ export class Game {
         }
       }
     });
+    this.grass = null;
     if (t.ground !== 0xeef3f8) {
       const grass = grassTufts(islands, new THREE.Color(t.ground).multiplyScalar(1.15), this.lowQuality ? 0.5 : 1);
       g.add(grass);
+      this.grass = grass;
     }
     // Floating rocks drifting around the play area for depth
     const rng = Math.random;
