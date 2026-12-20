@@ -666,7 +666,15 @@ export class UI {
         <div><b>${fmt(st.blocks)}</b><small>blocks</small></div>
         <div><b>${fmt(st.tnt)}</b><small>TNT</small></div>
         <div><b>x${st.maxCombo}</b><small>best combo</small></div>
-        <div><b>${Math.floor(st.playTime / 60)}m</b><small>played</small></div>
+        <div><b>${Math.floor(st.playTime / 3600) ? Math.floor(st.playTime / 3600) + 'h ' : ''}${Math.floor(st.playTime / 60) % 60}m</b><small>played</small></div>
+        <div><b>${fmt(st.shots)}</b><small>shots fired</small></div>
+        <div><b>${fmt(st.levelsCleared)}</b><small>levels cleared</small></div>
+        <div><b>${fmt(st.gold)}</b><small>gold bars</small></div>
+        <div><b>${fmt(st.glass)}</b><small>glass shattered</small></div>
+        <div><b>${fmt(st.balloons || 0)}</b><small>balloons popped</small></div>
+        <div><b>${fmt(st.oneShot)}</b><small>one-shot clears</small></div>
+        <div><b>${fmt(s.chest?.opened || 0)}</b><small>chests opened</small></div>
+        <div><b>${fmt(st.coinsEarned)}</b><small>coins earned</small></div>
       </div>
       <div class="trophy-list">${list}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
