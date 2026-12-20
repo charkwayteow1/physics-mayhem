@@ -137,10 +137,11 @@ export class Game {
     const hideForAO = this.gtao._overrideVisibility.bind(this.gtao);
     this.gtao._overrideVisibility = () => {
       hideForAO();
-      const c = this.cannon?.group;
-      if (c?.visible) {
-        c.visible = false;
-        this.gtao._visibilityCache.push(c);
+      for (const c of [this.cannon?.group, this.env?.puffs]) {
+        if (c?.visible) {
+          c.visible = false;
+          this.gtao._visibilityCache.push(c);
+        }
       }
     };
     this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });

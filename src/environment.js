@@ -70,6 +70,8 @@ export class Environment {
     this.makeCloudSea();
     this.time = 0;
     this.embers = [];
+    this.puffs = makePuffs();
+    scene.add(this.puffs);
     this.snow = makeSnow();
     this.snow.visible = false;
     scene.add(this.snow);
@@ -135,6 +137,8 @@ export class Environment {
 
   applyTheme(t) {
     this.theme = t;
+    const pc = new THREE.Color(t.cloud).multiplyScalar(t.dust ?? 1);
+    for (const p of this.puffs.children) p.material.color.copy(pc);
     const phi = THREE.MathUtils.degToRad(90 - t.elevation);
     const theta = THREE.MathUtils.degToRad(t.azimuth);
     this.sunDir.setFromSphericalCoords(1, phi, theta);
@@ -191,6 +195,10 @@ export class Environment {
 
   update(dt, particles, camera) {
     this.time += dt;
+    for (const p of this.puffs.children) {
+      p.position.x += p.userData.vx * dt;
+      if (p.position.x > 90) p.position.x -= 180;
+    }
     this.snow.visible = !!this.theme?.snow;
     if (this.snow.visible && camera) {
       this.snow.material.uniforms.time.value = this.time;
@@ -205,6 +213,45 @@ export class Environment {
       });
     }
   }
+}
+
+// Big soft cumulus puffs drifting just above the cloud sea, for depth below the islands.
+function makePuffs() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const blob = (cx, cy, r, a) => {
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(0.6, `rgba(240,242,248,${a * 0.6})`);
+    g.addColorStop(1, 'rgba(230,234,242,0)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+  };
+  for (let i = 0; i < 14; i++) blob(128 + (Math.random() - 0.5) * 120, 140 + (Math.random() - 0.5) * 50 - i * 2, 40 + Math.random() * 50, 0.35);
+  // darker underside
+  const sh = x.createLinearGradient(0, 120, 0, 230);
+  sh.addColorStop(0, 'rgba(0,0,0,0)');
+  sh.addColorStop(1, 'rgba(70,80,100,0.35)');
+  x.globalCompositeOperation = 'source-atop';
+  x.fillStyle = sh;
+  x.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group();
+  for (let i = 0; i < 22; i++) {
+    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: true, opacity: 0.85 });
+    const sp = new THREE.Sprite(m);
+    const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 60;
+    sp.position.set(Math.cos(a) * r, -9 - Math.random() * 7, Math.sin(a) * r);
+    const sc = 14 + Math.random() * 18;
+    sp.scale.set(sc * 1.6, sc, 1);
+    sp.material.rotation = (Math.random() - 0.5) * 0.3;
+    sp.userData.vx = 0.3 + Math.random() * 0.4;
+    sp.renderOrder = 1;
+    g.add(sp);
+  }
+  return g;
 }
 
 // Snowfall in a box that wraps around the camera, animated entirely on the GPU.
