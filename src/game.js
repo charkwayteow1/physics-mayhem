@@ -54,6 +54,7 @@ const FACE_UV = { tnt: true, gold: true };
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _one = new THREE.Vector3(1, 1, 1);
 
@@ -594,6 +595,7 @@ export class Game {
     for (const spec of L.blocks) {
       const m = MATERIALS[spec.mat];
       _q.setFromAxisAngle(yAxis, spec.rot);
+      if (spec.q) _q.multiply(_q2.set(spec.q[0], spec.q[1], spec.q[2], spec.q[3]));
       const bd = RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(spec.x, spec.y, spec.z)
         .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })

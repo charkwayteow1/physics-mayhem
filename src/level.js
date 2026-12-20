@@ -40,6 +40,11 @@ class Builder {
     }
     return primary;
   }
+  // Centre-positioned block with a full local orientation quaternion [x, y, z, w] (used by arches).
+  addOriented(x, y, z, sx, sy, sz, mat, q, shape = 'box') {
+    if (shape !== 'box' && mat === 'tnt') mat = 'stone';
+    this.blocks.push({ x, y, z, sx, sy, sz, mat, rot: 0, q, shape });
+  }
   add(x, y, z, sx, sy, sz, mat, rot = 0, shape = 'box') {
     // Crate labels only make sense on boxes: round columns and roofs stay masonry.
     if (shape !== 'box' && mat === 'tnt') mat = shape === 'roof' ? 'tile' : 'stone';
@@ -246,6 +251,58 @@ function bridge(b, opts) {
   return span / 2 + 1;
 }
 
+function aqueduct(b, opts) {
+  // A row of true semicircular stone arches (voussoirs held up by their own wedge shape) on shared piers, with a deck on top.
+  const { R, N, arches, pierH } = opts;
+  const k = WEDGE_K, d = R * (1 - k), alpha = Math.PI / N;
+  const sx = 2 * R * Math.sin(alpha / 2) * 0.99, sz = d * Math.cos(alpha / 2) * 0.99;
+  const rc = (R * (1 + k) / 2) * Math.cos(alpha / 2);
+  const depth = 1.1;
+  const pitch = 2 * R;
+  const x0 = -pitch * (arches - 1) / 2;
+  // piers: one between each pair of arches plus the two ends
+  for (let p = 0; p <= arches; p++) {
+    const px = x0 - R + p * pitch;
+    // end abutments are extra wide so they can take the arch's sideways thrust
+    const w = p === 0 || p === arches ? d * 3 : d * 2;
+    const cx = p === 0 ? px + d - w / 2 : p === arches ? px - d + w / 2 : px;
+    const rows = Math.max(1, Math.round(pierH / 0.55));
+    for (let r = 0; r < rows; r++) b.add(cx, r * (pierH / rows + GAP), 0, w * 0.99, pierH / rows, depth, b.pick(opts.pier));
+  }
+  const spring = Math.max(1, Math.round(pierH / 0.55)) * (pierH / Math.max(1, Math.round(pierH / 0.55)) + GAP);
+  const zAxis = [0, 0, 1];
+  for (let a = 0; a < arches; a++) {
+    const cx = x0 + a * pitch;
+    for (let i = 0; i < N; i++) {
+      const th = alpha * (i + 0.5);
+      // local x -> tangent, local y -> along the arch depth (z), local z -> radial
+      const t = [-Math.sin(th), Math.cos(th), 0], r = [Math.cos(th), Math.sin(th), 0];
+      const q = quatFromBasis(t, zAxis, r);
+      const vm = b.pick(opts.mat);
+      b.addOriented(cx + Math.cos(th) * rc, spring + Math.sin(th) * rc, 0, sx, depth, sz, vm === 'metal' ? 'metal' : 'stone', q, 'wedge');
+    }
+  }
+  const deckY = spring + R * Math.cos(alpha / 2) + 0.01;
+  // deck planks run crown to crown, each resting on two keystones
+  for (let a = 0; a < arches - 1; a++) {
+    b.add(x0 + a * pitch + R, deckY, 0, 2 * R - 0.03, 0.3, depth, b.pick(opts.deck));
+  }
+  const len = pitch * arches + 4 * d;
+  return len / 2 + 0.6;
+}
+
+function quatFromBasis(x, y, z) {
+  // rotation matrix with columns x, y, z -> quaternion [x, y, z, w]
+  const m00 = x[0], m10 = x[1], m20 = x[2], m01 = y[0], m11 = y[1], m21 = y[2], m02 = z[0], m12 = z[1], m22 = z[2];
+  const tr = m00 + m11 + m22;
+  let qx, qy, qz, qw;
+  if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1); qw = 0.25 / s; qx = (m21 - m12) * s; qy = (m02 - m20) * s; qz = (m10 - m01) * s; }
+  else if (m00 > m11 && m00 > m22) { const s = 2 * Math.sqrt(1 + m00 - m11 - m22); qw = (m21 - m12) / s; qx = 0.25 * s; qy = (m01 + m10) / s; qz = (m02 + m20) / s; }
+  else if (m11 > m22) { const s = 2 * Math.sqrt(1 + m11 - m00 - m22); qw = (m02 - m20) / s; qx = (m01 + m10) / s; qy = 0.25 * s; qz = (m12 + m21) / s; }
+  else { const s = 2 * Math.sqrt(1 + m22 - m00 - m11); qw = (m10 - m01) / s; qx = (m02 + m20) / s; qy = (m12 + m21) / s; qz = 0.25 * s; }
+  return [qx, qy, qz, qw];
+}
+
 function stonehenge(b, opts) {
   const n = opts.count;
   const R = opts.radius;
@@ -378,6 +435,7 @@ export function buildStructure(type, rng, palette, difficulty) {
     case 'lighthouse': radius = lighthouse(b, { drums: ri(5, 7 + Math.round(d * 7)), radius: 0.9 + rng() * 0.5, mat: 'stone', band: rng() < 0.5 ? 'tile' : 'wood' }); break;
     case 'skyscraper': radius = skyscraper(b, { size: 2.6 + rng() * 0.8, floors: ri(3, 5 + Math.round(d * 6)), frame: rng() < 0.5 ? 'metal' : 'stone', slab: rng() < 0.5 ? 'stone' : 'wood' }); break;
     case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.5, N: ri(10, 13), layers: ri(4, 6 + Math.round(d * 6)), mat: rng() < 0.5 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
+    case 'aqueduct': radius = aqueduct(b, { R: 1.3 + rng() * 0.5, N: rng() < 0.5 ? 7 : 9, arches: ri(2, 3 + Math.round(d * 2)), pierH: 0.8 + rng() * 1.4 + d, mat: 'stone', pier: 'stone', deck: rng() < 0.5 ? 'wood' : 'stone' }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
     default: radius = tower(b, { floors: 3, size: 2, mat });
   }
@@ -385,8 +443,8 @@ export function buildStructure(type, rng, palette, difficulty) {
 }
 
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
-const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower'];
-const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower'];
+const MID = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const LATE = ['tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
 
 const MAX_BLOCKS = 420;
 
@@ -407,6 +465,7 @@ export const SANDBOX_KINDS = [
   { id: 'stonehenge', name: 'Stonehenge', icon: '🪨' },
   { id: 'pyramid', name: 'Pyramid', icon: '🔺' },
   { id: 'bridge', name: 'Bridge', icon: '🌉' },
+  { id: 'aqueduct', name: 'Aqueduct', icon: '🌁' },
   { id: 'jenga', name: 'Jenga', icon: '🧱' },
   { id: 'wall', name: 'Wall', icon: '🧱' },
   { id: 'dominoes', name: 'Dominoes', icon: '🁢' },
