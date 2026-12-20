@@ -16,7 +16,7 @@ import { Birds } from './birds.js';
 import { Balloons } from './balloons.js';
 import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
-import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry } from './environment.js';
+import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
 import { voronoiBox, fractureSeeds, boxUV, shardGeometry, shapePlanes } from './fracture.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { writeSave, todayKey } from './save.js';
@@ -442,7 +442,7 @@ export class Game {
     }
     if (this.island) {
       this.scene.remove(this.island);
-      this.island.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+      this.island.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.isShaderMaterial) o.material.dispose(); } });
     }
     this.blocks = [];
     this.fragments = [];
@@ -663,6 +663,18 @@ export class Game {
       g.add(side);
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(is.x, -1, is.z));
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(1, R).setFriction(0.9), body);
+      // Waterfalls spilling off the rim of some islands
+      if (t.water && (k === 0 || Math.random() < 0.35)) {
+        const tint = new THREE.Color(t.hemiSky).lerp(new THREE.Color(0xffffff), 0.45).multiplyScalar(t.name === 'Blue Hour' ? 1.1 : 2.2);
+        const n = R > 4 && Math.random() < 0.5 ? 2 : 1;
+        for (let w = 0; w < n; w++) {
+          const a = Math.random() * Math.PI * 2;
+          const fall = waterfallMesh(R * 1.5 + 10, 0.5 + Math.min(1.2, R * 0.12) + Math.random() * 0.3, tint);
+          fall.position.set(is.x + Math.cos(a) * R * 0.97, -0.03, is.z + Math.sin(a) * R * 0.97);
+          fall.rotation.y = Math.PI / 2 - a;
+          g.add(fall);
+        }
+      }
     });
     if (t.ground !== 0xeef3f8) {
       const grass = grassTufts(islands, new THREE.Color(t.ground).multiplyScalar(1.15), this.lowQuality ? 0.5 : 1);
@@ -1631,6 +1643,7 @@ export class Game {
     }
     this.fx.update(sdt);
     this.birds.update(sdt, this.clock.elapsedTime);
+    tickWater(this.clock.elapsedTime);
     this.balloons.update(sdt, this.clock.elapsedTime);
     if (this.balloons.list.length) {
       for (const p of this.projectiles) {
