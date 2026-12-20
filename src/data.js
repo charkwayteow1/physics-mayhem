@@ -13,7 +13,7 @@ export const MATERIALS = {
 
 // Projectile types. `charges` null = unlimited (only limited by shots).
 export const PROJECTILES = [
-  { id: 'cannonball', name: 'Cannonball', icon: '●', desc: 'Reliable iron ball. Unlimited.', radius: 0.45, density: 9, speed: 1.0, unlockLevel: 1, cost: 0, charges: null, color: 0x2b2f36 },
+  { id: 'cannonball', name: 'Cannonball', icon: '●', desc: 'Reliable iron ball. Unlimited.', radius: 0.45, density: 11, speed: 1.0, unlockLevel: 1, cost: 0, charges: null, color: 0x2b2f36 },
   { id: 'wrecker', name: 'Wrecking Ball', icon: '⬤', desc: 'Huge, slow and extremely heavy.', radius: 0.95, density: 14, speed: 0.75, unlockLevel: 3, cost: 150, charges: 2, color: 0x3d4450 },
   { id: 'bomb', name: 'Bomb', icon: '💣', desc: 'Explodes shortly after first impact.', radius: 0.5, density: 4, speed: 0.95, unlockLevel: 5, cost: 400, charges: 2, color: 0x141414, explosive: { delay: 0.9, radius: 5.5, power: 34 } },
   { id: 'cluster', name: 'Cluster Shot', icon: '✺', desc: 'Splits into 8 balls mid-flight. Tap again to split early.', radius: 0.55, density: 8, speed: 1.0, unlockLevel: 8, cost: 900, charges: 2, color: 0x6a3df0 },

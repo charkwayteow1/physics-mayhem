@@ -487,7 +487,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     bl.mat = 'gold';
   }
 
-  const target = daily ? 0.72 : Math.min(0.7, 0.48 + level * 0.0055);
+  const target = daily ? 0.7 : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0);
   const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);
