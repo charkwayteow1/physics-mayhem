@@ -20,15 +20,19 @@ function wingGeometry(side) {
     s * 0.42, 0.02, -0.02, s * 0.6, -0.03, -0.16, 0, 0, -0.1,
   ];
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  // Gull colouring: pale grey wing with a black tip.
+  const root = [0.78, 0.8, 0.83], mid = [0.62, 0.64, 0.68], tip = [0.08, 0.08, 0.09];
+  g.setAttribute('color', new THREE.Float32BufferAttribute([...root, ...mid, ...root, ...mid, ...tip, ...root], 3));
   g.computeVertexNormals();
   return g;
 }
 
 export class Birds {
   constructor(scene) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.9, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
     const body = new THREE.ConeGeometry(0.06, 0.38, 5);
     body.rotateX(Math.PI / 2);
+    body.setAttribute('color', new THREE.Float32BufferAttribute(new Array(body.attributes.position.count * 3).fill(0.93), 3));
     this.body = new THREE.InstancedMesh(body, mat, N);
     this.wl = new THREE.InstancedMesh(wingGeometry(-1), mat, N);
     this.wr = new THREE.InstancedMesh(wingGeometry(1), mat, N);
