@@ -75,6 +75,7 @@ export class UI {
     });
     this.photoBar = h(`<div class="photo-bar hidden">
       <span>Photo mode · drag to frame the shot</span>
+      <button class="btn small ghost" data-act="photo-dof">◎ Focus blur: on</button>
       <button class="btn small primary" data-act="photo-save">📸 Save photo</button>
       <button class="btn small ghost" data-act="photo-exit">✕ Exit</button>
     </div>`);
@@ -85,6 +86,7 @@ export class UI {
       e.stopPropagation();
       if (a.dataset.act === 'photo-save') this.game.savePhoto();
       if (a.dataset.act === 'photo-exit') this.game.setPhoto(false);
+      if (a.dataset.act === 'photo-dof') a.textContent = `◎ Focus blur: ${this.game.toggleDof() ? 'on' : 'off'}`;
     });
     this.floatLayer = h('<div class="float-layer"></div>');
     this.root.appendChild(this.floatLayer);

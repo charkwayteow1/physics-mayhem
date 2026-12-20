@@ -7,6 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS } from './data.js';
@@ -162,6 +163,11 @@ export class Game {
       'vec4 o = mix( outputColor, texel, alpha ); vec3 c = min( max( o.rgb, vec3( 0.0 ) ), vec3( 1e4 ) ); c *= min( 1.0, 30.0 / max( max( c.r, c.g ), max( c.b, 1e-4 ) ) ); gl_FragColor = vec4( c, 1.0 );');
     hp.needsUpdate = true;
     composer.addPass(this.bloom);
+    // Photo-mode depth of field. Off during play: it re-renders the scene for depth.
+    this.dof = new BokehPass(this.scene, this.camera, { focus: 15, aperture: 0.0012, maxblur: 0.009 });
+    this.dof.enabled = false;
+    this.dofOn = true;
+    composer.addPass(this.dof);
     composer.addPass(new OutputPass());
     // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
     this.lens = new ShaderPass({
@@ -1037,7 +1043,24 @@ export class Game {
     this.shake = 0;
     this.controls.enabled = !this.intro;
     this.ui?.setPhotoMode(on);
+    this.updateDof();
     if (on) this.ui?.toast('Photo mode: action frozen');
+  }
+
+  // Focus on whatever the camera orbits around, so the tower is sharp and the distance melts away.
+  updateDof() {
+    const on = !!this.photo && this.dofOn;
+    this.dof.enabled = on;
+    if (!on) return;
+    const u = this.dof.uniforms;
+    u.focus.value = this.camera.position.distanceTo(this.controls.target);
+    u.aperture.value = 0.0006 + 0.012 / Math.max(4, u.focus.value);
+  }
+
+  toggleDof() {
+    this.dofOn = !this.dofOn;
+    this.updateDof();
+    return this.dofOn;
   }
 
   savePhoto() {
@@ -2224,6 +2247,7 @@ export class Game {
     else if (!this.intro) this.controls.update();
     this.updateAimPreview();
     this.updateGhost();
+    if (this.photo) this.updateDof();
     if (this.state === 'playing' && !this.hasHover && !this.intro && !this.chase && Math.random() < 0.2) this.computeAim();
     this.updateCannon(dt);
     this.save.stats.playTime += dt;
