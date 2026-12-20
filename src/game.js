@@ -13,6 +13,7 @@ import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './d
 import { generateLevel, hashString } from './level.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
+import { Balloons } from './balloons.js';
 import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry } from './environment.js';
@@ -202,6 +203,7 @@ export class Game {
     this.sun = this.env.sun;
     this.fx = new FX(scene);
     this.birds = new Birds(scene);
+    this.balloons = new Balloons(scene);
     this.particles = new Particles(scene);
 
     // Aim helpers
@@ -531,6 +533,12 @@ export class Game {
     this.applyTheme(THEMES[L.themeIdx]);
     this.buildIslands(L.islands, L.islandRadius);
     this.birds.reset(L.islandRadius * 1.5 + 14, L.height + 7);
+    let nBalloons = 0;
+    if (preview) nBalloons = 1;
+    else if (rampage) nBalloons = Math.random() < 0.6 ? 1 : 0;
+    else if (daily) nBalloons = 1;
+    else if (!sandbox && levelNum >= 2) nBalloons = Math.random() < 0.55 ? (Math.random() < 0.25 ? 2 : 1) : 0;
+    this.balloons.spawn(nBalloons, L.islandRadius + 4, L.height);
 
     // One instanced mesh per material + block size (sizes repeat a lot within a level).
     const groups = new Map();
@@ -702,6 +710,11 @@ export class Game {
     }
     const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...this.fragments.map(f => f.mesh)];
     const hits = ray.intersectObjects(targets, false);
+    const bl = this.balloons.list.filter(b => b.alive).map(b => b.group);
+    if (bl.length) {
+      hits.push(...ray.intersectObjects(bl, true).filter(h => h.object.isMesh));
+      hits.sort((a, b) => a.distance - b.distance);
+    }
     const origin = this.muzzleWorld().addScaledVector(ray.ray.direction, 0.4);
     const type = PROJECTILES.find(p => p.id === this.selected);
     const target = hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
@@ -913,6 +926,7 @@ export class Game {
   // ---------------------------------------------------------------- destruction & scoring
 
   explode(pos, radius, power, source = 'tnt') {
+    for (const b of this.balloons.hits(pos, radius)) this.popBalloon(b);
     this.birds.scare(pos, 22 + radius * 3);
     const blast = 1 + 0.12 * (this.save.upgrades.blast || 0);
     if (source === 'tnt') {
@@ -1067,6 +1081,24 @@ export class Game {
       this.ui?.banner('TARGET REACHED!');
       this.ui?.updateHUD(this);
     }
+  }
+
+  popBalloon(b) {
+    const at = this.balloons.pop(b);
+    for (const col of [0xd8322a, 0xf2c230, 0xf7f1e3, 0x3a8fd8]) this.fx.debris(at, col, 7, 6, 0.12, 0.35);
+    this.particles.dust(at, 0xf2e0c8, 0.6, 1.2);
+    this.audio.pop();
+    this.audio.coin();
+    if (this.mode === 'sandbox' || this.state !== 'playing') return;
+    const coins = this.mode === 'rampage' ? 60 + this.wave * 15 : 40 + (this.daily ? 30 : this.levelNum) * 4;
+    this.save.coins += coins;
+    this.save.stats.coinsEarned += coins;
+    this.save.stats.balloons = (this.save.stats.balloons || 0) + 1;
+    this.score += 300;
+    this.ui?.floatText(at, `+${coins} 🪙 BONUS`, 'gold');
+    this.ui?.banner('BALLOON POPPED!');
+    this.ui?.updateHUD(this);
+    writeSave(this.save);
   }
 
   mission(type, amount = 1) {
@@ -1599,6 +1631,13 @@ export class Game {
     }
     this.fx.update(sdt);
     this.birds.update(sdt, this.clock.elapsedTime);
+    this.balloons.update(sdt, this.clock.elapsedTime);
+    if (this.balloons.list.length) {
+      for (const p of this.projectiles) {
+        if (!p.alive) continue;
+        for (const b of this.balloons.hits(p.mesh.position, p.r)) this.popBalloon(b);
+      }
+    }
     this.particles.update(sdt);
     this.env.update(dt, this.particles, this.camera);
     if (!this.intro) this.controls.update();

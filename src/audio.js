@@ -126,6 +126,12 @@ export class Audio {
     }
   }
 
+  pop() {
+    if (!this.ok) return;
+    this._noise(0.12, { type: 'bandpass', freq: 900, q: 1.5, gain: 0.6, attack: 0.001 });
+    this._tone(320, 0.1, { type: 'sine', gain: 0.25, endFreq: 120 });
+  }
+
   shatter() {
     if (!this.ok) return;
     this._noise(0.35, { type: 'highpass', freq: 3000, gain: 0.25 });

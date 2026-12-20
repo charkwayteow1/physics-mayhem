@@ -234,6 +234,7 @@ export class UI {
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
       case 'sandbox': this.showSandbox(); break;
       case 'missions': this.showMissions(); break;
+      case 'share': this.share(); break;
       case 'claim': {
         const m = ensureMissions(this.save).list[Number(data.i)];
         if (m && m.progress >= m.n && !m.claimed) {
@@ -318,6 +319,31 @@ export class UI {
       <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');
+  }
+
+  async share() {
+    const r = this.lastResult;
+    if (!r) return;
+    const url = location.href.split('#')[0];
+    const text = r.rampage
+      ? `I reached wave ${r.wave} in Physics Mayhem Rampage with ${fmt(r.score)} points. Can you beat it?`
+      : r.daily
+        ? `I scored ${fmt(r.finalScore)} on today's Physics Mayhem daily challenge (${Math.floor(r.pct * 100)}% destroyed). Can you beat it?`
+        : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem ${'⭐'.repeat(r.stars)} ${fmt(r.finalScore)} points.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Physics Mayhem', text, url });
+        return;
+      }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      this.toast('Copied to clipboard. Paste it anywhere!', 'good');
+    } catch (e) {
+      this.toast('Sharing is not available here');
+    }
   }
 
   missionStrip() {
@@ -423,6 +449,7 @@ export class UI {
       <div class="row">
         ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
+        <button class="btn" data-act="share">📣 Share</button>
         <button class="btn ghost" data-act="menu">Menu</button>
       </div>
     `, 'result');
@@ -445,6 +472,7 @@ export class UI {
       <button class="btn primary huge" data-act="rampage">Go again ⚡</button>
       <div class="row">
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
+        <button class="btn" data-act="share">📣 Share</button>
         <button class="btn ghost" data-act="menu">Menu</button>
       </div>
     `, 'result');
