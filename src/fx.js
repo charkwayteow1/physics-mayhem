@@ -6,8 +6,8 @@ const MAX_PARTICLES = 900;
 export class FX {
   constructor(scene) {
     this.scene = scene;
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1 });
+    const geo = new THREE.TetrahedronGeometry(1, 0);
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.05, flatShading: true });
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -44,22 +44,7 @@ export class FX {
   }
 
   explosion(pos, radius) {
-    // Fireball
-    const m = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-    const s = new THREE.Mesh(this.sparkGeo, m);
-    s.position.copy(pos);
-    this.scene.add(s);
-    this.flashes.push({ mesh: s, age: 0, life: 0.45, from: 0.3, to: radius * 0.85, color0: new THREE.Color(0xfff0c0), color1: new THREE.Color(0xff4a10) });
-    // Shockwave ring
-    const rm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), rm);
-    ring.position.copy(pos);
-    ring.rotation.x = -Math.PI / 2;
-    this.scene.add(ring);
-    this.flashes.push({ mesh: ring, age: 0, life: 0.5, from: 0.5, to: radius * 1.8, ring: true });
-    // Smoke + embers
-    this.debris(pos, 0x333333, 14, radius * 1.4, 0.32, -0.15);
-    this.debris(pos, 0xff8a20, 18, radius * 2.2, 0.12, 0.6);
+    this.debris(pos, 0x2a2420, 16, radius * 1.6, 0.09, 1);
     this.flashLight.position.copy(pos);
     this.flashLight.intensity = 60 * radius;
     this.lightT = 0.35;

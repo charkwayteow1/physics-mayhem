@@ -1,0 +1,326 @@
+// Atmosphere and terrain: physical sky, image-based lighting, sea of clouds, rock mesas, grass, floating rocks.
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
+
+export const THEMES = [
+  { name: 'Sky Islands', elevation: 38, azimuth: 150, turbidity: 3, rayleigh: 1.1, mie: 0.005, mieG: 0.8, exposure: 0.44, fog: 0xa8c3e2, ground: 0x6f9a3e, rock: 0x9c8f80, sun: 0xfff0dc, sunI: 3.4, hemiSky: 0xc4dcff, hemiGround: 0x5b5040, hemiI: 0.55, cloud: 0xffffff, cloudShadow: 0x9fb2cc },
+  { name: 'Golden Hour', elevation: 7, azimuth: 205, turbidity: 7, rayleigh: 2.2, mie: 0.008, mieG: 0.86, exposure: 0.42, fog: 0xd9a27c, ground: 0xa99550, rock: 0xb3805c, sun: 0xffb877, sunI: 3.0, hemiSky: 0xffc9a0, hemiGround: 0x4a3426, hemiI: 0.5, cloud: 0xffe2c4, cloudShadow: 0xa0707a },
+  { name: 'Frost Ridge', elevation: 24, azimuth: 120, turbidity: 9, rayleigh: 0.7, mie: 0.015, mieG: 0.8, exposure: 0.48, fog: 0xcfd9e6, ground: 0xeef3f8, rock: 0x8994a3, sun: 0xffffff, sunI: 2.8, hemiSky: 0xdfe9f7, hemiGround: 0x7d8796, hemiI: 0.7, cloud: 0xffffff, cloudShadow: 0xaab6c8 },
+  { name: 'Ash Wastes', elevation: 4, azimuth: 250, turbidity: 16, rayleigh: 3.4, mie: 0.03, mieG: 0.9, exposure: 0.4, fog: 0x7e4b38, ground: 0x4f4640, rock: 0x4a3c36, sun: 0xff7b47, sunI: 2.6, hemiSky: 0xd07a5a, hemiGround: 0x2a1a14, hemiI: 0.45, cloud: 0x8a5a4a, cloudShadow: 0x2a1614, embers: true },
+  { name: 'Blue Hour', elevation: 1.5, azimuth: 300, turbidity: 3, rayleigh: 3, mie: 0.004, mieG: 0.75, exposure: 0.6, fog: 0x5a6890, ground: 0x4f6b4a, rock: 0x6e6c78, sun: 0xffb090, sunI: 1.6, hemiSky: 0x8fa2d8, hemiGround: 0x2a2a38, hemiI: 0.6, cloud: 0xb8a8c8, cloudShadow: 0x404a70 },
+];
+
+const perlin = new ImprovedNoise();
+const n3 = (x, y, z) => perlin.noise(x, y, z);
+
+export class Environment {
+  constructor(scene, renderer) {
+    this.scene = scene;
+    this.renderer = renderer;
+    this.sunDir = new THREE.Vector3();
+
+    this.sky = new Sky();
+    this.sky.scale.setScalar(4000);
+    scene.add(this.sky);
+
+    this.envScene = new THREE.Scene();
+    this.envSky = new Sky();
+    this.envSky.scale.setScalar(4000);
+    this.envScene.add(this.envSky);
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
+    scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(4096, 4096);
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.025;
+    this.sun.shadow.radius = 3;
+    scene.add(this.sun);
+    scene.add(this.sun.target);
+
+    scene.fog = new THREE.FogExp2(0xa8c3e2, 0.0055);
+    this.makeCloudSea();
+    this.time = 0;
+    this.embers = [];
+  }
+
+  makeCloudSea() {
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+        time: { value: 0 },
+        sunDir: { value: new THREE.Vector3(0, 1, 0) },
+        cloudColor: { value: new THREE.Color(1, 1, 1) },
+        shadowColor: { value: new THREE.Color(0.6, 0.7, 0.8) },
+        sunColor: { value: new THREE.Color(1, 1, 1) },
+        density: { value: 1 },
+      }]),
+      vertexShader: `
+        varying vec3 vW;
+        #include <fog_pars_vertex>
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          vec4 mvPosition = viewMatrix * w;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        uniform float time; uniform vec3 sunDir; uniform vec3 cloudColor; uniform vec3 shadowColor; uniform vec3 sunColor; uniform float density;
+        varying vec3 vW;
+        #include <fog_pars_fragment>
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        void main() {
+          vec2 p = vW.xz * 0.012 + vec2(time * 0.004, time * 0.002);
+          float n = fbm(p);
+          float n2 = fbm(p + sunDir.xz * 0.06);
+          float a = smoothstep(0.32, 0.62, n) * density;
+          float lit = clamp(0.5 + (n - n2) * 6.0, 0.0, 1.0);
+          vec3 col = mix(shadowColor, cloudColor, lit) + sunColor * pow(lit, 4.0) * 0.25;
+          gl_FragColor = vec4(col, a);
+          #include <fog_fragment>
+        }`,
+    });
+    this.cloudMat = mat;
+    const geo = new THREE.PlaneGeometry(3000, 3000);
+    geo.rotateX(-Math.PI / 2);
+    this.clouds = [];
+    for (const [y, d] of [[-38, 1], [-30, 0.7], [-48, 1]]) {
+      const m = mat.clone();
+      m.uniforms = THREE.UniformsUtils.clone(mat.uniforms);
+      m.uniforms.density.value = d;
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.y = y;
+      mesh.renderOrder = -1;
+      this.scene.add(mesh);
+      this.clouds.push(mesh);
+    }
+  }
+
+  applyTheme(t) {
+    this.theme = t;
+    const phi = THREE.MathUtils.degToRad(90 - t.elevation);
+    const theta = THREE.MathUtils.degToRad(t.azimuth);
+    this.sunDir.setFromSphericalCoords(1, phi, theta);
+    for (const sky of [this.sky, this.envSky]) {
+      const u = sky.material.uniforms;
+      u.turbidity.value = t.turbidity;
+      u.rayleigh.value = t.rayleigh;
+      u.mieCoefficient.value = t.mie;
+      u.mieDirectionalG.value = t.mieG;
+      u.sunPosition.value.copy(this.sunDir);
+      if (u.cloudCoverage) {
+        u.cloudCoverage.value = 0.35;
+        u.cloudDensity.value = 0.45;
+        u.cloudElevation.value = 0.6;
+      }
+    }
+    if (this.envSky.material.uniforms.showSunDisc) this.envSky.material.uniforms.showSunDisc.value = 0;
+    this.renderer.toneMappingExposure = t.exposure;
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.75;
+
+    this.sun.color.set(t.sun);
+    this.sun.intensity = t.sunI;
+    this.hemi.color.set(t.hemiSky);
+    this.hemi.groundColor.set(t.hemiGround);
+    this.hemi.intensity = t.hemiI;
+    this.scene.fog.color.set(t.fog);
+    for (const c of this.clouds) {
+      c.material.uniforms.cloudColor.value.set(t.cloud);
+      c.material.uniforms.shadowColor.value.set(t.cloudShadow);
+      c.material.uniforms.sunColor.value.set(t.sun);
+      c.material.uniforms.sunDir.value.copy(this.sunDir);
+      c.material.uniforms.fogColor.value.set(t.fog);
+    }
+  }
+
+  // Position the sun so the shadow camera covers the play area.
+  frameShadows(radius) {
+    const s = Math.max(12, radius + 3);
+    const d = this.sunDir.clone().multiplyScalar(80);
+    this.sun.position.copy(d);
+    this.sun.target.position.set(0, 0, 0);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -s;
+    sc.right = sc.top = s;
+    sc.near = 20;
+    sc.far = 160;
+    sc.updateProjectionMatrix();
+  }
+
+  update(dt, particles) {
+    this.time += dt;
+    for (const c of this.clouds) c.material.uniforms.time.value = this.time * (1 + c.position.y * -0.01);
+    if (this.theme?.embers && particles && Math.random() < 0.5) {
+      particles.emit('fire', {
+        x: (Math.random() - 0.5) * 60, y: -10 + Math.random() * 10, z: (Math.random() - 0.5) * 60,
+        vx: (Math.random() - 0.5) * 0.5, vy: 1 + Math.random() * 1.5, vz: (Math.random() - 0.5) * 0.5,
+        size: 0.15, grow: 0, life: 4 + Math.random() * 3, r: 1, g: 0.5, b: 0.15, r2: 0.6, g2: 0.1, b2: 0, drag: 0.2, lift: 0.3, fadeIn: 0.5,
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------- terrain
+
+export function mesaGeometry(R, seed) {
+  const H = R * 1.5 + 4;
+  const radial = 80, rings = 30;
+  const pos = [], uv = [], idx = [];
+  const so = seed * 13.37;
+  const tilesU = Math.max(2, Math.round((2 * Math.PI * R) / 5));
+  for (let j = 0; j <= rings; j++) {
+    const t = j / rings;
+    for (let i = 0; i <= radial; i++) {
+      const th = (i / radial) * Math.PI * 2;
+      const c = Math.cos(th), s = Math.sin(th);
+      let y, r;
+      if (j === 0) { y = 0; r = R; }
+      else if (j === 1) { y = -0.18; r = R * 1.005; }
+      else {
+        const tt = (j - 1) / (rings - 1);
+        y = -0.18 - tt * H;
+        r = R * (1 - 0.92 * Math.pow(tt, 1.5));
+        const amp = Math.min(1, tt * 5);
+        // big lumps + strata ledges
+        const lump = n3(c * 1.3 + so, y * 0.12, s * 1.3) * R * 0.22;
+        const ledge = Math.sin(y * 1.3 + n3(c * 3, y * 0.3, s * 3 + so) * 3.5) * 0.12 * Math.max(0.6, R * 0.06);
+        const detail = n3(c * 6 + so, y * 0.8, s * 6) * 0.25;
+        r = Math.max(0.1, r + (lump + ledge + detail) * amp);
+        y += n3(c * 2, so, s * 2) * 0.6 * amp;
+      }
+      pos.push(r * c, y, r * s);
+      uv.push((i / radial) * tilesU, y / 6);
+    }
+  }
+  for (let j = 0; j < rings; j++) {
+    for (let i = 0; i < radial; i++) {
+      const a = j * (radial + 1) + i, b = a + radial + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  // Bottom tip
+  const tip = pos.length / 3;
+  pos.push(0, -H - 2.5, 0);
+  uv.push(0.5, (-H - 2.5) / 5);
+  const last = rings * (radial + 1);
+  for (let i = 0; i < radial; i++) idx.push(last + i, tip, last + i + 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function topGeometry(R) {
+  const g = new THREE.CircleGeometry(R, 96);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 3, p.getZ(i) / 3);
+  return g;
+}
+
+let bladeTex = null;
+function grassTexture() {
+  if (bladeTex) return bladeTex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 22; i++) {
+    const x = 10 + Math.random() * 108;
+    const h = 60 + Math.random() * 64;
+    const lean = (Math.random() - 0.5) * 30;
+    const shade = 0.75 + Math.random() * 0.25;
+    g.fillStyle = `rgb(${Math.round(255 * shade)},${Math.round(255 * shade)},${Math.round(255 * shade)})`;
+    g.beginPath();
+    g.moveTo(x - 3, 128);
+    g.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h);
+    g.quadraticCurveTo(x + lean * 0.3 + 1, 128 - h * 0.6, x + 3, 128);
+    g.fill();
+  }
+  bladeTex = new THREE.CanvasTexture(c);
+  bladeTex.colorSpace = THREE.SRGBColorSpace;
+  return bladeTex;
+}
+
+export function grassTufts(islands, color, density = 1) {
+  const blade = new THREE.PlaneGeometry(0.5, 0.32);
+  blade.translate(0, 0.16, 0);
+  const g2 = blade.clone().rotateY(Math.PI / 3);
+  const g3 = blade.clone().rotateY(-Math.PI / 3);
+  const merged = mergeGeos([blade, g2, g3]);
+  const mat = new THREE.MeshStandardMaterial({
+    color, map: grassTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
+  });
+  let total = 0;
+  const spots = [];
+  for (const is of islands) {
+    const n = Math.round(is.r * 10 * density);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = is.r - Math.pow(Math.random(), 2.2) * Math.min(is.r, 1.0) - 0.05;
+      spots.push([is.x + Math.cos(a) * r, is.z + Math.sin(a) * r]);
+      total++;
+    }
+  }
+  const mesh = new THREE.InstancedMesh(merged, mat, total);
+  const d = new THREE.Object3D();
+  spots.forEach(([x, z], i) => {
+    d.position.set(x, 0, z);
+    d.rotation.y = Math.random() * Math.PI;
+    d.scale.setScalar(0.6 + Math.random() * 0.8);
+    d.updateMatrix();
+    mesh.setMatrixAt(i, d.matrix);
+  });
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function mergeGeos(geos) {
+  const pos = [], nrm = [], uv = [], idx = [];
+  let off = 0;
+  for (const g of geos) {
+    const gi = g.index ? g.index.array : null;
+    pos.push(...g.attributes.position.array);
+    nrm.push(...g.attributes.normal.array);
+    uv.push(...g.attributes.uv.array);
+    if (gi) for (const k of gi) idx.push(k + off);
+    off += g.attributes.position.count;
+  }
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  m.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  m.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  m.setIndex(idx);
+  return m;
+}
+
+export function rockGeometry(size, seed) {
+  const g = new THREE.IcosahedronGeometry(size, 3);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const k = 1 + n3(v.x * 1.5 + seed, v.y * 1.5, v.z * 1.5) * 0.45 + n3(v.x * 5, v.y * 5 + seed, v.z * 5) * 0.12;
+    v.multiplyScalar(size * k);
+    v.y *= 0.7;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + p.getZ(i)) / 4, p.getY(i) / 4);
+  return g;
+}

@@ -325,25 +325,17 @@ export function generateLevel(level, { seed = null, daily = false } = {}) {
   }
 
   const target = daily ? 0.75 : Math.min(0.72, 0.5 + level * 0.006);
-  const shots = 3 + Math.floor(structures.length * 0.75) + (boss ? 1 : 0);
+  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);
   const islands = placed.map(p => ({ x: p.x, z: p.z, r: Math.max(2.2, p.r + margin) }));
   const islandRadius = maxR + margin;
   const height = blocks.reduce((a, b) => Math.max(a, b.y + b.sy / 2), 0);
 
-  const themeIdx = daily ? 4 : Math.floor((level - 1) / 10) % 5;
+  const themeIdx = daily ? 1 + (hashString(String(seed)) % 4) : Math.floor((level - 1) / 10) % 5;
 
   return {
     level, daily, boss, blocks, target, shots, islandRadius, islands, height, themeIdx,
     stars: [target, target + (0.95 - target) * 0.5, 0.95],
   };
 }
-
-export const THEMES = [
-  { name: 'Sky Islands', top: 0x5fb6ff, bottom: 0xd9f0ff, fog: 0xbfe2ff, grass: 0x5cc85a, rock: 0x7b6450, sun: 0xfff2d6, ambient: 0.75 },
-  { name: 'Sunset Cliffs', top: 0x3b2c6b, bottom: 0xff9a5a, fog: 0xf0a07a, grass: 0xd8a24a, rock: 0x6b4a3a, sun: 0xffc38a, ambient: 0.6 },
-  { name: 'Frozen Peaks', top: 0x7aa5d6, bottom: 0xeaf6ff, fog: 0xdcecff, grass: 0xf4fbff, rock: 0x8193a8, sun: 0xffffff, ambient: 0.85 },
-  { name: 'Volcanic Rim', top: 0x1a0a0a, bottom: 0x8a2a12, fog: 0x4a1a10, grass: 0x3a2a26, rock: 0x241815, sun: 0xff8a50, ambient: 0.45 },
-  { name: 'Neon Void', top: 0x05010f, bottom: 0x2a0b4a, fog: 0x1a0830, grass: 0x6a2bd6, rock: 0x1c1430, sun: 0xd0b0ff, ambient: 0.55 },
-];

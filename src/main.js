@@ -9,7 +9,7 @@ async function boot() {
   audio.enabled = save.settings.sound;
   const game = new Game(document.getElementById('game'), save, audio);
   try {
-    await game.init();
+    await game.init(msg => { document.querySelector('#loading .loading-text').textContent = msg; });
   } catch (e) {
     console.error(e);
     document.querySelector('#loading .loading-text').textContent = 'Your browser could not start WebGL or WebAssembly.';

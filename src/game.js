@@ -1,23 +1,54 @@
-// Core game: rendering, physics, shooting, scoring, level flow.
+// Core game: rendering, physics, shooting, fracture, scoring, level flow.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost } from './data.js';
-import { generateLevel, THEMES, hashString } from './level.js';
+import { generateLevel, hashString } from './level.js';
 import { FX } from './fx.js';
-import { makeTextures } from './textures.js';
+import { Particles } from './particles.js';
+import { generatePBR } from './pbr.js';
+import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry } from './environment.js';
+import { voronoiBox, fractureSeeds, boxUV, shardGeometry } from './fracture.js';
 import { writeSave, todayKey } from './save.js';
 
 const GRAVITY = -14;
 const STEP = 1 / 60;
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
+const MAX_FRAGMENTS = 360;
+
+// How each material breaks apart.
+const FRACTURE = {
+  wood: { dv: 7.5, pieces: [4, 7], stretch: 0.3, texScale: 1.6 },
+  stone: { dv: 8.5, pieces: [5, 9], stretch: 1, texScale: 2.2 },
+  glass: { dv: 3.2, pieces: [8, 14], stretch: 1, texScale: 2 },
+  ice: { dv: 5.0, pieces: [6, 10], stretch: 1, texScale: 2 },
+};
+const TEX_SCALE = { wood: 1.6, stone: 2.2, metal: 2.2, glass: 2, ice: 2, tnt: 1, gold: 1 };
+const FACE_UV = { tnt: true, gold: true };
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
-const _s = new THREE.Vector3();
+const _one = new THREE.Vector3(1, 1, 1);
+
+function dotTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(16, 16, 13, 0, Math.PI * 2);
+  g.fill();
+  return new THREE.CanvasTexture(c);
+}
 
 export class Game {
   constructor(canvas, save, audio) {
@@ -27,26 +58,34 @@ export class Game {
     this.ui = null;
     this.state = 'menu';
     this.blocks = [];
+    this.fragments = [];
     this.projectiles = [];
     this.singularities = [];
     this.pendingExplosions = [];
+    this.instMeshes = {};
+    this.geoCache = new Map();
     this.timeScale = 1;
     this.slowmoT = 0;
     this.shake = 0;
     this.accum = 0;
     this.selected = 'cannonball';
     this.levelData = null;
-    this.menuSpin = 0;
     this.fpsSamples = [];
     this.lowQuality = save.settings.quality === 'low';
   }
 
-  async init() {
+  async init(onProgress = () => {}) {
+    onProgress('Starting physics engine…');
     await RAPIER.init();
     this.setupRenderer();
+    onProgress('Generating materials…');
+    await new Promise(r => setTimeout(r, 30));
+    this.pbr = generatePBR(this.lowQuality ? 'low' : 'high');
+    onProgress('Building the world…');
+    await new Promise(r => setTimeout(r, 30));
     this.setupScene();
+    this.setupPost();
     this.setupInput();
-    this.textures = makeTextures();
     this.buildMaterials();
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -57,76 +96,75 @@ export class Game {
   // ---------------------------------------------------------------- setup
 
   setupRenderer() {
-    const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.lowQuality, powerPreference: 'high-performance' });
+    const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
-    r.shadowMap.enabled = !this.lowQuality;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMappingExposure = 0.5;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
     this.renderer = r;
+  }
+
+  setupPost() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    this.gtao = new GTAOPass(this.scene, this.camera, w, h);
+    this.gtao.output = GTAOPass.OUTPUT.Default;
+    this.gtao.blendIntensity = 0.9;
+    this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 12 });
+    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    composer.addPass(this.gtao);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.35, 0.6, 25);
+    composer.addPass(this.bloom);
+    composer.addPass(new OutputPass());
+    this.composer = composer;
     this.applyQuality();
   }
 
   applyQuality() {
     const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(this.lowQuality ? Math.min(dpr, 1) : Math.min(dpr, 2));
-    this.renderer.shadowMap.enabled = !this.lowQuality;
-    if (this.sun) this.sun.castShadow = !this.lowQuality;
-    this.scene?.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    const low = this.lowQuality;
+    this.renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, 1.75));
+    this.renderer.shadowMap.enabled = true;
+    if (this.env) {
+      this.env.sun.shadow.mapSize.set(low ? 1024 : 4096, low ? 1024 : 4096);
+      this.env.sun.shadow.map?.dispose();
+      this.env.sun.shadow.map = null;
+    }
+    if (this.gtao) this.gtao.enabled = !low;
+    if (this.bloom) this.bloom.enabled = !low;
+    if (this.composer) this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.resize?.();
   }
 
   setQuality(low) {
+    if (low === this.lowQuality) return;
     this.lowQuality = low;
     this.applyQuality();
+    if (this.blockMats) {
+      this.buildMaterials();
+      if (this.levelData && this.state !== 'menu') {
+        for (const [key, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[key.split('|')[0]];
+        for (const f of this.fragments) f.mesh.material = this.blockMats[f.mat];
+      }
+    }
   }
 
   setupScene() {
     const scene = new THREE.Scene();
     this.scene = scene;
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
     this.camera.position.set(18, 12, 18);
-
-    // Sky dome with vertical gradient
-    this.skyUniforms = { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } };
-    const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(400, 32, 16),
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: this.skyUniforms,
-        vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y*0.5+0.5,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 1.6)), 1.0); }',
-      }),
-    );
-    scene.add(sky);
-    this.sky = sky;
-
-    scene.fog = new THREE.Fog(0xbfe2ff, 60, 220);
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 0.8);
-    scene.add(this.hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-    sun.position.set(20, 35, 12);
-    sun.castShadow = !this.lowQuality;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.03;
-    const sc = sun.shadow.camera;
-    sc.left = sc.bottom = -22;
-    sc.right = sc.top = 22;
-    sc.near = 1;
-    sc.far = 120;
-    scene.add(sun);
-    scene.add(sun.target);
-    this.sun = sun;
-
+    this.env = new Environment(scene, this.renderer);
+    this.sun = this.env.sun;
     this.fx = new FX(scene);
-    this.makeClouds();
+    this.particles = new Particles(scene);
 
     // Aim helpers
     const reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.25, 0.38, 32),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }),
+      new THREE.RingGeometry(0.22, 0.32, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide }),
     );
     reticle.renderOrder = 10;
     reticle.visible = false;
@@ -134,7 +172,7 @@ export class Game {
     this.reticle = reticle;
     const trajGeo = new THREE.BufferGeometry();
     trajGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, map: dotTexture(), alphaTest: 0.3, transparent: true, opacity: 0.8, depthWrite: false }));
     this.traj.visible = false;
     this.traj.frustumCulled = false;
     scene.add(this.traj);
@@ -145,77 +183,64 @@ export class Game {
     this.controls.enablePan = false;
     this.controls.minDistance = 6;
     this.controls.maxDistance = 70;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.maxPolarAngle = Math.PI * 0.5;
     this.controls.minPolarAngle = 0.15;
     this.controls.rotateSpeed = 0.6;
   }
 
-  makeClouds() {
-    const geo = new THREE.IcosahedronGeometry(1, 1);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, transparent: true, opacity: 0.92 });
-    const n = 70;
-    const clouds = new THREE.InstancedMesh(geo, mat, n * 5);
-    const d = new THREE.Object3D();
-    let k = 0;
-    this.cloudData = [];
-    for (let i = 0; i < n; i++) {
-      const r = 30 + Math.random() * 120;
-      const a = Math.random() * Math.PI * 2;
-      const y = -25 - Math.random() * 25 + (Math.random() < 0.25 ? 40 + Math.random() * 30 : 0);
-      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
-      for (let j = 0; j < 5; j++) {
-        const s = 3 + Math.random() * 4;
-        d.position.set(cx + (Math.random() - 0.5) * 10, y + Math.random() * 2, cz + (Math.random() - 0.5) * 6);
-        d.scale.set(s * 1.4, s * 0.7, s);
-        d.updateMatrix();
-        clouds.setMatrixAt(k++, d.matrix);
-      }
-    }
-    this.scene.add(clouds);
-    this.clouds = clouds;
-  }
-
   buildMaterials() {
-    this.blockMats = {};
-    for (const [k, m] of Object.entries(MATERIALS)) {
-      this.blockMats[k] = new THREE.MeshStandardMaterial({
-        color: m.color,
-        map: this.textures[k] || null,
-        roughness: m.roughness,
-        metalness: m.metalness,
-        transparent: !!m.transparent,
-        opacity: m.opacity ?? 1,
-        emissive: m.emissive ?? 0x000000,
-        envMapIntensity: 1,
+    const P = this.pbr;
+    const mats = {};
+    const std = (k, extra = {}) => new THREE.MeshStandardMaterial({
+      map: P[k].map, normalMap: P[k].normalMap, roughnessMap: P[k].ormMap, metalnessMap: P[k].ormMap,
+      roughness: 1, metalness: 1, ...extra,
+    });
+    mats.wood = std('wood', { normalScale: new THREE.Vector2(0.8, 0.8) });
+    mats.stone = std('stone', { normalScale: new THREE.Vector2(1, 1) });
+    mats.metal = std('metal', { normalScale: new THREE.Vector2(0.5, 0.5) });
+    mats.gold = std('gold', { color: 0xffc860, envMapIntensity: 1.8 });
+    mats.tnt = std('tnt', { normalScale: new THREE.Vector2(1.2, 1.2) });
+    if (this.lowQuality) {
+      mats.glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, envMapIntensity: 2 });
+      mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
+    } else {
+      mats.glass = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, transmission: 1, roughness: 0.04, metalness: 0, ior: 1.52, thickness: 0.35,
+        attenuationColor: new THREE.Color(0x8fd6e8), attenuationDistance: 1.6, normalMap: P.glass.normalMap,
+        normalScale: new THREE.Vector2(0.3, 0.3), specularIntensity: 1, envMapIntensity: 1.4,
+      });
+      mats.ice = new THREE.MeshPhysicalMaterial({
+        color: 0xe8f8ff, transmission: 0.9, roughnessMap: P.ice.ormMap, roughness: 1, metalness: 0, ior: 1.31, thickness: 0.8,
+        attenuationColor: new THREE.Color(0x9fd8ff), attenuationDistance: 1.2, normalMap: P.ice.normalMap, normalScale: new THREE.Vector2(0.6, 0.6),
       });
     }
-    this.boxGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.ballGeo = new THREE.SphereGeometry(1, 24, 16);
+    for (const [k, m] of Object.entries(mats)) m.name = k;
+    if (this.blockMats) for (const m of Object.values(this.blockMats)) m.dispose();
+    this.blockMats = mats;
+
+    this.ballGeo = new THREE.SphereGeometry(1, 32, 20);
     this.projMats = {};
     for (const p of PROJECTILES) {
+      const glow = ['drill', 'singularity', 'meteor'].includes(p.id);
       this.projMats[p.id] = new THREE.MeshStandardMaterial({
-        color: p.color, roughness: 0.3, metalness: 0.7,
-        emissive: ['drill', 'singularity', 'meteor'].includes(p.id) ? p.color : 0x000000,
-        emissiveIntensity: p.id === 'meteor' ? 1.5 : 0.6,
+        color: p.color, roughness: glow ? 0.4 : 0.45, metalness: glow ? 0.2 : 0.9,
+        map: glow ? null : P.metal.map, normalMap: P.metal.normalMap,
+        emissive: glow ? p.color : 0x000000, emissiveIntensity: p.id === 'meteor' ? 4 : 2,
       });
     }
-    // Simple env lighting for metals
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), new THREE.MeshBasicMaterial({ color: 0x8899aa, side: THREE.BackSide })));
-    const l = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    l.position.y = 8;
-    envScene.add(l);
-    this.scene.environment = pm.fromScene(envScene, 0.04).texture;
-    this.scene.environmentIntensity = 0.6;
+    this.groundMat = new THREE.MeshStandardMaterial({ map: P.ground.map, normalMap: P.ground.normalMap, roughnessMap: P.ground.ormMap, roughness: 1, metalness: 0 });
+    this.rockMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5) });
   }
 
   resize() {
+    if (!this.renderer) return;
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
-    this.camera.fov = w < h ? 70 : 55;
+    this.camera.fov = w < h ? 68 : 50;
     this.camera.updateProjectionMatrix();
+    this.particles?.setViewport(h * this.renderer.getPixelRatio());
   }
 
   // ---------------------------------------------------------------- input
@@ -263,7 +288,6 @@ export class Game {
 
   onTap() {
     if (this.state !== 'playing') return;
-    // Tapping while a cluster shot is in the air splits it.
     const cl = this.projectiles.find(p => p.type.id === 'cluster' && !p.split && p.alive);
     if (cl) {
       this.splitCluster(cl);
@@ -279,22 +303,42 @@ export class Game {
       this.world.free();
       this.world = null;
     }
-    for (const m of Object.values(this.instMeshes || {})) {
+    for (const m of Object.values(this.instMeshes)) {
       this.scene.remove(m);
       m.dispose();
     }
     this.instMeshes = {};
+    for (const g of this.geoCache.values()) g.dispose();
+    this.geoCache.clear();
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     for (const s of this.singularities) this.scene.remove(s.mesh);
+    for (const f of this.fragments) {
+      this.scene.remove(f.mesh);
+      f.mesh.geometry.dispose();
+    }
     if (this.island) {
       this.scene.remove(this.island);
-      this.island.traverse(o => { o.geometry?.dispose(); });
+      this.island.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
     }
     this.blocks = [];
+    this.fragments = [];
     this.projectiles = [];
     this.singularities = [];
     this.pendingExplosions = [];
     this.fx.clear();
+    this.particles.clear();
+  }
+
+  blockGeometry(mat, sx, sy, sz) {
+    const key = `${mat}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}`;
+    let g = this.geoCache.get(key);
+    if (!g) {
+      const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
+      g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
+      boxUV(g, new THREE.Vector3(sx, sy, sz), TEX_SCALE[mat], null, !!FACE_UV[mat]);
+      this.geoCache.set(key, g);
+    }
+    return [key, g];
   }
 
   startLevel(levelNum, { daily = false, preview = false } = {}) {
@@ -302,7 +346,6 @@ export class Game {
     const seed = daily ? hashString('daily-' + todayKey()) : null;
     const dailyLevel = daily ? Math.max(12, Math.min(40, this.save.level + 5)) : levelNum;
     const L = generateLevel(dailyLevel, { seed, daily });
-    L.level = daily ? 'Daily' : levelNum;
     this.levelData = L;
     this.levelNum = levelNum;
     this.daily = daily;
@@ -314,21 +357,25 @@ export class Game {
     this.applyTheme(THEMES[L.themeIdx]);
     this.buildIslands(L.islands, L.islandRadius);
 
-    // Count blocks per material for instanced meshes
-    const counts = {};
-    for (const b of L.blocks) counts[b.mat] = (counts[b.mat] || 0) + 1;
-    for (const [mat, n] of Object.entries(counts)) {
-      const im = new THREE.InstancedMesh(this.boxGeo, this.blockMats[mat], n);
+    // One instanced mesh per material + block size (sizes repeat a lot within a level).
+    const groups = new Map();
+    for (const spec of L.blocks) {
+      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz);
+      if (!groups.has(key)) groups.set(key, { geo, mat: spec.mat, n: 0 });
+      groups.get(key).n++;
+      spec.key = key;
+    }
+    for (const [key, g] of groups) {
+      const im = new THREE.InstancedMesh(g.geo, this.blockMats[g.mat], g.n);
       im.castShadow = true;
       im.receiveShadow = true;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled = false;
       this.scene.add(im);
-      this.instMeshes[mat] = im;
+      this.instMeshes[key] = im;
     }
 
     const yAxis = new THREE.Vector3(0, 1, 0);
-    let totalValue = 0;
     for (const spec of L.blocks) {
       const m = MATERIALS[spec.mat];
       _q.setFromAxisAngle(yAxis, spec.rot);
@@ -344,11 +391,9 @@ export class Game {
         .setFriction(m.friction)
         .setRestitution(m.restitution);
       this.world.createCollider(cd, body);
-      this.blocks.push({ body, mat: spec.mat, size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
-      totalValue += m.value;
+      this.blocks.push({ body, mat: spec.mat, key: spec.key, size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z) });
     }
     this.totalBlocks = this.blocks.length;
-    this.totalValue = totalValue;
 
     // Player loadout
     const up = this.save.upgrades;
@@ -358,7 +403,7 @@ export class Game {
     for (const p of PROJECTILES) {
       if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? p.charges + (up.charges || 0) : 0;
     }
-    if (!this.save.unlocked[this.selected] || (this.charges[this.selected] === 0)) this.selected = 'cannonball';
+    if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
     this.score = 0;
@@ -369,7 +414,6 @@ export class Game {
     this.time = 0;
     this.endTimer = 0;
     this.shotsFired = 0;
-    this.knockedOnShot1 = 0;
     this.goldHit = 0;
     this.tntHit = 0;
     this.glassHit = 0;
@@ -378,10 +422,10 @@ export class Game {
 
     // Camera framing
     const h = L.height;
-    const dist = Math.max(14, L.islandRadius * 2.3 + h * 0.6);
+    const dist = Math.max(14, L.islandRadius * 2.1 + h * 0.6);
     const ang = Math.random() * Math.PI * 2;
     this.controls.target.set(0, Math.min(h * 0.4, 6), 0);
-    this.camera.position.set(Math.cos(ang) * dist, h * 0.5 + dist * 0.35, Math.sin(ang) * dist);
+    this.camera.position.set(Math.cos(ang) * dist, h * 0.45 + dist * 0.32, Math.sin(ang) * dist);
     this.controls.maxDistance = Math.max(40, dist * 2);
     this.controls.enabled = true;
     this.controls.autoRotate = false;
@@ -391,59 +435,54 @@ export class Game {
   }
 
   applyTheme(t) {
-    this.skyUniforms.top.value.set(t.top);
-    this.skyUniforms.bottom.value.set(t.bottom);
-    this.scene.fog.color.set(t.fog);
-    this.sun.color.set(t.sun);
-    this.hemi.intensity = t.ambient;
     this.theme = t;
-    this.clouds.material.color.set(t.fog).lerp(new THREE.Color(0xffffff), 0.6);
+    this.env.applyTheme(t);
   }
 
   buildIslands(islands, extentR) {
     const g = new THREE.Group();
     const t = this.theme;
-    const topMat = new THREE.MeshStandardMaterial({ color: t.grass, roughness: 0.95, map: this.textures.grass });
-    const rockMat = new THREE.MeshStandardMaterial({ color: t.rock, roughness: 1, flatShading: true });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0.35 });
+    const ground = this.groundMat;
+    ground.color.set(t.ground);
+    this.rockMat.color.set(t.rock);
     this.islandMeshes = [];
-    for (const is of islands) {
+    islands.forEach((is, k) => {
       const R = is.r;
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.97, 0.6, 48), topMat);
-      top.position.set(is.x, -0.3, is.z);
+      const top = new THREE.Mesh(topGeometry(R), ground);
+      top.position.set(is.x, 0, is.z);
       top.receiveShadow = true;
       g.add(top);
       this.islandMeshes.push(top);
-      const coneGeo = new THREE.ConeGeometry(R * 0.97, R * 1.7, 11, 4);
-      const pos = coneGeo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        if (pos.getY(i) < R * 0.8) {
-          pos.setX(i, pos.getX(i) * (0.85 + Math.random() * 0.3));
-          pos.setZ(i, pos.getZ(i) * (0.85 + Math.random() * 0.3));
-        }
-      }
-      coneGeo.computeVertexNormals();
-      const cone = new THREE.Mesh(coneGeo, rockMat);
-      cone.rotation.x = Math.PI;
-      cone.position.set(is.x, -0.6 - R * 0.85, is.z);
-      cone.castShadow = true;
-      g.add(cone);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.1, 6, 64), rimMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(is.x, 0.01, is.z);
-      g.add(rim);
+      const side = new THREE.Mesh(mesaGeometry(R, k + 1 + (this.levelNum || 0) * 7), this.rockMat);
+      side.position.set(is.x, 0, is.z);
+      side.castShadow = true;
+      side.receiveShadow = true;
+      g.add(side);
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(is.x, -1, is.z));
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(1, R).setFriction(0.9), body);
+    });
+    if (t.ground !== 0xeef3f8) {
+      const grass = grassTufts(islands, new THREE.Color(t.ground).multiplyScalar(1.15), this.lowQuality ? 0.5 : 1);
+      g.add(grass);
+    }
+    // Floating rocks drifting around the play area for depth
+    const rng = Math.random;
+    this.floaters = [];
+    for (let i = 0; i < 14; i++) {
+      const size = 0.6 + rng() * 2.6;
+      const rock = new THREE.Mesh(rockGeometry(size, i * 3.1), this.rockMat);
+      const a = rng() * Math.PI * 2;
+      const r = extentR + 8 + rng() * 40;
+      rock.position.set(Math.cos(a) * r, -14 + rng() * 26, Math.sin(a) * r);
+      rock.rotation.set(rng() * 6, rng() * 6, rng() * 6);
+      rock.castShadow = true;
+      rock.userData = { baseY: rock.position.y, phase: rng() * 6, spin: (rng() - 0.5) * 0.1 };
+      g.add(rock);
+      this.floaters.push(rock);
     }
     this.scene.add(g);
     this.island = g;
-
-    // Sun shadow frustum sized to level
-    const s = Math.max(14, extentR + 4);
-    const sc = this.sun.shadow.camera;
-    sc.left = sc.bottom = -s;
-    sc.right = sc.top = s;
-    sc.updateProjectionMatrix();
+    this.env.frameShadows(extentR + 2);
   }
 
   // ---------------------------------------------------------------- shooting
@@ -460,27 +499,25 @@ export class Game {
     return BASE_SPEED * (1 + 0.08 * (this.save.upgrades.power || 0)) * type.speed;
   }
 
-  // Returns {origin, velocity, target} or null.
   computeAim() {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.pointer, this.camera);
-    const targets = [...Object.values(this.instMeshes), ...this.islandMeshes];
+    const targets = [...Object.values(this.instMeshes), ...this.islandMeshes, ...this.fragments.map(f => f.mesh)];
     const hits = ray.intersectObjects(targets, false);
-    const origin = _v.copy(this.camera.position).add(new THREE.Vector3(0, -0.5, 0)).addScaledVector(ray.ray.direction, 1.2).clone();
+    const origin = this.camera.position.clone().add(new THREE.Vector3(0, -0.8, 0)).addScaledVector(ray.ray.direction, 3);
     const type = PROJECTILES.find(p => p.id === this.selected);
-    let target;
-    if (hits.length) target = hits[0].point.clone();
-    else target = ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
+    const target = hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
 
     if (type.id === 'meteor') {
       const dir = _v2.copy(target).sub(this.camera.position).setY(0).normalize();
       const o = target.clone().addScaledVector(dir, -14).add(new THREE.Vector3(0, 38, 0));
       const vel = target.clone().sub(o).normalize().multiplyScalar(42);
-      return { origin: o, velocity: vel, target, gravity: false };
+      return { origin: o, velocity: vel, target, gScale: 0.6, hit: hits.length > 0 };
     }
 
+    const gScale = type.id === 'drill' ? 0.25 : 1;
     const v = this.speedFor(type);
-    const g = -GRAVITY;
+    const g = -GRAVITY * gScale;
     const diff = target.clone().sub(origin);
     const dx = Math.hypot(diff.x, diff.z);
     const dy = diff.y;
@@ -492,7 +529,7 @@ export class Game {
     else angle = Math.PI / 4;
     const vel = horiz.multiplyScalar(Math.cos(angle) * v);
     vel.y = Math.sin(angle) * v;
-    return { origin, velocity: vel, target, gravity: true, hit: hits.length > 0 };
+    return { origin, velocity: vel, target, gScale, hit: hits.length > 0 };
   }
 
   fire() {
@@ -546,11 +583,12 @@ export class Game {
     const base = new THREE.Vector3(v.x, v.y, v.z);
     const type = PROJECTILES.find(x => x.id === 'cannonball');
     for (let i = 0; i < 8; i++) {
-      const spread = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5) * 0.6, (Math.random() - 0.5)).multiplyScalar(base.length() * 0.35);
+      const spread = new THREE.Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).multiplyScalar(base.length() * 0.35);
       const vel = base.clone().add(spread);
       this.spawnProjectile(type, new THREE.Vector3(t.x + (Math.random() - 0.5) * 0.6, t.y + (Math.random() - 0.5) * 0.6, t.z + (Math.random() - 0.5) * 0.6), vel, 0.8, { child: true });
     }
     this.fx.ring(new THREE.Vector3(t.x, t.y, t.z), 0xb08aff, 2.5);
+    this.particles.explosion(new THREE.Vector3(t.x, t.y, t.z), 0.6);
     this.audio.shatter();
   }
 
@@ -559,6 +597,99 @@ export class Game {
     p.alive = false;
     this.world.removeRigidBody(p.body);
     this.scene.remove(p.mesh);
+  }
+
+  // ---------------------------------------------------------------- fracture
+
+  fractureBlock(b, impactWorld = null, push = null) {
+    if (!b.alive) return;
+    const F = FRACTURE[b.mat];
+    const t = b.body.translation();
+    const r = b.body.rotation();
+    const lv = b.body.linvel();
+    const av = b.body.angvel();
+    const pos = new THREE.Vector3(t.x, t.y, t.z);
+    const quat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    const h = b.size.clone().multiplyScalar(0.5);
+    const vol = b.size.x * b.size.y * b.size.z;
+
+    // Score + remove the intact block first
+    this.destroyBlock(b, b.mat === 'glass' || b.mat === 'ice' ? 'shattered' : 'fractured');
+
+    let impactLocal = null;
+    if (impactWorld) {
+      impactLocal = impactWorld.clone().sub(pos).applyQuaternion(quat.clone().invert());
+      impactLocal.clamp(h.clone().negate(), h);
+    }
+    const [lo, hi] = F.pieces;
+    let count = Math.round(lo + Math.random() * (hi - lo) * Math.min(1, vol / 0.6 + 0.3));
+    const budget = MAX_FRAGMENTS - this.fragments.length;
+    if (budget < count) this.trimFragments(count - budget);
+    // Splinters along the longest axis for wood
+    const stretch = new THREE.Vector3(1, 1, 1);
+    if (F.stretch !== 1) {
+      const ax = b.size.x >= b.size.y && b.size.x >= b.size.z ? 'x' : b.size.y >= b.size.z ? 'y' : 'z';
+      stretch[ax] = F.stretch;
+    }
+    const cells = voronoiBox(h, fractureSeeds(h, count, impactLocal), stretch);
+    const m = MATERIALS[b.mat];
+    const mat = this.blockMats[b.mat];
+    const wv = new THREE.Vector3(av.x, av.y, av.z);
+    for (const c of cells) {
+      const local = c.points.map(p => p.clone().sub(c.centroid));
+      const flat = new Float32Array(local.length * 3);
+      local.forEach((p, i) => { flat[i * 3] = p.x; flat[i * 3 + 1] = p.y; flat[i * 3 + 2] = p.z; });
+      const cd = RAPIER.ColliderDesc.convexHull(flat);
+      if (!cd) continue;
+      cd.setDensity(m.density).setFriction(m.friction).setRestitution(0.08);
+      const off = c.centroid.clone().applyQuaternion(quat);
+      const wp = pos.clone().add(off);
+      // inherit rigid motion + burst away from the impact
+      const vel = new THREE.Vector3(lv.x, lv.y, lv.z).add(new THREE.Vector3().crossVectors(wv, off));
+      const burst = impactLocal ? c.centroid.clone().sub(impactLocal).applyQuaternion(quat).normalize() : off.clone().normalize();
+      const k = (b.mat === 'glass' ? 2.5 : 1.2) * (0.5 + Math.random());
+      vel.addScaledVector(burst, k);
+      if (push) vel.add(push);
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic().setTranslation(wp.x, wp.y, wp.z).setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
+          .setLinvel(vel.x, vel.y, vel.z).setAngvel({ x: av.x + (Math.random() - 0.5) * 4, y: av.y + (Math.random() - 0.5) * 4, z: av.z + (Math.random() - 0.5) * 4 })
+          .setLinearDamping(0.08).setAngularDamping(0.25),
+      );
+      this.world.createCollider(cd, body);
+      const geo = shardGeometry(c.points, c.centroid, b.size, TEX_SCALE[b.mat], !!FACE_UV[b.mat]);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = !this.lowQuality || this.fragments.length < 120;
+      mesh.receiveShadow = true;
+      mesh.position.copy(wp);
+      mesh.quaternion.copy(quat);
+      this.scene.add(mesh);
+      this.fragments.push({ body, mesh, mat: b.mat, age: 0, life: 14 + Math.random() * 8, scale: 1 });
+    }
+    // Dust, chips and sound
+    const dustColor = b.mat === 'wood' ? 0xb08a60 : b.mat === 'stone' ? 0xc8c0b0 : 0xeaf6ff;
+    if (b.mat === 'glass' || b.mat === 'ice') {
+      this.fx.debris(pos, 0xdff4ff, 14, 4, 0.06);
+      this.audio.shatter();
+    } else {
+      this.particles.dust(pos, dustColor, Math.min(2.2, 0.6 + vol * 1.5), Math.min(1.6, 0.6 + Math.cbrt(vol)));
+      this.fx.debris(pos, m.color, 8, 3.5, 0.07);
+      this.audio.impact(12, b.mat);
+    }
+  }
+
+  trimFragments(n) {
+    // Remove the oldest shards first
+    const sorted = this.fragments.slice().sort((a, b) => b.age - a.age);
+    for (let i = 0; i < n && i < sorted.length; i++) this.removeFragment(sorted[i]);
+    this.fragments = this.fragments.filter(f => f.alive !== false);
+  }
+
+  removeFragment(f) {
+    if (f.alive === false) return;
+    f.alive = false;
+    this.world.removeRigidBody(f.body);
+    this.scene.remove(f.mesh);
+    f.mesh.geometry.dispose();
   }
 
   // ---------------------------------------------------------------- destruction & scoring
@@ -574,9 +705,11 @@ export class Game {
       power *= blast;
     }
     this.fx.explosion(pos, radius);
+    this.particles.explosion(pos, radius * 0.7);
     this.audio.explosion(Math.min(1.5, radius / 4));
     this.shake = Math.max(this.shake, Math.min(1.2, radius * 0.12));
     const r2 = radius * radius;
+    const toFracture = [];
     for (const b of this.blocks) {
       if (!b.alive) continue;
       const t = b.body.translation();
@@ -591,25 +724,27 @@ export class Game {
         this.pendingExplosions.push({ block: b, t: 0.06 + Math.random() * 0.12 });
         continue;
       }
-      if (m.shatter && fall > 0.35) {
-        this.shatterBlock(b);
+      const nx = dx / d, ny = dy / d + 0.35, nz = dz / d;
+      const dv = power * fall / (0.7 + 0.3 * m.density);
+      if (FRACTURE[b.mat] && fall > (m.shatter ? 0.3 : 0.55)) {
+        toFracture.push([b, new THREE.Vector3(nx * dv, ny * dv, nz * dv)]);
         continue;
       }
       const mass = b.body.mass();
-      const dv = power * fall / (0.7 + 0.3 * m.density);
-      const nx = dx / d, ny = dy / d + 0.35, nz = dz / d;
       b.body.applyImpulse({ x: nx * dv * mass, y: ny * dv * mass, z: nz * dv * mass }, true);
       b.body.applyTorqueImpulse({ x: (Math.random() - 0.5) * mass * dv * 0.3, y: (Math.random() - 0.5) * mass * dv * 0.3, z: (Math.random() - 0.5) * mass * dv * 0.3 }, true);
     }
-    for (const p of this.projectiles) {
-      if (!p.alive) continue;
-      const t = p.body.translation();
+    for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.8));
+    const pushBody = (body, scale) => {
+      const t = body.translation();
       const d = Math.hypot(t.x - pos.x, t.y - pos.y, t.z - pos.z);
       if (d < radius && d > 0.01) {
-        const k = power * (1 - d / radius) * p.body.mass() * 0.5 / d;
-        p.body.applyImpulse({ x: (t.x - pos.x) * k, y: (t.y - pos.y) * k, z: (t.z - pos.z) * k }, true);
+        const k = power * (1 - d / radius) * body.mass() * scale / d;
+        body.applyImpulse({ x: (t.x - pos.x) * k, y: (t.y - pos.y) * k + k * 0.3, z: (t.z - pos.z) * k }, true);
       }
-    }
+    };
+    for (const p of this.projectiles) if (p.alive) pushBody(p.body, 0.5);
+    for (const f of this.fragments) if (f.alive !== false && !f.fresh) pushBody(f.body, 0.6);
     if (radius > 5) this.slowmo(0.45, 0.5);
   }
 
@@ -619,16 +754,6 @@ export class Game {
     const pos = new THREE.Vector3(t.x, t.y, t.z);
     this.destroyBlock(b, 'exploded');
     this.explode(pos, 3.8, 22, 'tnt');
-  }
-
-  shatterBlock(b) {
-    if (!b.alive) return;
-    const t = b.body.translation();
-    const pos = new THREE.Vector3(t.x, t.y, t.z);
-    const vol = b.size.x * b.size.y * b.size.z;
-    this.fx.debris(pos, MATERIALS[b.mat].color, Math.min(18, 6 + Math.round(vol * 6)), 4, 0.14);
-    this.audio.shatter();
-    this.destroyBlock(b, 'shattered');
   }
 
   destroyBlock(b, how) {
@@ -653,7 +778,6 @@ export class Game {
     const mult = Math.min(10, 1 + (this.combo - 1) * 0.1);
     const pts = Math.round(m.value * mult);
     this.score += pts;
-    if (this.shotsFired <= 1) this.knockedOnShot1++;
     if (b.mat === 'gold') {
       this.goldHit++;
       this.audio.coin();
@@ -670,7 +794,7 @@ export class Game {
     }
     this.ui?.updateHUD(this);
     const pct = this.knocked / this.totalBlocks;
-    if (!this.targetReachedAnnounced && pct >= this.levelData.target) {
+    if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing') {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
       this.ui?.updateHUD(this);
@@ -682,24 +806,35 @@ export class Game {
     this.slowmoT = Math.max(this.slowmoT, dur);
   }
 
+  nearestProjectile(t, maxD) {
+    let best = null, bd = maxD;
+    for (const p of this.projectiles) {
+      if (!p.alive) continue;
+      const q = p.body.translation();
+      const d = Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) - p.r;
+      if (d < bd) { bd = d; best = new THREE.Vector3(q.x, q.y, q.z); }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------- simulation
 
   physicsStep() {
     const w = this.world;
-    // Singularities pull things in
     for (const s of this.singularities) {
       s.t += STEP;
       const pull = s.t < s.dur;
-      for (const b of this.blocks) {
-        if (!b.alive) continue;
-        const t = b.body.translation();
+      const attract = body => {
+        const t = body.translation();
         const dx = s.pos.x - t.x, dy = s.pos.y - t.y, dz = s.pos.z - t.z;
         const d = Math.hypot(dx, dy, dz);
-        if (d > s.radius || d < 0.3) continue;
-        if (pull) {
-          const k = (1 - d / s.radius) * 26 * STEP * b.body.mass() / d;
-          b.body.applyImpulse({ x: dx * k, y: dy * k + 0.2 * b.body.mass() * STEP * 14, z: dz * k }, true);
-        }
+        if (d > s.radius || d < 0.3) return;
+        const k = (1 - d / s.radius) * 26 * STEP * body.mass() / d;
+        body.applyImpulse({ x: dx * k, y: dy * k + 0.2 * body.mass() * STEP * 14, z: dz * k }, true);
+      };
+      if (pull) {
+        for (const b of this.blocks) if (b.alive) attract(b.body);
+        for (const f of this.fragments) if (f.alive !== false) attract(f.body);
       }
     }
     for (let i = this.singularities.length - 1; i >= 0; i--) {
@@ -714,6 +849,7 @@ export class Game {
     w.step(this.eventQueue);
 
     // Block impacts: detect sudden velocity change
+    const toFracture = [];
     for (const b of this.blocks) {
       if (!b.alive) continue;
       const body = b.body;
@@ -726,9 +862,11 @@ export class Game {
       const dv = Math.sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
       b.pv.x = v.x; b.pv.y = v.y; b.pv.z = v.z;
       const m = MATERIALS[b.mat];
+      const t = body.translation();
       if (dv > 1.6) {
-        if (m.shatter && dv > m.shatter) {
-          this.shatterBlock(b);
+        const F = FRACTURE[b.mat];
+        if (F && dv > F.dv && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
+          toFracture.push([b, this.nearestProjectile(t, 1.5)]);
           continue;
         }
         if (m.explode && dv > m.explode && !b.fuse) {
@@ -736,18 +874,28 @@ export class Game {
           this.pendingExplosions.push({ block: b, t: 0.05 });
         }
         this.audio.impact(dv, b.mat);
-        if (dv > 7 && Math.random() < 0.4) {
-          const t = body.translation();
-          this.fx.debris(t, m.color, 3, 2.5, 0.1);
+        if (dv > 5 && Math.random() < 0.35) {
+          this.particles.dust(t, m.color, 0.35, 0.6);
+          this.fx.debris(t, m.color, 2, 2.5, 0.05);
         }
       }
-      const t = body.translation();
       if (t.y < KILL_Y && !b.scored) this.scoreBlock(b, 'knocked');
       if (t.y < -40) {
         b.alive = false;
         this.world.removeRigidBody(body);
       }
     }
+    for (const [b, hit] of toFracture) this.fractureBlock(b, hit);
+
+    // Fragments: age out, fall away
+    for (const f of this.fragments) {
+      if (f.alive === false) continue;
+      f.age += STEP;
+      f.fresh = false;
+      const t = f.body.translation();
+      if (t.y < -45 || f.age > f.life + 1) this.removeFragment(f);
+    }
+    if (this.fragments.some(f => f.alive === false)) this.fragments = this.fragments.filter(f => f.alive !== false);
 
     // Projectiles
     for (const p of this.projectiles) {
@@ -761,6 +909,7 @@ export class Game {
         p.impacted = true;
         p.impactT = p.age;
         this.shake = Math.max(this.shake, Math.min(0.5, p.r * 0.25));
+        this.particles.dust(t, 0xcfc6b5, 0.5 + p.r, 0.5 + p.r * 0.6);
         if (p.type.id === 'meteor') {
           this.explode(new THREE.Vector3(t.x, t.y, t.z), p.type.explosive.radius, p.type.explosive.power, 'proj');
           this.removeProjectile(p);
@@ -802,7 +951,7 @@ export class Game {
   }
 
   makeSingularity(pos) {
-    const mesh = new THREE.Mesh(this.ballGeo, new THREE.MeshBasicMaterial({ color: 0x0a0010 }));
+    const mesh = new THREE.Mesh(this.ballGeo, new THREE.MeshBasicMaterial({ color: 0x000000 }));
     mesh.position.copy(pos);
     mesh.scale.setScalar(0.6);
     const halo = new THREE.Mesh(this.ballGeo, new THREE.MeshBasicMaterial({ color: 0xb04dff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -814,7 +963,7 @@ export class Game {
     this.fx.implode(pos, 8);
   }
 
-  syncVisuals() {
+  syncVisuals(dt) {
     const idx = {};
     for (const k of Object.keys(this.instMeshes)) idx[k] = 0;
     for (const b of this.blocks) {
@@ -823,37 +972,49 @@ export class Game {
       const r = b.body.rotation();
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
-      _m.compose(_v, _q, b.size);
-      const im = this.instMeshes[b.mat];
-      im.setMatrixAt(idx[b.mat]++, _m);
+      _m.compose(_v, _q, _one);
+      this.instMeshes[b.key].setMatrixAt(idx[b.key]++, _m);
     }
     for (const [k, im] of Object.entries(this.instMeshes)) {
       im.count = idx[k];
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
     }
+    for (const f of this.fragments) {
+      const t = f.body.translation();
+      const r = f.body.rotation();
+      f.mesh.position.set(t.x, t.y, t.z);
+      f.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+      if (f.age > f.life) f.mesh.scale.setScalar(Math.max(0.01, 1 - (f.age - f.life)));
+    }
     for (const p of this.projectiles) {
       const t = p.body.translation();
       const r = p.body.rotation();
       p.mesh.position.set(t.x, t.y, t.z);
       p.mesh.quaternion.set(r.x, r.y, r.z, r.w);
-      // trails
-      if (p.type.id === 'meteor') this.fx.debris(p.mesh.position, Math.random() < 0.5 ? 0xff7a1a : 0xffd040, 3, 1.5, 0.3, -0.2);
-      else if (p.type.id === 'drill') this.fx.debris(p.mesh.position, 0x29e0ff, 1, 0.3, 0.1, 0);
-      else if (!p.impacted && Math.random() < 0.5) this.fx.debris(p.mesh.position, 0xffffff, 1, 0.2, 0.07, 0);
+      if (p.type.id === 'meteor') this.particles.trail(p.mesh.position, 'fire');
+      else if (p.type.id === 'drill') this.particles.trail(p.mesh.position, 'plasma');
+      else if (p.type.id === 'singularity') this.particles.trail(p.mesh.position, 'void');
+      else if (p.type.id === 'bomb' && Math.random() < 0.7) this.particles.emit('fire', { x: t.x, y: t.y + p.r, z: t.z, vy: 1, size: 0.25, grow: -0.5, life: 0.25, r: 1, g: 0.8, b: 0.3, r2: 1, g2: 0.3, b2: 0, fadeIn: 0.01 });
+      else if (!p.impacted && Math.random() < 0.6) this.particles.trail(p.mesh.position, 'air');
     }
     for (const s of this.singularities) {
       const k = s.t / s.dur;
       s.mesh.scale.setScalar(0.6 + Math.sin(s.t * 30) * 0.05 + k * 0.6);
       s.mesh.rotation.y += 0.2;
-      if (Math.random() < 0.8) {
+      for (let i = 0; i < 2; i++) {
         const a = Math.random() * Math.PI * 2;
-        this.fx.particles.push({
-          p: new THREE.Vector3(s.pos.x + Math.cos(a) * 6, s.pos.y + (Math.random() - 0.5) * 3, s.pos.z + Math.sin(a) * 6),
-          v: new THREE.Vector3(-Math.cos(a) * 9, 0, -Math.sin(a) * 9),
-          r: new THREE.Euler(), av: new THREE.Vector3(5, 5, 5), s: 0.12, life: 0.6, age: 0, c: new THREE.Color(0xc080ff), g: 0,
+        this.particles.emit('fire', {
+          x: s.pos.x + Math.cos(a) * 6, y: s.pos.y + (Math.random() - 0.5) * 3, z: s.pos.z + Math.sin(a) * 6,
+          vx: -Math.cos(a) * 10, vz: -Math.sin(a) * 10, drag: 0, size: 0.35, grow: -0.5, life: 0.55,
+          r: 0.8, g: 0.45, b: 1, r2: 0.3, g2: 0, b2: 0.6, fadeIn: 0.05,
         });
       }
+    }
+    for (const r of this.floaters || []) {
+      const u = r.userData;
+      r.position.y = u.baseY + Math.sin(this.env.time * 0.3 + u.phase) * 0.6;
+      r.rotation.y += u.spin * dt;
     }
   }
 
@@ -870,7 +1031,7 @@ export class Game {
     const arr = this.traj.geometry.attributes.position.array;
     const p = aim.origin.clone();
     const v = aim.velocity.clone();
-    const g = aim.gravity ? GRAVITY * (this.selected === 'drill' ? 0.25 : 1) : GRAVITY * 0.6;
+    const g = GRAVITY * aim.gScale;
     let n = 0;
     const tTotal = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.05;
     const dt = Math.max(0.01, tTotal / 40);
@@ -902,11 +1063,12 @@ export class Game {
       this.endTimer = 0;
       return;
     }
-    // Wait for things to settle (or timeout) after the last shot
     let moving = 0;
-    for (const b of this.blocks) if (b.alive && !b.body.isSleeping()) {
-      const v = b.body.linvel();
-      if (v.x * v.x + v.y * v.y + v.z * v.z > 0.5) moving++;
+    for (const b of this.blocks) {
+      if (b.alive && !b.body.isSleeping()) {
+        const v = b.body.linvel();
+        if (v.x * v.x + v.y * v.y + v.z * v.z > 0.5) moving++;
+      }
     }
     this.endTimer += dt;
     const since = this.time - this.lastShotT;
@@ -1019,15 +1181,14 @@ export class Game {
   // ---------------------------------------------------------------- main loop
 
   showMenuScene() {
-    // A pretty idle scene behind the menus
     if (!this.world || this.state === 'playing' || this.state === 'paused') this.startLevel(Math.max(1, this.save.level), { preview: true });
     this.state = 'menu';
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.6;
+    this.controls.autoRotateSpeed = 0.5;
   }
 
   frame() {
-    let dt = Math.min(0.05, this.clock.getDelta());
+    const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
     if (this.slowmoT > 0) {
       this.slowmoT -= dt;
@@ -1037,7 +1198,7 @@ export class Game {
     }
     const sdt = dt * this.timeScale;
 
-    if (this.world && (this.state === 'playing' || this.state === 'result' || this.state === 'menu')) {
+    if (this.world && this.state !== 'paused') {
       if (this.state === 'playing') this.time += sdt;
       this.accum += sdt;
       let steps = 0;
@@ -1047,7 +1208,7 @@ export class Game {
         steps++;
       }
       if (steps === 4) this.accum = 0;
-      this.syncVisuals();
+      this.syncVisuals(sdt);
       if (this.comboT > 0) {
         this.comboT -= sdt;
         if (this.comboT <= 0) {
@@ -1059,11 +1220,12 @@ export class Game {
     }
 
     this.fx.update(sdt);
+    this.particles.update(sdt);
+    this.env.update(dt, this.particles);
     this.controls.update();
     this.updateAimPreview();
     this.save.stats.playTime += dt;
 
-    // Camera shake
     const cam = this.camera;
     const saved = cam.position.clone();
     if (this.shake > 0 && this.save.settings.shake) {
@@ -1073,8 +1235,7 @@ export class Game {
       cam.position.z += (Math.random() - 0.5) * s * 1.2;
     }
     this.shake = Math.max(0, this.shake - dt * 1.8);
-    this.clouds.rotation.y += dt * 0.004;
-    this.renderer.render(this.scene, cam);
+    this.composer.render(dt);
     cam.position.copy(saved);
 
     this.ui?.tick(dt);
@@ -1084,10 +1245,11 @@ export class Game {
   autoQuality(dt) {
     if (this.save.settings.quality !== 'auto' || this.lowQuality) return;
     this.fpsSamples.push(dt);
-    if (this.fpsSamples.length >= 180) {
-      const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
+    if (this.fpsSamples.length >= 240) {
+      const sorted = this.fpsSamples.slice().sort((a, b) => a - b);
+      const median = sorted[sorted.length >> 1];
       this.fpsSamples.length = 0;
-      if (avg > 1 / 38) this.setQuality(true);
+      if (median > 1 / 36) this.setQuality(true);
     }
   }
 }

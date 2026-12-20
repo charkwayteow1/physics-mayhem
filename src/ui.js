@@ -1,7 +1,7 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
 import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars } from './data.js';
-import { THEMES } from './level.js';
+import { THEMES } from './environment.js';
 import { writeSave, resetSave, todayKey } from './save.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -139,7 +139,7 @@ export class UI {
   }
 
   floatText(pos, text, cls = '') {
-    if (this.floatEls.length > 25) return;
+    if (this.floatEls.length > 8 && cls !== 'gold') return;
     const el = h(`<div class="float ${cls}">${text}</div>`);
     this.floatLayer.appendChild(el);
     this.floatEls.push({ el, pos: new THREE.Vector3(pos.x, Math.max(pos.y, 0.5), pos.z), age: 0 });
