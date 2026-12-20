@@ -347,7 +347,7 @@ export class Game {
     this.ballGeo = new THREE.SphereGeometry(1, 32, 20);
     this.projMats = {};
     for (const p of PROJECTILES) {
-      const glow = ['drill', 'singularity', 'meteor'].includes(p.id);
+      const glow = ['drill', 'singularity', 'meteor', 'firebomb'].includes(p.id);
       this.projMats[p.id] = new THREE.MeshStandardMaterial({
         color: p.color, roughness: glow ? 0.4 : 0.45, metalness: glow ? 0.2 : 0.9,
         map: glow ? null : P.metal.map, normalMap: P.metal.normalMap,
@@ -625,6 +625,7 @@ export class Game {
 
     this.knocked = 0;
     this.anyDamage = false;
+    this.burning = [];
     this.offeredRescue = false;
     if (!keep) {
       this.knockedTotal = 0;
@@ -1135,6 +1136,73 @@ export class Game {
     }
   }
 
+  // ---- fire: wood ignites, chars, crumbles and spreads flames to touching wood
+  ignite(pos, radius) {
+    this.audio.explosion(0.35);
+    this.particles.explosion(pos, 1.4);
+    this.fx.flash?.(pos, 0xff7a2a, 2.5);
+    for (const b of this.blocks) {
+      if (!b.alive || b.scored) continue;
+      const t = b.body.translation();
+      if (Math.hypot(t.x - pos.x, t.y - pos.y, t.z - pos.z) < radius + b.size.length() * 0.3) this.setOnFire(b, 1);
+    }
+    for (const bl of this.balloons.hits(pos, radius)) this.popBalloon(bl);
+  }
+
+  setOnFire(b, strength) {
+    if (b.mat === 'tnt') {
+      if (!b.fuse) { b.fuse = true; this.pendingExplosions.push({ block: b, t: 0.6 + Math.random() * 0.6 }); }
+      return;
+    }
+    if (b.mat !== 'wood' && strength < 1) return;
+    if (!['wood', 'stone', 'tile', 'metal', 'gold'].includes(b.mat)) return;
+    b.burn = Math.max(b.burn || 0, (b.mat === 'wood' ? 6 : 1.5) * (0.8 + Math.random() * 0.4));
+    this.anyDamage = true;
+    if (!this.burning.includes(b)) this.burning.push(b);
+  }
+
+  updateFire(dt) {
+    if (!this.burning.length) return;
+    this.fireTick = (this.fireTick || 0) + dt;
+    const spread = this.fireTick > 0.5;
+    if (spread) this.fireTick = 0;
+    const toFracture = [];
+    for (const b of this.burning) {
+      if (!b.alive || b.scored) { b.burn = 0; continue; }
+      b.burn -= dt;
+      const wood = b.mat === 'wood';
+      b.damage = (b.damage || 0) + dt * (wood ? 0.16 : 0.04);
+      const t = b.body.translation();
+      const s = b.size;
+      if (Math.random() < (wood ? 0.9 : 0.4)) {
+        this.particles.emit('fire', {
+          x: t.x + (Math.random() - 0.5) * s.x, y: t.y + s.y * 0.4, z: t.z + (Math.random() - 0.5) * s.z,
+          vx: (Math.random() - 0.5) * 0.4, vy: 1.2 + Math.random(), vz: (Math.random() - 0.5) * 0.4,
+          size: 0.35 + Math.random() * 0.35, grow: 0.6, life: 0.5 + Math.random() * 0.4, alpha: 0.2,
+          r: 1, g: 0.42, b: 0.08, r2: 0.7, g2: 0.12, b2: 0, drag: 0.5, lift: 2.5, fadeIn: 0.05,
+        });
+      }
+      if (Math.random() < 0.12) {
+        this.particles.emit('smoke', {
+          x: t.x, y: t.y + s.y * 0.6, z: t.z, vx: (Math.random() - 0.5) * 0.3, vy: 1.4, vz: (Math.random() - 0.5) * 0.3,
+          size: 0.6, grow: 1.6, life: 2.5, alpha: 0.5, r: 0.12, g: 0.11, b: 0.1, r2: 0.25, g2: 0.24, b2: 0.23, drag: 0.4, lift: 1.2, fadeIn: 0.2,
+        });
+      }
+      if (b.damage >= 1 && Math.min(s.x, s.y, s.z) > 0.12) { toFracture.push(b); b.burn = 0; continue; }
+      if (spread && wood) {
+        for (const o of this.blocks) {
+          if (o === b || !o.alive || o.scored || (o.burn > 0) || (o.mat !== 'wood' && o.mat !== 'tnt')) continue;
+          const q = o.body.translation();
+          const reach = (s.length() + o.size.length()) * 0.5 + 0.15;
+          if (Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z) < reach && Math.random() < 0.45) this.setOnFire(o, 0);
+        }
+      }
+    }
+    this.burning = this.burning.filter(b => b.burn > 0 && b.alive && !b.scored);
+    if (Math.random() < dt * 3) this.audio.crack('wood', 0.15);
+    for (const b of toFracture) if (b.alive) this.fractureBlock(b, null);
+  }
+
   popBalloon(b) {
     const at = this.balloons.pop(b);
     for (const col of [0xd8322a, 0xf2c230, 0xf7f1e3, 0x3a8fd8]) this.fx.debris(at, col, 7, 6, 0.12, 0.35);
@@ -1319,6 +1387,11 @@ export class Game {
           this.removeProjectile(p);
           continue;
         }
+        if (p.type.id === 'firebomb') {
+          this.ignite(new THREE.Vector3(t.x, t.y, t.z), 2.8);
+          this.removeProjectile(p);
+          continue;
+        }
         if (p.type.id === 'singularity') {
           this.makeSingularity(new THREE.Vector3(t.x, t.y + 0.5, t.z));
           this.removeProjectile(p);
@@ -1401,6 +1474,7 @@ export class Game {
       p.mesh.quaternion.set(r.x, r.y, r.z, r.w);
       if (p.type.id === 'meteor') this.particles.trail(p.mesh.position, 'fire');
       else if (p.type.id === 'drill') this.particles.trail(p.mesh.position, 'plasma');
+      else if (p.type.id === 'firebomb') this.particles.trail(p.mesh.position, 'fire');
       else if (p.type.id === 'singularity') this.particles.trail(p.mesh.position, 'void');
       else if (p.type.id === 'bomb' && Math.random() < 0.7) this.particles.emit('fire', { x: t.x, y: t.y + p.r, z: t.z, vy: 1, size: 0.25, grow: -0.5, life: 0.25, r: 1, g: 0.8, b: 0.3, r2: 1, g2: 0.3, b2: 0, fadeIn: 0.01 });
       else if (!p.impacted && Math.random() < 0.6) this.particles.trail(p.mesh.position, 'air');
@@ -1481,7 +1555,7 @@ export class Game {
       }
       return;
     }
-    const busy = this.projectiles.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
+    const busy = this.projectiles.length > 0 || this.burning.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
     if (pct >= 0.999) {
       this.endTimer += dt;
       if (this.endTimer > 1.2) this.finishLevel();
@@ -1724,6 +1798,7 @@ export class Game {
       }
     }
     this.fx.update(sdt);
+    if (this.world && this.state !== 'paused' && this.burning?.length) this.updateFire(sdt);
     this.birds.update(sdt, this.clock.elapsedTime);
     tickWater(this.clock.elapsedTime);
     this.balloons.update(sdt, this.clock.elapsedTime);

@@ -18,6 +18,7 @@ export const PROJECTILES = [
   { id: 'bomb', name: 'Bomb', icon: '💣', desc: 'Explodes shortly after first impact.', radius: 0.5, density: 4, speed: 0.95, unlockLevel: 5, cost: 400, charges: 2, color: 0x141414, explosive: { delay: 0.9, radius: 5.5, power: 34 } },
   { id: 'cluster', name: 'Cluster Shot', icon: '✺', desc: 'Splits into 8 balls mid-flight. Tap again to split early.', radius: 0.55, density: 8, speed: 1.0, unlockLevel: 8, cost: 900, charges: 2, color: 0x6a3df0 },
   { id: 'drill', name: 'Railgun Slug', icon: '➤', desc: 'Blistering speed. Punches straight through.', radius: 0.32, density: 60, speed: 2.1, unlockLevel: 12, cost: 1800, charges: 2, color: 0x29e0ff },
+  { id: 'firebomb', name: 'Firebomb', icon: '🔥', desc: 'Bursts into flames. Wood burns, chars and crumbles, and fire spreads.', radius: 0.42, density: 5, speed: 1.0, unlockLevel: 14, cost: 2600, charges: 2, color: 0xff4a12 },
   { id: 'singularity', name: 'Singularity', icon: '◉', desc: 'Pulls everything in, then detonates outward.', radius: 0.5, density: 3, speed: 0.9, unlockLevel: 16, cost: 3500, charges: 1, color: 0xb04dff },
   { id: 'meteor', name: 'Meteor Strike', icon: '☄', desc: 'Calls a flaming meteor down on the aim point.', radius: 1.6, density: 10, speed: 1.0, unlockLevel: 22, cost: 7000, charges: 1, color: 0xff6a1a, explosive: { delay: 0, radius: 7, power: 45 } },
 ];
