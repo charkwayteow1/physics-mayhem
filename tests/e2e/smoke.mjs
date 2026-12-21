@@ -59,10 +59,10 @@ try {
         const b = g.blocks.find(b => b.alive); if (!b) return;
         const t = b.body.translation(); const v = new (g.camera.position.constructor)(t.x, t.y, t.z).project(g.camera);
         g.pointer.set(v.x, v.y); g.shotsLeft = Math.max(g.shotsLeft, 2); g.fire();
+        // advance the simulation directly so the check doesn't depend on the frame rate
+        for (let i = 0; i < 90; i++) g.physicsStep();
       }, w);
-      await sleep(900);
     }
-    for (let i = 0; i < 40 && !(await ev(() => window.__game.score > 0 || window.__game.fragments.length > 0)); i++) await sleep(250);
     assert.ok(await ev(() => window.__game.score > 0 || window.__game.fragments.length > 0), 'firing every weapon damages the structure');
     await ev(() => { const g = window.__game; g.shotsLeft = 0; g.finishLevel(); });
     await sleep(500);
