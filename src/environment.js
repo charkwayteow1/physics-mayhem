@@ -184,13 +184,36 @@ export class Environment {
         float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
         float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        // Cumulus field: domain-warped fbm for the big masses, billowed octaves for cauliflower tops.
+        float field(vec2 p, float detail){
+          vec2 q = vec2(fbm(p * 0.7 + 3.1), fbm(p * 0.7 + 8.3));
+          float base = fbm(p + q * 1.4);
+          float b = 0.0, a = 0.5; vec2 r = p * 3.1 + q;
+          for (int i = 0; i < 3; i++){ b += a * (1.0 - abs(noise(r) * 2.0 - 1.0)); r = r * 2.1 + 5.7; a *= 0.5; }
+          return base + (b - 0.45) * 0.16 * detail;
+        }
         void main() {
           vec2 p = vW.xz * 0.012 + vec2(time * 0.004, time * 0.002);
-          float n = fbm(p);
-          float n2 = fbm(p + sunDir.xz * 0.06);
-          float a = smoothstep(0.32, 0.62, n) * density;
-          float lit = clamp(0.5 + (n - n2) * 6.0, 0.0, 1.0);
-          vec3 col = mix(shadowColor, cloudColor, lit) + sunColor * pow(lit, 4.0) * 0.25;
+          float dist = length(vW - cameraPosition);
+          float detail = 1.0 - smoothstep(150.0, 700.0, dist);
+          float h = field(p, detail);
+          // treat the field as a height map: slope-based normal lit by the sun
+          // slope from screen-space derivatives (no extra field evaluations)
+          vec2 px = dFdx(p), py = dFdy(p);
+          float hdx = dFdx(h), hdy = dFdy(h);
+          float det = px.x * py.y - px.y * py.x;
+          vec2 grad = abs(det) > 1e-9 ? vec2(py.y * hdx - px.y * hdy, -py.x * hdx + px.x * hdy) / det : vec2(0.0);
+          grad = clamp(grad, -6.0, 6.0);
+          vec3 nrm = normalize(vec3(-grad.x * 0.3, 1.0, -grad.y * 0.3));
+          float a = smoothstep(0.34, 0.66, h) * density;
+          float thick = smoothstep(0.42, 0.85, h);
+          float diff = clamp(dot(nrm, normalize(sunDir)) * 0.6 + 0.45, 0.0, 1.0);
+          vec3 V = normalize(vW - cameraPosition);
+          // thin edges glow when looking toward the sun (forward scattering / silver lining)
+          float fwd = pow(max(dot(V, normalize(sunDir)), 0.0), 6.0) * (1.0 - thick);
+          vec3 col = mix(shadowColor, cloudColor, diff);
+          col *= mix(1.0, 0.82, thick * (1.0 - diff));
+          col += sunColor * (pow(diff, 5.0) * 0.22 + fwd * 0.6);
           gl_FragColor = vec4(col, a);
           #include <fog_fragment>
         }`,
