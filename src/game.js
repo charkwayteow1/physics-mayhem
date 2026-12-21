@@ -320,23 +320,38 @@ export class Game {
   buildCannon() {
     // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 2.2, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap, roughnessMap: this.pbr.metal?.ormMap ?? null });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
     const barrel = new THREE.Group();
-    const prof = [[0, 0.001], [0.02, 0.15], [0.12, 0.2], [0.25, 0.2], [0.27, 0.175], [0.55, 0.16], [0.58, 0.175], [0.62, 0.16], [1.28, 0.12], [1.31, 0.145], [1.42, 0.145], [1.43, 0.07], [1.36, 0.07]];
-    const lathe = new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 32);
+    // Cast-gun profile, breech to muzzle: base ring, first and second reinforces, chase, neck
+    // astragal and a flared muzzle swell, each step bevelled so the edges catch the light.
+    const prof = [[0, 0.001], [0.012, 0.1], [0.035, 0.15], [0.07, 0.178], [0.1, 0.19], [0.108, 0.2], [0.15, 0.2], [0.158, 0.188], [0.175, 0.188],
+      [0.18, 0.195], [0.195, 0.195], [0.2, 0.184], [0.52, 0.172], [0.526, 0.182], [0.56, 0.182], [0.566, 0.17], [0.6, 0.166], [0.606, 0.172],
+      [0.63, 0.172], [0.636, 0.158], [1.17, 0.122], [1.176, 0.132], [1.2, 0.132], [1.206, 0.122], [1.25, 0.118], [1.31, 0.128], [1.37, 0.148],
+      [1.395, 0.156], [1.42, 0.156], [1.428, 0.146], [1.432, 0.08], [1.425, 0.072]];
+    const lathe = new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 72);
     lathe.rotateX(-Math.PI / 2);
     this.cannonMat = bronze;
     this.cannonSkinBase = { map: bronze.map };
-    const tube = new THREE.Mesh(lathe, bronze);
-    barrel.add(tube);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bronze);
-    knob.position.z = 0.05;
-    barrel.add(knob);
-    const bore = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), dark);
-    bore.position.z = -1.415;
-    bore.rotation.y = Math.PI;
-    barrel.add(bore);
+    const part = (geo, x, y, z, mat = bronze) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); barrel.add(m); return m; };
+    part(lathe, 0, 0, 0);
+    // cascabel: neck and knob behind the breech
+    part(new THREE.CylinderGeometry(0.045, 0.06, 0.07, 24).rotateX(Math.PI / 2), 0, 0, 0.03);
+    part(new THREE.SphereGeometry(0.085, 28, 18), 0, 0, 0.1);
+    // trunnions with rimbases, the pivots the barrel was cast with
+    for (const sx of [-1, 1]) {
+      part(new THREE.CylinderGeometry(0.052, 0.052, 0.09, 24).rotateZ(Math.PI / 2), sx * 0.21, -0.02, -0.6);
+      part(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24).rotateZ(Math.PI / 2), sx * 0.172, -0.02, -0.6);
+      // lifting handles ("dolphins") on top of the second reinforce
+      const handle = part(new THREE.TorusGeometry(0.05, 0.014, 10, 24, Math.PI), sx * 0.055, 0.168, -0.72);
+      handle.rotation.y = Math.PI / 2;
+    }
+    // vent field: touch hole boss on top of the breech
+    part(new THREE.CylinderGeometry(0.018, 0.024, 0.03, 16), 0, 0.2, -0.14);
+    // a real bore with depth instead of a painted disc
+    const bore = part(new THREE.CylinderGeometry(0.072, 0.072, 0.5, 24, 1, true).rotateX(Math.PI / 2), 0, 0, -1.18, dark);
+    bore.material = dark.clone(); bore.material.side = THREE.BackSide;
+    part(new THREE.CircleGeometry(0.072, 24), 0, 0, -0.94, dark).rotation.y = Math.PI;
     g.add(barrel);
     g.scale.setScalar(0.44);
     // soft fill so the barrel never reads as a black silhouette against a low sun
@@ -353,7 +368,7 @@ export class Game {
     const m = this.cannonMat;
     if (!m) return;
     const S = {
-      iron: { color: 0x4a443e, metalness: 0.6, roughness: 0.5 },
+      iron: { color: 0x56514b, metalness: 0.85, roughness: 0.5, map: null },
       bronze: { color: 0xb8763e, metalness: 1, roughness: 0.34, map: null },
       chrome: { color: 0xc4c9d0, metalness: 1, roughness: 0.14, map: null },
       camo: { color: 0xffffff, metalness: 0.1, roughness: 0.75, map: this.camoTex ??= makeCamoTexture() },
@@ -479,6 +494,65 @@ export class Game {
         diffuseColor *= sampledDiffuseColor;`);
     };
     this.rockMat.customProgramCacheKey = () => 'triplanar-rock';
+
+    // Island cliffs: full triplanar rock (albedo, normals, roughness) with sediment strata, macro
+    // variation that breaks up tiling, darker undersides, and the island's top surface (grass, or
+    // snow on frozen levels) settling onto upward-facing ledges and draping over the rim.
+    this.cliffMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0 });
+    this.cliffUniforms = { topMap: { value: P.ground.map }, topNor: { value: P.ground.normalMap }, topColor: { value: new THREE.Color(1, 1, 1) }, rockScale: { value: 0.16 } };
+    this.cliffMat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, this.cliffUniforms);
+      sh.vertexShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\nvarying vec3 vTriW;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvTriP = position; vTriN = normal; vTriW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      const head = `varying vec3 vTriP;\nvarying vec3 vTriN;\nvarying vec3 vTriW;
+        uniform sampler2D topMap, topNor; uniform vec3 topColor; uniform float rockScale;
+        float cHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float cNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(cHash(i), cHash(i + vec3(1,0,0)), f.x), mix(cHash(i + vec3(0,1,0)), cHash(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        vec3 triW(vec3 n){ vec3 b = pow(abs(n), vec3(6.0)); return b / dot(b, vec3(1.0)); }
+        vec4 tri(sampler2D t, vec3 p, vec3 b){ return texture2D(t, p.zy) * b.x + texture2D(t, p.xz) * b.y + texture2D(t, p.xy) * b.z; }
+        vec3 triN(sampler2D t, vec3 p, vec3 n, vec3 b){
+          vec3 tx = texture2D(t, p.zy).xyz * 2.0 - 1.0, ty = texture2D(t, p.xz).xyz * 2.0 - 1.0, tz = texture2D(t, p.xy).xyz * 2.0 - 1.0;
+          vec3 s = sign(n);
+          vec3 nx = vec3(tx.xy * vec2(s.x, 1.0) + n.zy, abs(tx.z) * n.x);
+          vec3 ny = vec3(ty.xy * vec2(s.y, 1.0) + n.xz, abs(ty.z) * n.y);
+          vec3 nz = vec3(tz.xy * vec2(-s.z, 1.0) + n.xy, abs(tz.z) * n.z);
+          return normalize(nx.zyx * b.x + ny.xzy * b.y + nz.xyz * b.z); }
+        float cliffTop; vec3 cliffWN;
+      `;
+      sh.fragmentShader = head + sh.fragmentShader
+        .replace('#include <map_fragment>', `
+          vec3 gN = normalize(vTriN);
+          vec3 bw = triW(gN);
+          vec3 tp = vTriW * rockScale;
+          vec3 rockC = tri(map, tp, bw).rgb;
+          // macro variation + sediment strata so big cliffs don't show the texture repeating
+          float macro = cNoise(vTriW * 0.06) * 0.6 + cNoise(vTriW * 0.17) * 0.4;
+          rockC *= mix(0.78, 1.18, macro);
+          float strata = sin(vTriP.y * 2.1 + cNoise(vTriW * vec3(0.12, 0.0, 0.12)) * 6.0) * 0.5 + 0.5;
+          rockC *= mix(vec3(1.0), vec3(1.08, 1.0, 0.9), strata * 0.5);
+          // shaded, damp underside
+          rockC *= mix(1.0, 0.62, smoothstep(0.0, -0.7, gN.y));
+          // top cover on ledges and over the rim, broken up with noise
+          float cov = smoothstep(0.42, 0.78, gN.y + (cNoise(vTriW * 0.9) - 0.5) * 0.35);
+          float drape = cNoise(vTriW * vec3(1.6, 0.25, 1.6)) * 1.3 + cNoise(vTriW * vec3(5.0, 0.6, 5.0)) * 0.6;
+          float rim = smoothstep(-0.9 - drape, -0.35 - drape * 0.6, vTriP.y);
+          cliffTop = clamp(max(cov * 0.95, rim), 0.0, 1.0);
+          vec3 topC = tri(topMap, vTriW * 0.33, bw).rgb * topColor;
+          diffuseColor.rgb *= mix(rockC, topC, cliffTop);`)
+        .replace('#include <roughnessmap_fragment>', `
+          float roughnessFactor = roughness * mix(tri(roughnessMap, vTriW * rockScale, triW(normalize(vTriN))).g, 0.95, cliffTop);`)
+        .replace('#include <normal_fragment_maps>', `
+          {
+            vec3 gN2 = normalize(vTriN); vec3 b2 = triW(gN2);
+            vec3 rn = triN(normalMap, vTriW * rockScale, gN2, b2);
+            vec3 tn = triN(topNor, vTriW * 0.33, gN2, b2);
+            vec3 wn = normalize(mix(rn, tn, cliffTop));
+            normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          }`);
+    };
+    this.cliffMat.customProgramCacheKey = () => 'triplanar-cliff';
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -1030,7 +1104,7 @@ export class Game {
       m.roughness = wet ? 0.55 : 1;
       m.color.copy(m.userData.baseColor).multiplyScalar(wet ? 0.8 : 1);
     }
-    for (const m of [this.groundMat, this.rockMat]) if (m) m.roughness = wet ? 0.6 : 1;
+    for (const m of [this.groundMat, this.rockMat, this.cliffMat]) if (m) m.roughness = wet ? 0.6 : 1;
   }
 
   buildIslands(islands, extentR) {
@@ -1049,6 +1123,9 @@ export class Game {
     else ground.color.set(t.ground);
     if (P.rock.real) this.rockMat.color.set(0xffffff).lerp(_c.set(t.rock), 0.35);
     else this.rockMat.color.set(t.rock);
+    this.cliffMat.color.copy(this.rockMat.color);
+    this.cliffUniforms.topMap.value = gset.map; this.cliffUniforms.topNor.value = gset.normalMap;
+    this.cliffUniforms.topColor.value.copy(ground.color);
     this.islandMeshes = [];
     islands.forEach((is, k) => {
       const R = is.r;
@@ -1057,7 +1134,7 @@ export class Game {
       top.receiveShadow = true;
       g.add(top);
       this.islandMeshes.push(top);
-      const side = new THREE.Mesh(mesaGeometry(R, k + 1 + (this.levelNum || 0) * 7), this.rockMat);
+      const side = new THREE.Mesh(mesaGeometry(R, k + 1 + (this.levelNum || 0) * 7), this.cliffMat);
       side.position.set(is.x, 0, is.z);
       side.castShadow = true;
       side.receiveShadow = true;

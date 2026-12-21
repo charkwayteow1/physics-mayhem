@@ -423,7 +423,7 @@ function makeSnow(rain = false) {
 
 export function mesaGeometry(R, seed) {
   const H = R * 1.5 + 4;
-  const radial = 80, rings = 30;
+  const radial = 128, rings = 46;
   const pos = [], uv = [], idx = [];
   const so = seed * 13.37;
   const tilesU = Math.max(2, Math.round((2 * Math.PI * R) / 5));
@@ -444,7 +444,13 @@ export function mesaGeometry(R, seed) {
         const lump = n3(c * 1.3 + so, y * 0.12, s * 1.3) * R * 0.22;
         const ledge = Math.sin(y * 1.3 + n3(c * 3, y * 0.3, s * 3 + so) * 3.5) * 0.12 * Math.max(0.6, R * 0.06);
         const detail = n3(c * 6 + so, y * 0.8, s * 6) * 0.25;
-        r = Math.max(0.1, r + (lump + ledge + detail) * amp);
+        // vertical crags: sharp ridged fins and gullies running down the cliff face
+        const rv = 1 - Math.abs(n3(c * 4.5 + so, y * 0.16, s * 4.5 - so));
+        const crag = (rv * rv * rv - 0.3) * Math.max(0.5, R * 0.09);
+        // stepped terraces where harder rock bands stick out
+        const band = y * 0.55 + n3(c * 1.7, so, s * 1.7) * 1.2;
+        const terrace = Math.pow(Math.abs(Math.sin(band)), 6) * 0.35 * Math.max(0.6, R * 0.05);
+        r = Math.max(0.1, r + (lump + ledge + detail + crag + terrace) * amp);
         y += n3(c * 2, so, s * 2) * 0.6 * amp;
       }
       pos.push(r * c, y, r * s);
