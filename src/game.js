@@ -196,10 +196,12 @@ export class Game {
     // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
     this.lens = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 },
-        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 } },
+        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 },
+        // Film grade: black point, S-curve contrast, saturation and split toning (cool shadows, warm highlights).
+        black: { value: 0.035 }, curve: { value: 0.35 }, sat: { value: 1.1 }, shadowTint: { value: new THREE.Color(0x0e2a3a) }, highTint: { value: new THREE.Color(0x3a2410) }, split: { value: 0.12 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `
-        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain, waveR, waveS, aspect; uniform vec2 waveC; varying vec2 vUv;
+        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain, waveR, waveS, aspect, black, curve, sat, split; uniform vec3 shadowTint, highTint; uniform vec2 waveC; varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           // Blast shockwave: a thin expanding ring that refracts the image like heat haze.
@@ -214,6 +216,12 @@ export class Game {
           float r2 = dot(d, d);
           vec2 off = d * r2 * fringe;
           vec3 c = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+          c = max(c - black, 0.0) / (1.0 - black);
+          c = clamp(c, 0.0, 1.0);
+          c = mix(c, c * c * (3.0 - 2.0 * c), curve);
+          float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = max(mix(vec3(lum), c, sat), 0.0);
+          c += (shadowTint * (1.0 - lum) * (1.0 - lum) + highTint * lum * lum) * split;
           c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
           float n = hash(vUv * vec2(1920.0, 1080.0) + fract(time) * 100.0) - 0.5;
           c += n * grain * (1.0 - c * 0.6);
@@ -991,6 +999,10 @@ export class Game {
   }
 
   applyTheme(t) {
+    if (this.lens) {
+      const u = this.lens.uniforms, g = { black: 0.025, curve: 0.28, sat: 1.08, split: 0.1, ...(t.night ? { sat: 0.95, split: 0.06, black: 0.02 } : {}), ...(t.grade || {}) };
+      for (const k of ['black', 'curve', 'sat', 'split']) u[k].value = g[k];
+    }
     this.birds?.setNight(!!t.night);
     this.theme = t;
     this.env.applyTheme(t);
