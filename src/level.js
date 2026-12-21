@@ -627,6 +627,17 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
     if (cand.length) { cand[0].core = true; cand[0].mat = 'metal'; }
   }
 
+  // Crystal Palace: many structure builders pick their own stone or wood, so glaze them afterwards.
+  // Leaning pieces (house-of-cards frames, tilted roofs) keep their material for stability.
+  if (modifier === 'glass') {
+    for (const b of blocks) {
+      if (b.q || b.core || !['stone', 'wood', 'metal', 'tile'].includes(b.mat)) continue;
+      const r = rng();
+      if (r < 0.8) b.mat = 'glass';
+      else if (r < 0.9) b.mat = 'ice';
+    }
+  }
+
   // Heavy masonry and metal forts are much harder to shift: ease the target and add a shot.
   const heavy = blocks.filter(b => b.mat === 'metal' || b.mat === 'stone').length / Math.max(1, blocks.length);
   const heavyEase = Math.max(0, heavy - 0.4) * 0.3;
