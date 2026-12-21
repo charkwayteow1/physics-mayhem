@@ -455,15 +455,16 @@ function skyscraper(b, opts) {
 
 export function paletteFor(level, rng) {
   const sprinkle = [];
-  if (level >= 2) sprinkle.push(['tnt', Math.min(0.09, 0.03 + level * 0.002)]);
-  sprinkle.push(['glass', 0.08]);
-  if (level >= 4) sprinkle.push(['stone', 0.08]);
-  if (level >= 9) sprinkle.push(['ice', 0.05]);
-  if (level >= 15) sprinkle.push(['metal', Math.min(0.08, 0.02 + (level - 15) * 0.002)]);
-  const primaries = ['wood', 'wood', 'glass'];
+  // Keep walls mostly one material, like real buildings; a patchwork of odd blocks reads as toy bricks.
+  if (level >= 2) sprinkle.push(['tnt', Math.min(0.07, 0.03 + level * 0.0015)]);
+  sprinkle.push(['glass', 0.035]);
+  if (level >= 4) sprinkle.push(['stone', 0.03]);
+  if (level >= 9) sprinkle.push(['ice', 0.015]);
+  if (level >= 15) sprinkle.push(['metal', Math.min(0.04, 0.01 + (level - 15) * 0.001)]);
+  // Real buildings are timber, masonry or steel; all-glass and all-ice forts are left to the Crystal Palace twist.
+  const primaries = ['wood', 'wood', 'wood'];
   if (level >= 3) primaries.push('stone');
   if (level >= 6) primaries.push('stone', 'wood');
-  if (level >= 10) primaries.push('ice');
   if (level >= 18) primaries.push('metal');
   return { sprinkle, primary: () => primaries[Math.floor(rng() * primaries.length)] };
 }
@@ -641,8 +642,8 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   // Heavy masonry and metal forts are much harder to shift: ease the target and add a shot.
   const heavy = blocks.filter(b => b.mat === 'metal' || b.mat === 'stone').length / Math.max(1, blocks.length);
   const heavyEase = Math.max(0, heavy - 0.4) * 0.3;
-  const target = daily ? 0.7 - (modifier ? 0.05 : 0) : Math.min(0.66, 0.47 + level * 0.005) - (modifier ? 0.05 : 0) - (daily ? 0 : heavyEase);
-  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0) + (heavy > 0.6 ? 1 : 0);
+  const target = daily ? 0.7 - (modifier ? 0.05 : 0) : Math.min(0.6, 0.46 + level * 0.004) - (modifier ? 0.05 : 0) - (daily ? 0 : heavyEase);
+  const shots = 2 + Math.ceil(structures.length * 1.25) + (boss ? 1 : 0) + (level >= 8 ? 1 : 0) + (level >= 30 ? 1 : 0) + (heavy > 0.6 ? 1 : 0);
   // Every structure stands on its own floating mesa, just a little wider than its footprint.
   const margin = Math.max(0.6, 1.6 - level * 0.02);
   const islands = placed.map(p => ({ x: p.x, z: p.z, r: Math.max(2.2, p.r + margin) }));

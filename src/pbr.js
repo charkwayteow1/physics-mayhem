@@ -207,27 +207,55 @@ export function generatePBR(quality = 'high') {
     },
   });
 
-  // TNT: bundle of red paper sticks with a label band.
-  sets.tnt = build(S / 2, (u, v) => {
-    const sticks = 4;
-    const su = u * sticks - Math.floor(u * sticks);
-    const curve = Math.sqrt(Math.max(0, 1 - (su * 2 - 1) ** 2));
-    const paper = fbm(u, v, 8, 32, 3, 33);
-    const band = v > 0.36 && v < 0.64;
-    const shade = 0.55 + 0.45 * curve;
-    if (band) return [0.92 * (0.85 + paper * 0.15), 0.88 * (0.85 + paper * 0.15), 0.78 * (0.85 + paper * 0.15), 0.3, 0.8, 0];
-    return [0.78 * shade * (0.85 + paper * 0.2), 0.08 * shade, 0.06 * shade, curve * 0.8 + paper * 0.05, 0.55 + paper * 0.2, 0];
+  // TNT: an olive-drab military explosives crate. Painted boards inside a frame, worn paint
+  // showing bare wood, and a stencilled hazard marking.
+  sets.tnt = build(S, (u, v) => {
+    const fr = 0.075;
+    const frame = u < fr || u > 1 - fr || v < fr || v > 1 - fr;
+    const boards = 3;
+    const bv = v * boards - Math.floor(v * boards);
+    const seam = frame ? 0 : 1 - sstep(0.0, 0.03, Math.min(bv, 1 - bv));
+    const grain = fbm(u, v + fbm(u, v, 2, 4, 2, 7) * 0.05, 4, 48, 3, 19);
+    const wear = sstep(0.62, 0.78, fbm(u, v, 5, 5, 4, 91) + (frame ? 0.12 : 0));
+    const dirt = fbm(u, v, 3, 3, 3, 57);
+    const paint = [0.24, 0.27, 0.15].map(c => c * (0.82 + dirt * 0.3) * (frame ? 0.82 : 1));
+    const wood = [0.5 * (0.7 + grain * 0.4), 0.38 * (0.7 + grain * 0.4), 0.24 * (0.7 + grain * 0.4)];
+    const col = paint.map((c, k) => mix(c, wood[k], wear) * (1 - seam * 0.6));
+    const h = (frame ? 0.5 : 0.2) + grain * 0.15 - seam * 0.8 - wear * 0.05;
+    return [col[0], col[1], col[2], h, 0.62 + wear * 0.15 + seam * 0.1, 0];
   }, {
-    normalStrength: 6,
+    normalStrength: 4,
     label: (ctx, s) => {
-      ctx.fillStyle = '#1a0d08';
-      ctx.font = `900 ${s * 0.2}px Impact, 'Arial Black', sans-serif`;
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#e9e2c8';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('TNT', s / 2, s / 2 + s * 0.01);
-      ctx.fillStyle = '#7a1a0e';
-      ctx.fillRect(0, s * 0.36, s, s * 0.015);
-      ctx.fillRect(0, s * 0.625, s, s * 0.015);
+      ctx.font = `800 ${s * 0.085}px 'Arial Narrow', 'Roboto Condensed', Impact, sans-serif`;
+      ctx.fillText('EXPLOSIVES', s / 2, s * 0.24);
+      ctx.font = `700 ${s * 0.05}px 'Arial Narrow', Impact, sans-serif`;
+      ctx.fillText('HANDLE WITH CARE', s / 2, s * 0.8);
+      // orange hazard diamond with a bursting-bomb glyph and division number
+      ctx.translate(s / 2, s * 0.52);
+      ctx.rotate(Math.PI / 4);
+      const d = s * 0.17;
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#e0701c';
+      ctx.fillRect(-d, -d, d * 2, d * 2);
+      ctx.strokeStyle = '#1b1a14';
+      ctx.lineWidth = s * 0.008;
+      ctx.strokeRect(-d * 0.88, -d * 0.88, d * 1.76, d * 1.76);
+      ctx.rotate(-Math.PI / 4);
+      ctx.fillStyle = '#1b1a14';
+      ctx.font = `900 ${s * 0.07}px Impact, 'Arial Black', sans-serif`;
+      ctx.fillText('1.1', 0, s * 0.07);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2, r = k % 2 ? s * 0.025 : s * 0.055;
+        ctx.lineTo(Math.cos(a) * r, -s * 0.04 + Math.sin(a) * r);
+      }
+      ctx.fill();
+      ctx.restore();
     },
   });
 

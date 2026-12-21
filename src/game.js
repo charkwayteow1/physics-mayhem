@@ -17,6 +17,7 @@ import { Birds } from './birds.js';
 import { Balloons } from './balloons.js';
 import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
+import { loadRealTextures } from './realtex.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
 import { voronoiBox, fractureSeeds, boxUV, shardGeometry, shapePlanes } from './fracture.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -117,6 +118,9 @@ export class Game {
     t0 = performance.now();
     this.pbr = generatePBR(this.lowQuality ? 'low' : 'high');
     lap('pbr');
+    onProgress('Loading textures…');
+    await loadRealTextures(this.pbr, this.renderer);
+    lap('textures');
     onProgress('Building the world…');
     await new Promise(r => setTimeout(r, 30));
     t0 = performance.now();
@@ -394,7 +398,8 @@ export class Game {
     });
     mats.wood = std('wood', { normalScale: new THREE.Vector2(0.8, 0.8) });
     mats.stone = std('stone', { normalScale: new THREE.Vector2(1, 1) });
-    mats.metal = std('metal', { normalScale: new THREE.Vector2(0.5, 0.5) });
+    // The scanned plate is white paint over rust; tint it toward weathered steel.
+    mats.metal = std('metal', P.metal.real ? { color: 0x6c737c, normalScale: new THREE.Vector2(1, 1) } : { normalScale: new THREE.Vector2(0.5, 0.5) });
     mats.gold = std('gold', { color: 0xffc860, envMapIntensity: 1.8 });
     mats.tnt = std('tnt', { normalScale: new THREE.Vector2(1.2, 1.2) });
     mats.tile = std('tile', { normalScale: new THREE.Vector2(1.2, 1.2) });
@@ -755,8 +760,8 @@ export class Game {
     this.particles.clear();
   }
 
-  blockGeometry(mat, sx, sy, sz, shape = 'box') {
-    const key = `${mat}|${shape}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}`;
+  blockGeometry(mat, sx, sy, sz, shape = 'box', uvOff = null) {
+    const key = `${mat}|${shape}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}` + (uvOff ? `|${uvOff.x.toFixed(2)},${uvOff.y.toFixed(2)},${uvOff.z.toFixed(2)}` : '');
     let g = this.geoCache.get(key);
     if (!g) {
       const scale = TEX_SCALE[mat];
@@ -800,7 +805,7 @@ export class Game {
       } else {
         const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
         g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
-        boxUV(g, new THREE.Vector3(sx, sy, sz), scale, null, !!FACE_UV[mat]);
+        boxUV(g, new THREE.Vector3(sx, sy, sz), scale, uvOff, !!FACE_UV[mat]);
       }
       if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
       this.geoCache.set(key, g);
@@ -868,7 +873,14 @@ export class Game {
     // single multi-draw call (and one per shadow / AO pass), instead of one call per size.
     const groups = new Map();
     for (const spec of L.blocks) {
-      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz, spec.shape);
+      // Texture each block where it sits in the structure, so a wall reads as one continuous
+      // surface of stone or timber rather than a stack of identical tiles.
+      let uvOff = null;
+      if ((!spec.shape || spec.shape === 'box') && !spec.q && !FACE_UV[spec.mat]) {
+        const c = Math.cos(spec.rot), s = Math.sin(spec.rot);
+        uvOff = new THREE.Vector3(c * spec.x - s * spec.z, spec.y, s * spec.x + c * spec.z);
+      }
+      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz, spec.shape, uvOff);
       if (!groups.has(spec.mat)) groups.set(spec.mat, { geos: new Map(), n: 0, verts: 0, idx: 0 });
       const g = groups.get(spec.mat);
       g.n++;
@@ -1013,8 +1025,18 @@ export class Game {
     const g = new THREE.Group();
     const t = this.theme;
     const ground = this.groundMat;
-    ground.color.set(t.ground);
-    this.rockMat.color.set(t.rock);
+    // Photo textures already carry their own colour: tint them only lightly toward the theme.
+    const P = this.pbr;
+    const snowy = t.snow && P.snow?.real;
+    const gset = snowy ? P.snow : P.ground;
+    if (ground.map !== gset.map) {
+      ground.map = gset.map; ground.normalMap = gset.normalMap; ground.roughnessMap = gset.ormMap; ground.aoMap = null;
+      ground.needsUpdate = true;
+    }
+    if (P.ground.real) ground.color.set(0xffffff).lerp(_c.set(snowy ? 0xffffff : t.ground), 0.22).multiplyScalar(snowy ? 1 : 0.95);
+    else ground.color.set(t.ground);
+    if (P.rock.real) this.rockMat.color.set(0xffffff).lerp(_c.set(t.rock), 0.35);
+    else this.rockMat.color.set(t.rock);
     this.islandMeshes = [];
     islands.forEach((is, k) => {
       const R = is.r;

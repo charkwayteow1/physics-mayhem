@@ -1,0 +1,8 @@
+Photo-scanned textures from Poly Haven (https://polyhaven.com), CC0 public domain. Recompressed 1K JPEGs.
+wood weathered_brown_planks
+stone rock_surface
+metal rusty_metal_02
+tile clay_roof_tiles_02
+ground leafy_grass
+rock rock_face_03
+snow snow_02
