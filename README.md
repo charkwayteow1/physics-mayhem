@@ -62,6 +62,32 @@ CI runs `npm test` and the build on every push, then the browser smoke test.
 2. Upload the **contents** of `dist/` to any folder on your web host, for example `yoursite.com/game/`.
 3. Open that URL. That's it.
 
+### With nginx
+
+`deploy/nginx.conf` is a ready server block: gzip for the JS bundles, long-lived caching for
+the fingerprinted `assets/`, no-cache on `index.html` so players always get the latest version.
+
+**Docker** (builds the game and serves it with nginx):
+
+```bash
+docker build -t physics-mayhem .
+docker run -d --restart unless-stopped -p 80:80 --name physics-mayhem physics-mayhem
+```
+
+**Existing nginx server:**
+
+```bash
+npm ci && npm run build
+sudo mkdir -p /var/www/physics-mayhem && sudo cp -r dist/* /var/www/physics-mayhem/
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/physics-mayhem.conf
+# edit server_name and set root to /var/www/physics-mayhem in that file, then:
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+For HTTPS, run `sudo certbot --nginx -d your.domain` afterwards. To serve it under a sub-path
+of an existing site instead (e.g. `/game/`), copy `dist/` there and add only the `location`
+rules; the build uses relative paths, so no rebuild is needed.
+
 Every push to `main` also builds the game in GitHub Actions and attaches the ready-to-upload `dist` folder as a downloadable artifact on the run (Actions tab, latest run, "physics-mayhem-dist").
 
 To embed it inside an existing page, use an iframe:
