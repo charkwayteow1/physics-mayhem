@@ -62,6 +62,12 @@ CI runs `npm test` and the build on every push, then the browser smoke test.
 2. Upload the **contents** of `dist/` to any folder on your web host, for example `yoursite.com/game/`.
 3. Open that URL. That's it.
 
+### GitHub Pages
+
+`.github/workflows/pages.yml` publishes every push to `main` to
+`https://charkwayteow1.github.io/physics-mayhem/`. One-time setup: Settings, Pages, Source:
+**GitHub Actions** (the repo must be public on a free plan).
+
 ### With nginx
 
 `deploy/nginx.conf` is a ready server block: gzip for the JS bundles, long-lived caching for
