@@ -1082,6 +1082,12 @@ export class Game {
     this.env.applyTheme(t);
     // Smoke and dust are unlit sprites: dim them to match the scene's light so they don't glow at dusk.
     this.particles.smoke.mat.uniforms.intensity.value = t.dust ?? 1;
+    {
+      // smoke lighting: sun and sky colours at roughly unit brightness, dimmer sun for low/stormy light
+      const norm = c => c.multiplyScalar(1 / Math.max(0.001, Math.max(c.r, c.g, c.b)));
+      const sunK = Math.min(1, (t.sunI ?? 3) / 3.2) * 0.8;
+      this.particles.setLighting(this.env.sunDir, this.camera, norm(new THREE.Color(t.sun)).multiplyScalar(sunK), norm(new THREE.Color(t.hemiSky)).multiplyScalar(0.42));
+    }
     this.applyWetness();
     // Night and dusk: glass glows like lit windows.
     for (const m of [this.blockMats?.glass, this.fragMats?.glass]) {
@@ -2832,6 +2838,7 @@ export class Game {
         for (const b of this.balloons.hits(p.mesh.position, p.r)) this.popBalloon(b);
       }
     }
+    this.particles.setLighting(this.env.sunDir, this.camera);
     this.particles.update(sdt);
     this.env.update(dt, this.particles, this.camera);
     if (this.chase) this.updateChase(dt);

@@ -1,36 +1,37 @@
 // Soft billboard particles (dust, smoke, fire, sparks) rendered as one Points draw call per blend mode.
 import * as THREE from 'three';
 
-function softTexture() {
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d');
-  // Billowing puff: a few big lobes for the silhouette, then many small ones for cauliflower detail.
-  const blob = (x, y, r, a) => {
-    const grd = g.createRadialGradient(x, y, 0, x, y, r);
-    grd.addColorStop(0, `rgba(255,255,255,${a})`);
-    grd.addColorStop(0.6, `rgba(255,255,255,${a * 0.45})`);
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, s, s);
+// Puff texture, built as data: R = billowy density, G = fractal detail noise used for erosion
+// and flame flicker. Smoke dissolves into wisps as it ages instead of just fading out.
+function puffTexture() {
+  const S = 128, data = new Uint8Array(S * S * 4);
+  const rnd = (() => { let s = 1234567; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const G = 16, grid = Array.from({ length: G * G }, rnd);
+  const vn = (x, y) => { // tileable value noise on a G x G lattice
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const at = (i, j) => grid[((j % G + G) % G) * G + ((i % G + G) % G)];
+    return (at(xi, yi) * (1 - u) + at(xi + 1, yi) * u) * (1 - v) + (at(xi, yi + 1) * (1 - u) + at(xi + 1, yi + 1) * u) * v;
   };
-  for (let i = 0; i < 9; i++) {
-    const a = Math.random() * Math.PI * 2, d = Math.random() * s * 0.16;
-    blob(s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, s * (0.2 + Math.random() * 0.14), 0.3);
+  const fbm = (x, y) => { let s = 0, a = 0.5, f = 1; for (let o = 0; o < 5; o++) { s += a * vn(x * f, y * f); f *= 2; a *= 0.5; } return s / 0.97; };
+  const lobes = [];
+  for (let i = 0; i < 9; i++) { const a = rnd() * 6.283, d = rnd() * 0.17; lobes.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.2 + rnd() * 0.13]); }
+  for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 0.3; lobes.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.05 + rnd() * 0.07]); }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = (x + 0.5) / S, v = (y + 0.5) / S;
+    let d = 0;
+    for (const [lx, ly, r] of lobes) { const q = Math.hypot(u - lx, v - ly) / r; if (q < 1) d += (1 - q * q) * (1 - q * q) * (r > 0.15 ? 0.32 : 0.2); }
+    const n = fbm(u * 4, v * 4);
+    const edge = 1 - Math.min(1, Math.max(0, (Math.hypot(u - 0.5, v - 0.5) - 0.3) / 0.2));
+    const i = (y * S + x) * 4;
+    data[i] = Math.min(255, d * edge * (0.75 + 0.5 * n) * 255);
+    data[i + 1] = n * 255;
+    data[i + 2] = 0;
+    data[i + 3] = 255;
   }
-  for (let i = 0; i < 40; i++) {
-    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * s * 0.3;
-    blob(s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, s * (0.05 + Math.random() * 0.07), 0.22);
-  }
-  // Fade the square's corners so no lobe gets clipped by the sprite edge.
-  g.globalCompositeOperation = 'destination-in';
-  const m = g.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.5);
-  m.addColorStop(0, 'rgba(0,0,0,1)');
-  m.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = m;
-  g.fillRect(0, 0, s, s);
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.needsUpdate = true;
   return t;
 }
 
@@ -39,15 +40,18 @@ const VERT = `
   attribute float alpha;
   attribute vec3 color;
   attribute float rot;
+  attribute float age;
   varying float vAlpha;
   varying vec3 vColor;
   varying float vRot;
+  varying float vAge;
   uniform float scale;
   #include <fog_pars_vertex>
   void main() {
     vAlpha = alpha;
     vColor = color;
     vRot = rot;
+    vAge = age;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     gl_PointSize = size * scale / max(0.1, -mvPosition.z);
     gl_Position = projectionMatrix * mvPosition;
@@ -59,18 +63,35 @@ const FRAG = `
   uniform sampler2D map;
   uniform float intensity;
   uniform float lit;
+  uniform vec3 sunView, sunColor, ambColor;
   varying float vAlpha;
   varying vec3 vColor;
   varying float vRot;
+  varying float vAge;
   #include <fog_pars_fragment>
   void main() {
     vec2 c = gl_PointCoord - 0.5;
     float s = sin(vRot), co = cos(vRot);
     vec2 uv = vec2(c.x * co - c.y * s, c.x * s + c.y * co) + 0.5;
     vec4 t = texture2D(map, uv);
-    // Cheap volume shading for smoke: lit from above, dense cores darker than wispy edges.
-    float shade = mix(1.0, (1.12 - c.y * 0.7) * mix(1.1, 0.78, smoothstep(0.1, 0.7, t.a)), lit);
-    gl_FragColor = vec4(vColor * intensity * shade, t.a * vAlpha);
+    float dens = t.r, nz = t.g;
+    vec3 col; float a;
+    if (lit > 0.5) {
+      // Erode with age: dense puff early, breaking into wisps as it disperses.
+      float thr = vAge * 0.42;
+      a = smoothstep(thr, thr + 0.32, dens * (0.65 + 0.7 * nz));
+      // Volume lighting from the real sun: a dome normal per puff, bumped by the noise.
+      vec3 n = normalize(vec3(c.x * 1.6 + (nz - 0.5) * 0.9, -c.y * 1.6 + (nz - 0.5) * 0.9, 0.55));
+      float wrap = clamp(dot(n, sunView) * 0.6 + 0.4, 0.0, 1.0);
+      float self = mix(1.0, 0.7, smoothstep(0.2, 0.8, dens));
+      col = vColor * (ambColor + sunColor * wrap * self);
+    } else {
+      // Fire: temperature from density, noise and age; hot cores burn toward white.
+      float heat = clamp(dens * 1.7 * (0.55 + 0.9 * nz) * (1.15 - vAge * 0.8), 0.0, 1.0);
+      a = smoothstep(0.04, 0.5, heat);
+      col = vColor * (0.35 + 1.4 * heat * heat) + vec3(1.0, 0.85, 0.6) * pow(heat, 5.0) * 1.2 * vColor.r;
+    }
+    gl_FragColor = vec4(col * intensity, a * vAlpha);
     if (gl_FragColor.a < 0.003) discard;
     #include <fog_fragment>
   }
@@ -85,13 +106,16 @@ class Layer {
     this.alpha = new Float32Array(max);
     this.color = new Float32Array(max * 3);
     this.rot = new Float32Array(max);
+    this.age = new Float32Array(max);
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.color, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('rot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setAttribute('age', new THREE.BufferAttribute(this.age, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: tex }, scale: { value: 600 }, intensity: { value: blending === THREE.AdditiveBlending ? 8 : 1 }, lit: { value: blending === THREE.AdditiveBlending ? 0 : 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { map: { value: tex }, scale: { value: 600 }, intensity: { value: blending === THREE.AdditiveBlending ? 8 : 1 }, lit: { value: blending === THREE.AdditiveBlending ? 0 : 1 },
+        sunView: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(0.75, 0.72, 0.68) }, ambColor: { value: new THREE.Color(0.45, 0.47, 0.52) } }]),
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -110,9 +134,18 @@ class Layer {
 
 export class Particles {
   constructor(scene) {
-    const tex = softTexture();
+    const tex = puffTexture();
     this.smoke = new Layer(scene, 1500, THREE.NormalBlending, tex);
     this.fire = new Layer(scene, 1200, THREE.AdditiveBlending, tex);
+  }
+
+  // Light the smoke with the scene's sun: direction in view space, colours kept near unit
+  // brightness so the theme's exposure stays in charge of overall level.
+  setLighting(sunDirWorld, camera, sunColor, ambColor) {
+    const u = this.smoke.mat.uniforms;
+    u.sunView.value.copy(sunDirWorld).transformDirection(camera.matrixWorldInverse);
+    if (sunColor) u.sunColor.value.copy(sunColor);
+    if (ambColor) u.ambColor.value.copy(ambColor);
   }
 
   setViewport(h) {
@@ -223,10 +256,11 @@ export class Particles {
         L.color[n * 3 + 1] = q.g + (q.g2 - q.g) * t;
         L.color[n * 3 + 2] = q.b + (q.b2 - q.b) * t;
         L.rot[n] = q.rot;
+        L.age[n] = t;
         n++;
       }
       L.geo.setDrawRange(0, n);
-      for (const k of ['position', 'size', 'alpha', 'color', 'rot']) L.geo.attributes[k].needsUpdate = true;
+      for (const k of ['position', 'size', 'alpha', 'color', 'rot', 'age']) L.geo.attributes[k].needsUpdate = true;
     }
   }
 
