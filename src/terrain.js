@@ -49,7 +49,7 @@ export function makeCliffMaterial(P) {
           // top cover on ledges and over the rim, broken up with noise
           float cov = smoothstep(0.42, 0.78, gN.y + (noise3(vTriW * 0.9) - 0.5) * 0.35);
           float drape = noise3(vTriW * vec3(1.6, 0.25, 1.6)) * 1.3 + noise3(vTriW * vec3(5.0, 0.6, 5.0)) * 0.6;
-          float rim = smoothstep(-0.9 - drape, -0.35 - drape * 0.6, vTriP.y);
+          float rim = smoothstep(-0.6 - drape * 0.6, -0.2 - drape * 0.3, vTriP.y);
           cliffTop = clamp(max(cov * 0.95, rim), 0.0, 1.0);
           vec3 topC = tri(topMap, vTriW * 0.33, bw).rgb * topColor;
           diffuseColor.rgb *= mix(rockC, topC, cliffTop);`,

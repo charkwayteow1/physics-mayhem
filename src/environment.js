@@ -497,7 +497,7 @@ export function mesaGeometry(R, seed) {
   for (let j = 0; j < rings; j++) {
     for (let i = 0; i < radial; i++) {
       const a = j * (radial + 1) + i, b = a + radial + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
+      idx.push(a, a + 1, b, b, a + 1, b + 1); // counter-clockwise seen from outside
     }
   }
   // Bottom tip
@@ -505,7 +505,7 @@ export function mesaGeometry(R, seed) {
   pos.push(0, -H - 2.5, 0);
   uv.push(0.5, (-H - 2.5) / 5);
   const last = rings * (radial + 1);
-  for (let i = 0; i < radial; i++) idx.push(last + i, tip, last + i + 1);
+  for (let i = 0; i < radial; i++) idx.push(last + i, last + i + 1, tip);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
