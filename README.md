@@ -48,7 +48,11 @@ npm install
 npm run dev      # local dev server
 npm run build    # production build into dist/
 npm run preview  # serve the production build
+npm test         # unit + physics-stability tests (Node, ~10 s)
+npm run test:e2e # browser smoke test of the built game (needs `playwright`, run `npm run build` first)
 ```
+
+CI runs `npm test` and the build on every push, then the browser smoke test.
 
 ## Hosting on your website
 
@@ -74,14 +78,19 @@ Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (F
 
 | File | Purpose |
 | --- | --- |
-| `src/game.js` | Rendering, physics, shooting, fracture, scoring, level flow |
+| `src/game.js` | Game loop: physics, shooting, fracture, scoring, level flow |
+| `src/blocks.js` | Block geometry, UV mapping and colliders |
+| `src/cannon.js` | The cannon model and its finishes |
 | `src/level.js` | Seeded procedural level generator |
 | `src/fracture.js` | Voronoi box fracture and shard geometry |
 | `src/environment.js` | Sky, lighting moods, cloud sea, island terrain |
-| `src/pbr.js` | Procedural PBR texture generation |
+| `src/terrain.js` | Cliff, rock and ground materials |
+| `src/lens.js` | Final screen pass: colour grade, vignette, grain, shockwaves |
+| `src/glsl.js` | Shared shader snippets (noise, triplanar) |
+| `src/pbr.js`, `src/realtex.js`, `src/proctex.js` | Procedural and photo-scanned textures |
 | `src/particles.js`, `src/fx.js` | Smoke, dust, fire, sparks and debris |
-| `src/audio.js` | Synthesised sound effects (WebAudio, no asset files) |
-| `src/music.js` | Generative soundtrack that intensifies with the action |
-| `src/ui.js`, `src/style.css` | Menus, HUD, shop, trophies |
+| `src/audio.js`, `src/music.js` | Synthesised sound effects and generative soundtrack |
+| `src/ui.js`, `src/icons.js`, `src/style.css`, `src/theme.css` | Menus, HUD, shop, trophies |
 | `src/data.js` | Materials, weapons, upgrades, achievements |
-| `src/save.js` | Local save data |
+| `src/save.js`, `src/missions.js` | Local save data and daily missions |
+| `tests/` | Unit, stability and browser smoke tests |
