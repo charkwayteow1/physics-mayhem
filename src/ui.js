@@ -5,12 +5,13 @@ import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey, exportSave, importSave } from './save.js';
+import { iconize } from './icons.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const h = (html) => {
   const t = document.createElement('template');
   t.innerHTML = html.trim();
-  return t.content.firstElementChild;
+  return iconize(t.content.firstElementChild);
 };
 
 export class UI {
@@ -678,7 +679,7 @@ export class UI {
     this.cardBlob = this.momentCard(r).catch(() => null);
     if (r.rampage) return this.showRampageResult(r);
     const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
-    const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
+    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
     const nextBtn = r.daily
       ? `<button class="btn primary" data-act="menu">Main menu</button>`
       : r.passed
@@ -718,7 +719,7 @@ export class UI {
   }
 
   showRampageResult(r) {
-    const ach = r.achievements.map(a => `<div class="ach-got">🏆 ${a.name} <b>+${fmt(a.reward)}🪙</b></div>`).join('');
+    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
     this.openModal(`
       <h2 class="win">TIME'S UP!</h2>
       <div class="big-wave">WAVE ${r.wave}</div>
