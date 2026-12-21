@@ -53,6 +53,7 @@ export class UI {
           <div class="timer hidden"></div>
           <div class="shots"></div>
           <div class="arsenal"></div>
+          <button class="fire-btn hidden" data-act="fire" aria-label="Fire">FIRE</button>
           <button class="finish-btn hidden" data-act="finish">Finish level ▶</button>
           <div class="sandbox-bar hidden">
             <button class="btn small" data-act="sb-rebuild" title="Rebuild (R)">↻ Rebuild</button>
@@ -68,6 +69,7 @@ export class UI {
       this.game.audio.click();
       if (a.dataset.act === 'pause') this.showPause();
       if (a.dataset.act === 'finish') this.game.finishLevel();
+      if (a.dataset.act === 'fire') this.game.onTap();
       if (a.dataset.act === 'fullscreen') this.toggleFullscreen();
       if (a.dataset.act === 'sb-rebuild') this.game.sandboxRebuild();
       if (a.dataset.act === 'sb-pick') { this.game.state = 'paused'; this.showSandbox(); }
@@ -181,13 +183,27 @@ export class UI {
 
   tick(dt) {
     const g = this.game;
+    // Touch: a tap aims, FIRE shoots. The same button splits a cluster bomb in flight.
+    if (this.hud && g.isTouch) {
+      const fire = this.hud.querySelector('.fire-btn');
+      const cluster = g.projectiles.some(p => p.type.id === 'cluster' && !p.split && p.alive);
+      const show = g.state === 'playing' && !g.photo && !g.intro && (g.shotsLeft > 0 || cluster);
+      if (fire.classList.contains('hidden') === show) fire.classList.toggle('hidden', !show);
+      fire.classList.toggle('armed', !!g.aimPoint || cluster);
+      const label = cluster ? 'SPLIT' : 'FIRE';
+      if (fire.textContent !== label) fire.textContent = label;
+    }
     // First-time hint: point at the tower until the player fires once.
     const hint = g.state === 'playing' && !g.intro && g.mode === 'campaign' && g.levelNum <= 2 && g.shotsFired === 0 && g.time > 1.2 && this.save.stats.shots < 3;
     if (hint) {
       if (!this.tapHint) {
-        this.tapHint = h('<div class="tap-hint"><i></i><span>Tap the tower to fire</span></div>');
+        this.tapHint = h('<div class="tap-hint"><i></i><span></span></div>');
         this.floatLayer.appendChild(this.tapHint);
       }
+      const aimed = g.isTouch && g.aimPoint;
+      this.tapHint.classList.toggle('to-fire', !!aimed);
+      this.tapHint.querySelector('span').textContent = !g.isTouch ? 'Point at the tower, click to fire'
+        : aimed ? 'The arc shows where it lands. Press FIRE' : 'Tap the tower to aim';
       const T = g.controls.target.clone();
       T.y = Math.max(0.6, g.levelData.height * 0.45);
       const v = T.project(g.camera);

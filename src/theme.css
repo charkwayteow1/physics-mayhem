@@ -176,3 +176,13 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .combo { top: 150px; }
   .toast-layer { padding-top: 128px; }
 }
+
+/* Touch fire button: tap the scene to aim, press this to shoot */
+.fire-btn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(100% + 14px); width: 84px; height: 84px; border-radius: 50%; pointer-events: auto;
+  border: 2px solid #ffd27a; background: radial-gradient(circle at 50% 38%, #ffb347, #d9661c 70%, #9c3f0e); color: #1d0f04;
+  font: 700 22px/1 'Barlow Condensed', sans-serif; letter-spacing: .1em; box-shadow: 0 6px 18px #0009, inset 0 2px 0 #fff5; opacity: .72;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity .15s, transform .1s; }
+.fire-btn.armed { opacity: 1; box-shadow: 0 0 0 4px #ffb34755, 0 6px 22px #000a, inset 0 2px 0 #fff6; }
+.fire-btn:active { transform: scale(.92); }
+.tap-hint.to-fire i { display: none; }
+@media (max-width: 480px) { .fire-btn { width: 76px; height: 76px; font-size: 20px; } }

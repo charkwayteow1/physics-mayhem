@@ -549,8 +549,9 @@ export class Game {
     if (this.cannon) {
       const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
       const portrait = this.camera.aspect < 1;
-      this.cannon.group.scale.setScalar(portrait ? 0.3 : 0.44);
-      this.cannon.group.position.set(t * this.camera.aspect * (portrait ? 0.62 : 0.7), -t * (portrait ? 0.66 : 0.8), -1.0);
+      // Centred low in the frame, so the barrel visibly points where the shot will go.
+      this.cannon.group.scale.setScalar(portrait ? 0.28 : 0.34);
+      this.cannon.group.position.set(0, -t * (portrait ? 0.68 : 0.86), -1.0);
     }
   }
 
@@ -577,10 +578,13 @@ export class Game {
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       const dt = performance.now() - down.t;
       down = null;
-      if (moved < 10 && dt < 450 && e.button === 0) {
-        this.setPointer(e.clientX, e.clientY);
-        this.onTap();
-      }
+      if (moved >= 10 || e.button !== 0) return;
+      this.setPointer(e.clientX, e.clientY);
+      // Mouse: the aim preview follows the cursor, so a click fires. Touch has no hover:
+      // a tap places the aim (flight path + landing marker) and the FIRE button shoots.
+      // Aiming is harmless, so a slow tap still counts; only a quick click fires.
+      if (e.pointerType !== 'mouse') this.setAimFromTap();
+      else if (dt < 450) this.onTap();
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -618,6 +622,17 @@ export class Game {
     this.pointer.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   }
 
+  setAimFromTap() {
+    if (this.state !== 'playing' || this.photo) return;
+    if (this.projectiles.some(p => p.type.id === 'cluster' && !p.split && p.alive)) return this.onTap();
+    this.aimPoint = null;
+    const aim = this.computeAim();
+    this.aimPoint = aim.target.clone();
+    this.aimHit = aim.hit !== false;
+    this.audio.click();
+    this.ui?.updateHUD(this);
+  }
+
   onTap() {
     if (this.state !== 'playing' || this.photo) return;
     const cl = this.projectiles.find(p => p.type.id === 'cluster' && !p.split && p.alive);
@@ -631,6 +646,7 @@ export class Game {
   // ---------------------------------------------------------------- level management
 
   clearLevel() {
+    this.aimPoint = null;
     this.removeCore();
     this.trick = null;
     this.ghostRec = null;
@@ -980,13 +996,14 @@ export class Game {
     }
     const origin = this.muzzleWorld().addScaledVector(ray.ray.direction, 0.4);
     const type = PROJECTILES.find(p => p.id === this.selected);
-    const target = hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
+    const locked = this.aimPoint && !this.hasHover;
+    const target = locked ? this.aimPoint.clone() : hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
 
     if (type.id === 'meteor') {
       const dir = _v2.copy(target).sub(this.camera.position).setY(0).normalize();
       const o = target.clone().addScaledVector(dir, -14).add(new THREE.Vector3(0, 38, 0));
       const vel = target.clone().sub(o).normalize().multiplyScalar(42);
-      return { origin: o, velocity: vel, target, gScale: 0.6, hit: hits.length > 0 };
+      return { origin: o, velocity: vel, target, gScale: 0.6, hit: locked ? this.aimHit : hits.length > 0 };
     }
 
     const gScale = type.id === 'drill' ? 0.25 : 1;
@@ -1003,7 +1020,7 @@ export class Game {
     else angle = Math.PI / 4;
     const vel = horiz.multiplyScalar(Math.cos(angle) * v);
     vel.y = Math.sin(angle) * v;
-    this.lastAim = { origin, velocity: vel, target, gScale, hit: hits.length > 0 };
+    this.lastAim = { origin, velocity: vel, target, gScale, hit: locked ? this.aimHit : hits.length > 0 };
     return this.lastAim;
   }
 
@@ -2227,7 +2244,7 @@ export class Game {
   }
 
   updateAimPreview() {
-    const show = this.state === 'playing' && this.hasHover && this.shotsLeft > 0 && !this.photo;
+    const show = this.state === 'playing' && (this.hasHover || !!this.aimPoint) && this.shotsLeft > 0 && !this.photo && !this.intro;
     this.reticle.visible = show;
     this.traj.visible = show;
     if (!show) return;
