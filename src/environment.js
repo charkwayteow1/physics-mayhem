@@ -613,6 +613,9 @@ export function rockGeometry(size, seed) {
   g = mergeVertices(g);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
+  let rs = Math.floor(seed * 9301 + 49297) % 233280 || 1;
+  const rnd = () => (rs = (rs * 9301 + 49297) % 233280) / 233280;
+  const cuts = Array.from({ length: 7 }, () => [new THREE.Vector3(rnd() - 0.5, (rnd() - 0.5) * 0.8, rnd() - 0.5).normalize(), 0.72 + rnd() * 0.22]);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
     // Big lumps, then ledges (ridged) and fine chips.
@@ -621,6 +624,8 @@ export function rockGeometry(size, seed) {
       + ridge * ridge * 0.08 + n3(v.x * 14, v.y * 14, v.z * 14 + seed) * 0.03;
     v.multiplyScalar(size * k);
     v.y *= 0.7;
+    // fracture planes: shear off the lumps into flat, angular faces like split stone
+    for (const [n, d] of cuts) { const e = v.dot(n) - d * size; if (e > 0) v.addScaledVector(n, -e * 0.92); }
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();

@@ -192,12 +192,16 @@ export function generatePBR(quality = 'high') {
   sets.gold = build(S / 2, (u, v) => {
     const wear = fbm(u, v, 8, 8, 4, 13);
     const scratch = sstep(0.9, 0.99, ridged(u, v, 4, 3, 19));
+    const brushed = fbm(u, v, 2, 96, 3, 23);
+    const smudge = sstep(0.55, 0.8, fbm(u, v, 3, 3, 4, 29));
     const edge = 1 - sstep(0.03, 0.09, Math.min(u, v, 1 - u, 1 - v));
-    return [1.0, 0.82 - wear * 0.06, 0.45 - wear * 0.1, wear * 0.15 - edge * 0.6 - scratch * 0.1, 0.16 + wear * 0.18 + scratch * 0.15, 1];
+    const k = 0.92 + wear * 0.08 - smudge * 0.12;
+    return [1.0 * k, (0.76 - wear * 0.05) * k, (0.36 - wear * 0.08) * k, wear * 0.12 + brushed * 0.05 - edge * 0.5 - scratch * 0.1,
+      0.12 + brushed * 0.16 + smudge * 0.22 + scratch * 0.15, 1];
   }, {
     normalStrength: 3,
     label: (ctx, s) => {
-      ctx.fillStyle = 'rgba(140,90,0,0.55)';
+      ctx.fillStyle = 'rgba(120,76,0,0.4)';
       ctx.font = `900 ${s * 0.22}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

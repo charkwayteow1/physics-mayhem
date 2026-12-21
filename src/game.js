@@ -78,6 +78,20 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+// Planar UVs chosen per face by its dominant normal axis, like a box mapping. With `size`,
+// each face is stretched to cover the texture once (labels, stencils).
+function planarUV(g, scale, size = null) {
+  const p = g.attributes.position, n = g.attributes.normal;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    const [u, v, su, sv] = ay > ax && ay > az ? [p.getX(i), p.getZ(i), 'x', 'z'] : ax > az ? [p.getZ(i), p.getY(i), 'z', 'y'] : [p.getX(i), p.getY(i), 'x', 'y'];
+    uv[i * 2] = u / (size ? size[su] : scale) + 0.5;
+    uv[i * 2 + 1] = v / (size ? size[sv] : scale) + 0.5;
+  }
+  return new THREE.BufferAttribute(uv, 2);
+}
+
 export class Game {
   constructor(canvas, save, audio) {
     this.canvas = canvas;
@@ -320,7 +334,7 @@ export class Game {
   buildCannon() {
     // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
     const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 2.2, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap, roughnessMap: this.pbr.metal?.ormMap ?? null });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap, roughnessMap: this.pbr.metal?.ormMap ?? null });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
     const barrel = new THREE.Group();
     // Cast-gun profile, breech to muzzle: base ring, first and second reinforces, chase, neck
@@ -368,7 +382,7 @@ export class Game {
     const m = this.cannonMat;
     if (!m) return;
     const S = {
-      iron: { color: 0x56514b, metalness: 0.85, roughness: 0.5, map: null },
+      iron: { color: 0x4f4a45, metalness: 0.85, roughness: 0.5, map: null },
       bronze: { color: 0xb8763e, metalness: 1, roughness: 0.34, map: null },
       chrome: { color: 0xc4c9d0, metalness: 1, roughness: 0.14, map: null },
       camo: { color: 0xffffff, metalness: 0.1, roughness: 0.75, map: this.camoTex ??= makeCamoTexture() },
@@ -423,7 +437,7 @@ export class Game {
     mats.stone = std('stone', { normalScale: new THREE.Vector2(1, 1) });
     // The scanned plate is white paint over rust; tint it toward weathered steel.
     mats.metal = std('metal', P.metal.real ? { color: 0x6c737c, normalScale: new THREE.Vector2(1, 1) } : { normalScale: new THREE.Vector2(0.5, 0.5) });
-    mats.gold = std('gold', { color: 0xffc860, envMapIntensity: 1.8 });
+    mats.gold = std('gold', { color: 0xe6b35c, envMapIntensity: 1.5 });
     mats.tnt = std('tnt', { normalScale: new THREE.Vector2(1.2, 1.2) });
     mats.tile = std('tile', { normalScale: new THREE.Vector2(1.2, 1.2) });
     // Damage cracks: a shared crack map fades in as a block's damage tint deepens.
@@ -553,6 +567,21 @@ export class Game {
           }`);
     };
     this.cliffMat.customProgramCacheKey = () => 'triplanar-cliff';
+    // Island tops: break up the grass tiling with large-scale colour and roughness patches
+    // (dry, lush, worn), and darken toward the rim where the turf thins over the edge.
+    this.groundMat.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vGW;\nvarying vec3 vGL;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xyz; vGL = position;');
+      sh.fragmentShader = `varying vec3 vGW;\nvarying vec3 vGL;
+        float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float gm = gNoise(vGW.xz * 0.11) * 0.65 + gNoise(vGW.xz * 0.37) * 0.35;
+        diffuseColor.rgb *= mix(vec3(1.08, 1.02, 0.86), vec3(0.82, 0.92, 0.84), smoothstep(0.3, 0.75, gm));
+        diffuseColor.rgb *= 0.9 + 0.2 * gNoise(vGW.xz * 1.7);`);
+    };
+    this.groundMat.customProgramCacheKey = () => 'ground-variation';
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -858,16 +887,7 @@ export class Game {
         }
       } else if (shape === 'wedge') {
         g = new ConvexGeometry(wedgePoints(sx, sy, sz).map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-        // planar mapping by dominant normal, like a box
-        const uv = new Float32Array(g.attributes.position.count * 2);
-        const p = g.attributes.position, n = g.attributes.normal;
-        for (let i = 0; i < p.count; i++) {
-          const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-          const [u, v] = ay > ax && ay > az ? [p.getX(i), p.getZ(i)] : ax > az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
-          uv[i * 2] = u / scale + 0.5;
-          uv[i * 2 + 1] = v / scale + 0.5;
-        }
-        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        g.setAttribute('uv', planarUV(g, scale));
       } else if (shape === 'roof') {
         const pts = [
           new THREE.Vector3(-sx / 2, -sy / 2, -sz / 2), new THREE.Vector3(sx / 2, -sy / 2, -sz / 2),
@@ -884,6 +904,15 @@ export class Game {
           uv[i * 2 + 1] = -p.getY(i) * 1.4 / scale;
         }
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      } else if (mat === 'gold') {
+        // Cast ingot: the top face is slightly smaller than the base, like a poured bar.
+        const ix = sx * 0.07, iz = sz * 0.07;
+        const pts = [];
+        for (const y of [-sy / 2, sy / 2]) for (const x of [-1, 1]) for (const z of [-1, 1]) {
+          pts.push(new THREE.Vector3(x * (sx / 2 - (y > 0 ? ix : 0)), y, z * (sz / 2 - (y > 0 ? iz : 0))));
+        }
+        g = new ConvexGeometry(pts);
+        g.setAttribute('uv', planarUV(g, scale, { x: sx, y: sy, z: sz }));
       } else {
         const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
         g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
