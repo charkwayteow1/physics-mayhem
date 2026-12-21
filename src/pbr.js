@@ -12,16 +12,6 @@ function smooth(t) {
   return t * t * (3 - 2 * t);
 }
 
-// Tileable value noise: lattice wraps every `period` cells.
-function vnoise(x, y, period, seed) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const fx = smooth(x - xi), fy = smooth(y - yi);
-  const x0 = ((xi % period) + period) % period, y0 = ((yi % period) + period) % period;
-  const x1 = (x0 + 1) % period, y1 = (y0 + 1) % period;
-  const a = hash2(x0, y0, seed), b = hash2(x1, y0, seed), c = hash2(x0, y1, seed), d = hash2(x1, y1, seed);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-}
-
 // fbm with independent periods per axis so stretched patterns (wood grain) still tile.
 function fbm(u, v, px, py, oct = 5, seed = 1, gain = 0.5) {
   let sum = 0, amp = 1, norm = 0, f = 1;

@@ -1,5 +1,6 @@
 // Procedural sound effects with WebAudio. No asset files needed.
 import { Music } from './music.js';
+import { envelope } from './envelope.js';
 
 export class Audio {
   constructor() {
@@ -143,10 +144,7 @@ export class Audio {
     f.frequency.setValueAtTime(freq, t);
     if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
     f.Q.value = q;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g = envelope(this.ctx, t, gain, dur, attack);
     src.connect(f).connect(g).connect(this.master);
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.05);
@@ -158,10 +156,7 @@ export class Audio {
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g = envelope(this.ctx, t, gain, dur, attack);
     o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + dur + 0.05);

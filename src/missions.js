@@ -1,5 +1,5 @@
 // Daily missions: three fresh goals every day, each paying coins once claimed.
-import { mulberry32, hashString } from './level.js';
+import { mulberry32, hashString } from './rng.js';
 import { todayKey, writeSave } from './save.js';
 
 const TEMPLATES = [

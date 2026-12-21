@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS } from './data.js';
-import { generateLevel, hashString, WEDGE_K } from './level.js';
+import { generateLevel } from './level.js';
+import { hashString } from './rng.js';
+import { makeLensPass, applyGrade } from './lens.js';
+import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
 import { Balloons } from './balloons.js';
@@ -19,20 +20,14 @@ import { Particles } from './particles.js';
 import { generatePBR } from './pbr.js';
 import { loadRealTextures } from './realtex.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
-import { voronoiBox, fractureSeeds, boxUV, shardGeometry, shapePlanes } from './fracture.js';
-import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
 import { writeSave, todayKey } from './save.js';
+import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
+import { buildCannonModel, applyCannonFinish } from './cannon.js';
+import { makeCrackTexture, makeCamoTexture, makeWindowTexture, dotTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
 const _fwd = new THREE.Vector3(0, 0, -1);
-// Corners of a ring-segment block: outer face (+z) full width, inner face narrower.
-function wedgePoints(sx, sy, sz) {
-  const pts = [];
-  for (const y of [-sy / 2, sy / 2]) {
-    pts.push([-sx / 2, y, sz / 2], [sx / 2, y, sz / 2], [-sx / 2 * WEDGE_K, y, -sz / 2], [sx / 2 * WEDGE_K, y, -sz / 2]);
-  }
-  return pts;
-}
 const _white = new THREE.Color(1, 1, 1);
 const _dmg = new THREE.Color(0.3, 0.27, 0.24);
 const _c = new THREE.Color();
@@ -55,8 +50,6 @@ const FRACTURE = {
   glass: { dv: 3.2, pieces: [8, 14], stretch: 1, inner: null },
   ice: { dv: 5.0, pieces: [6, 10], stretch: 1, inner: [1.1, 1.15, 1.2] },
 };
-const TEX_SCALE = { wood: 1.6, stone: 2.2, metal: 2.2, glass: 2, ice: 2, tnt: 1, gold: 1, tile: 1.4 };
-const FACE_UV = { tnt: true, gold: true };
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -67,30 +60,7 @@ const _one = new THREE.Vector3(1, 1, 1);
 const _sc = new THREE.Vector3();
 const _zAxis = new THREE.Vector3(0, 0, 1);
 
-function dotTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.beginPath();
-  g.arc(16, 16, 13, 0, Math.PI * 2);
-  g.fill();
-  return new THREE.CanvasTexture(c);
-}
 
-// Planar UVs chosen per face by its dominant normal axis, like a box mapping. With `size`,
-// each face is stretched to cover the texture once (labels, stencils).
-function planarUV(g, scale, size = null) {
-  const p = g.attributes.position, n = g.attributes.normal;
-  const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) {
-    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-    const [u, v, su, sv] = ay > ax && ay > az ? [p.getX(i), p.getZ(i), 'x', 'z'] : ax > az ? [p.getZ(i), p.getY(i), 'z', 'y'] : [p.getX(i), p.getY(i), 'x', 'y'];
-    uv[i * 2] = u / (size ? size[su] : scale) + 0.5;
-    uv[i * 2 + 1] = v / (size ? size[sv] : scale) + 0.5;
-  }
-  return new THREE.BufferAttribute(uv, 2);
-}
 
 export class Game {
   constructor(canvas, save, audio) {
@@ -207,41 +177,7 @@ export class Game {
     this.dofOn = true;
     composer.addPass(this.dof);
     composer.addPass(new OutputPass());
-    // Camera-lens finish: vignette, faint chromatic fringe at the edges and film grain.
-    this.lens = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 },
-        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 },
-        // Film grade: black point, S-curve contrast, saturation and split toning (cool shadows, warm highlights).
-        black: { value: 0.035 }, curve: { value: 0.35 }, sat: { value: 1.1 }, shadowTint: { value: new THREE.Color(0x0e2a3a) }, highTint: { value: new THREE.Color(0x3a2410) }, split: { value: 0.12 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `
-        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain, waveR, waveS, aspect, black, curve, sat, split; uniform vec3 shadowTint, highTint; uniform vec2 waveC; varying vec2 vUv;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-        void main(){
-          // Blast shockwave: a thin expanding ring that refracts the image like heat haze.
-          vec2 uv = vUv;
-          if (waveS > 0.0) {
-            vec2 w = (vUv - waveC) * vec2(aspect, 1.0);
-            float dist = length(w);
-            float ring = smoothstep(0.06, 0.0, abs(dist - waveR));
-            uv -= normalize(w + 1e-5) / vec2(aspect, 1.0) * ring * waveS * (dist - waveR) * 2.5;
-          }
-          vec2 d = uv - 0.5;
-          float r2 = dot(d, d);
-          vec2 off = d * r2 * fringe;
-          vec3 c = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
-          c = max(c - black, 0.0) / (1.0 - black);
-          c = clamp(c, 0.0, 1.0);
-          c = mix(c, c * c * (3.0 - 2.0 * c), curve);
-          float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = max(mix(vec3(lum), c, sat), 0.0);
-          c += (shadowTint * (1.0 - lum) * (1.0 - lum) + highTint * lum * lum) * split;
-          c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
-          float n = hash(vUv * vec2(1920.0, 1080.0) + fract(time) * 100.0) - 0.5;
-          c += n * grain * (1.0 - c * 0.6);
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-    });
+    this.lens = makeLensPass();
     composer.addPass(this.lens);
     this.composer = composer;
     this.applyQuality();
@@ -250,7 +186,7 @@ export class Game {
   applyQuality() {
     const dpr = window.devicePixelRatio || 1;
     const low = this.lowQuality;
-    this.renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, 1.75));
+    this.renderer.setPixelRatio(low ? Math.min(dpr, 1) : Math.min(dpr, this.isTouch ? 1.5 : 1.75));
     this.renderer.shadowMap.enabled = true;
     if (this.env) {
       const sm = low ? 1024 : this.isTouch ? 2048 : 4096; // phones: a 4K depth map costs a lot of fill rate
@@ -260,6 +196,9 @@ export class Game {
     }
     if (this.gtao) this.gtao.enabled = !low && !(this.isTouch && this.save.settings.quality === 'auto');
     if (this.bloom) this.bloom.enabled = !low;
+    // the cloud sea is full-screen and drawn in layers: phones get the cheaper version
+    this.env?.setLowQuality(low || this.isTouch);
+    for (const m of this.mesaMeshes ?? []) m.material = low ? this.rockMat : this.cliffMat;
     if (this.composer) this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.resize?.();
   }
@@ -332,71 +271,15 @@ export class Game {
   }
 
   buildCannon() {
-    // A bronze cannon barrel held at the bottom right of the view; it tracks the aim and recoils.
-    const g = new THREE.Group();
-    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a443e, metalness: 0.6, roughness: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide, map: this.pbr.iron.map, normalMap: this.pbr.iron.normalMap, roughnessMap: this.pbr.metal?.ormMap ?? null });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1a18, metalness: 0.8, roughness: 0.5 });
-    const barrel = new THREE.Group();
-    // Cast-gun profile, breech to muzzle: base ring, first and second reinforces, chase, neck
-    // astragal and a flared muzzle swell, each step bevelled so the edges catch the light.
-    const prof = [[0, 0.001], [0.012, 0.1], [0.035, 0.15], [0.07, 0.178], [0.1, 0.19], [0.108, 0.2], [0.15, 0.2], [0.158, 0.188], [0.175, 0.188],
-      [0.18, 0.195], [0.195, 0.195], [0.2, 0.184], [0.52, 0.172], [0.526, 0.182], [0.56, 0.182], [0.566, 0.17], [0.6, 0.166], [0.606, 0.172],
-      [0.63, 0.172], [0.636, 0.158], [1.17, 0.122], [1.176, 0.132], [1.2, 0.132], [1.206, 0.122], [1.25, 0.118], [1.31, 0.128], [1.37, 0.148],
-      [1.395, 0.156], [1.42, 0.156], [1.428, 0.146], [1.432, 0.08], [1.425, 0.072]];
-    const lathe = new THREE.LatheGeometry(prof.map(([y, r]) => new THREE.Vector2(r, y)), 72);
-    lathe.rotateX(-Math.PI / 2);
-    this.cannonMat = bronze;
-    this.cannonSkinBase = { map: bronze.map };
-    const part = (geo, x, y, z, mat = bronze) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); barrel.add(m); return m; };
-    part(lathe, 0, 0, 0);
-    // cascabel: neck and knob behind the breech
-    part(new THREE.CylinderGeometry(0.045, 0.06, 0.07, 24).rotateX(Math.PI / 2), 0, 0, 0.03);
-    part(new THREE.SphereGeometry(0.085, 28, 18), 0, 0, 0.1);
-    // trunnions with rimbases, the pivots the barrel was cast with
-    for (const sx of [-1, 1]) {
-      part(new THREE.CylinderGeometry(0.052, 0.052, 0.09, 24).rotateZ(Math.PI / 2), sx * 0.21, -0.02, -0.6);
-      part(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24).rotateZ(Math.PI / 2), sx * 0.172, -0.02, -0.6);
-      // lifting handles ("dolphins") on top of the second reinforce
-      const handle = part(new THREE.TorusGeometry(0.05, 0.014, 10, 24, Math.PI), sx * 0.055, 0.168, -0.72);
-      handle.rotation.y = Math.PI / 2;
-    }
-    // vent field: touch hole boss on top of the breech
-    part(new THREE.CylinderGeometry(0.018, 0.024, 0.03, 16), 0, 0.2, -0.14);
-    // a real bore with depth instead of a painted disc
-    const bore = part(new THREE.CylinderGeometry(0.072, 0.072, 0.5, 24, 1, true).rotateX(Math.PI / 2), 0, 0, -1.18, dark);
-    bore.material = dark.clone(); bore.material.side = THREE.BackSide;
-    part(new THREE.CircleGeometry(0.072, 24), 0, 0, -0.94, dark).rotation.y = Math.PI;
-    g.add(barrel);
-    g.scale.setScalar(0.44);
-    // soft fill so the barrel never reads as a black silhouette against a low sun
-    const fill = new THREE.PointLight(0xfff0e0, 5, 3, 2);
-    fill.position.set(-0.6, 0.8, 0.6);
-    g.add(fill);
-    g.traverse(o => { if (o.isMesh) { o.renderOrder = 5; } });
-    this.camera.add(g);
-    this.cannon = { group: g, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
+    const { group, barrel, mat } = buildCannonModel(this.pbr);
+    this.cannonMat = mat;
+    this.camera.add(group);
+    this.cannon = { group, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
     this.setCannonSkin(this.save.cannonSkin || 'iron');
   }
 
   setCannonSkin(id) {
-    const m = this.cannonMat;
-    if (!m) return;
-    const S = {
-      iron: { color: 0x4f4a45, metalness: 0.85, roughness: 0.5, map: null },
-      bronze: { color: 0xb8763e, metalness: 1, roughness: 0.34, map: null },
-      chrome: { color: 0xc4c9d0, metalness: 1, roughness: 0.14, map: null },
-      camo: { color: 0xffffff, metalness: 0.1, roughness: 0.75, map: this.camoTex ??= makeCamoTexture() },
-      gold: { color: 0xffc860, metalness: 1, roughness: 0.22, map: this.pbr.gold?.map ?? null },
-      magma: { color: 0x2a201c, metalness: 0.3, roughness: 0.8, map: null, emissive: 0xff5a14, emissiveIntensity: 3, emissiveMap: this.crackTex ??= makeCrackTexture() },
-    }[id] || {};
-    m.color.set(S.color ?? 0x4a443e);
-    m.metalness = S.metalness ?? 0.6;
-    m.roughness = S.roughness ?? 0.5;
-    m.map = 'map' in S ? S.map : this.cannonSkinBase.map;
-    m.emissive.set(S.emissive ?? 0x000000);
-    m.emissiveIntensity = S.emissiveIntensity ?? 1;
-    m.emissiveMap = S.emissiveMap ?? null;
-    m.needsUpdate = true;
+    if (this.cannonMat) applyCannonFinish(this.cannonMat, id, { camo: this.camoTex ??= makeCamoTexture(), cracks: this.crackTex ??= makeCrackTexture(), gold: this.pbr.gold?.map });
   }
 
   muzzleWorld() {
@@ -495,93 +378,9 @@ export class Game {
       });
     }
     this.projModels = this.buildProjModels(P);
-    this.groundMat = new THREE.MeshStandardMaterial({ map: P.ground.map, normalMap: P.ground.normalMap, roughnessMap: P.ground.ormMap, roughness: 1, metalness: 0 });
-    this.rockMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1.5, 1.5) });
-    // Cliffs taper to a point, which squeezes lathe UVs into streaks: sample the albedo triplanar
-    // in object space instead (static for the mesas, and it rides along with the drifting rocks).
-    this.rockMat.onBeforeCompile = sh => {
-      sh.vertexShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriP = position; vTriN = normal;');
-      sh.fragmentShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-        vec3 bw = pow(abs(normalize(vTriN)), vec3(4.0)); bw /= dot(bw, vec3(1.0));
-        vec3 tp = vTriP * 0.2;
-        vec4 sampledDiffuseColor = texture2D(map, tp.zy) * bw.x + texture2D(map, tp.xz) * bw.y + texture2D(map, tp.xy) * bw.z;
-        diffuseColor *= sampledDiffuseColor;`);
-    };
-    this.rockMat.customProgramCacheKey = () => 'triplanar-rock';
-
-    // Island cliffs: full triplanar rock (albedo, normals, roughness) with sediment strata, macro
-    // variation that breaks up tiling, darker undersides, and the island's top surface (grass, or
-    // snow on frozen levels) settling onto upward-facing ledges and draping over the rim.
-    this.cliffMat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0 });
-    this.cliffUniforms = { topMap: { value: P.ground.map }, topNor: { value: P.ground.normalMap }, topColor: { value: new THREE.Color(1, 1, 1) }, rockScale: { value: 0.16 } };
-    this.cliffMat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, this.cliffUniforms);
-      sh.vertexShader = 'varying vec3 vTriP;\nvarying vec3 vTriN;\nvarying vec3 vTriW;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvTriP = position; vTriN = normal; vTriW = (modelMatrix * vec4(position, 1.0)).xyz;');
-      const head = `varying vec3 vTriP;\nvarying vec3 vTriN;\nvarying vec3 vTriW;
-        uniform sampler2D topMap, topNor; uniform vec3 topColor; uniform float rockScale;
-        float cHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-        float cNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(mix(cHash(i), cHash(i + vec3(1,0,0)), f.x), mix(cHash(i + vec3(0,1,0)), cHash(i + vec3(1,1,0)), f.x), f.y),
-                     mix(mix(cHash(i + vec3(0,0,1)), cHash(i + vec3(1,0,1)), f.x), mix(cHash(i + vec3(0,1,1)), cHash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        vec3 triW(vec3 n){ vec3 b = pow(abs(n), vec3(6.0)); return b / dot(b, vec3(1.0)); }
-        vec4 tri(sampler2D t, vec3 p, vec3 b){ return texture2D(t, p.zy) * b.x + texture2D(t, p.xz) * b.y + texture2D(t, p.xy) * b.z; }
-        vec3 triN(sampler2D t, vec3 p, vec3 n, vec3 b){
-          vec3 tx = texture2D(t, p.zy).xyz * 2.0 - 1.0, ty = texture2D(t, p.xz).xyz * 2.0 - 1.0, tz = texture2D(t, p.xy).xyz * 2.0 - 1.0;
-          vec3 s = sign(n);
-          vec3 nx = vec3(tx.xy * vec2(s.x, 1.0) + n.zy, abs(tx.z) * n.x);
-          vec3 ny = vec3(ty.xy * vec2(s.y, 1.0) + n.xz, abs(ty.z) * n.y);
-          vec3 nz = vec3(tz.xy * vec2(-s.z, 1.0) + n.xy, abs(tz.z) * n.z);
-          return normalize(nx.zyx * b.x + ny.xzy * b.y + nz.xyz * b.z); }
-        float cliffTop; vec3 cliffWN;
-      `;
-      sh.fragmentShader = head + sh.fragmentShader
-        .replace('#include <map_fragment>', `
-          vec3 gN = normalize(vTriN);
-          vec3 bw = triW(gN);
-          vec3 tp = vTriW * rockScale;
-          vec3 rockC = tri(map, tp, bw).rgb;
-          // macro variation + sediment strata so big cliffs don't show the texture repeating
-          float macro = cNoise(vTriW * 0.06) * 0.6 + cNoise(vTriW * 0.17) * 0.4;
-          rockC *= mix(0.78, 1.18, macro);
-          float strata = sin(vTriP.y * 2.1 + cNoise(vTriW * vec3(0.12, 0.0, 0.12)) * 6.0) * 0.5 + 0.5;
-          rockC *= mix(vec3(1.0), vec3(1.08, 1.0, 0.9), strata * 0.5);
-          // shaded, damp underside
-          rockC *= mix(1.0, 0.62, smoothstep(0.0, -0.7, gN.y));
-          // top cover on ledges and over the rim, broken up with noise
-          float cov = smoothstep(0.42, 0.78, gN.y + (cNoise(vTriW * 0.9) - 0.5) * 0.35);
-          float drape = cNoise(vTriW * vec3(1.6, 0.25, 1.6)) * 1.3 + cNoise(vTriW * vec3(5.0, 0.6, 5.0)) * 0.6;
-          float rim = smoothstep(-0.9 - drape, -0.35 - drape * 0.6, vTriP.y);
-          cliffTop = clamp(max(cov * 0.95, rim), 0.0, 1.0);
-          vec3 topC = tri(topMap, vTriW * 0.33, bw).rgb * topColor;
-          diffuseColor.rgb *= mix(rockC, topC, cliffTop);`)
-        .replace('#include <roughnessmap_fragment>', `
-          float roughnessFactor = roughness * mix(tri(roughnessMap, vTriW * rockScale, triW(normalize(vTriN))).g, 0.95, cliffTop);`)
-        .replace('#include <normal_fragment_maps>', `
-          {
-            vec3 gN2 = normalize(vTriN); vec3 b2 = triW(gN2);
-            vec3 rn = triN(normalMap, vTriW * rockScale, gN2, b2);
-            vec3 tn = triN(topNor, vTriW * 0.33, gN2, b2);
-            vec3 wn = normalize(mix(rn, tn, cliffTop));
-            normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
-          }`);
-    };
-    this.cliffMat.customProgramCacheKey = () => 'triplanar-cliff';
-    // Island tops: break up the grass tiling with large-scale colour and roughness patches
-    // (dry, lush, worn), and darken toward the rim where the turf thins over the edge.
-    this.groundMat.onBeforeCompile = sh => {
-      sh.vertexShader = 'varying vec3 vGW;\nvarying vec3 vGL;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xyz; vGL = position;');
-      sh.fragmentShader = `varying vec3 vGW;\nvarying vec3 vGL;
-        float gHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float gNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
-      ` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        float gm = gNoise(vGW.xz * 0.11) * 0.65 + gNoise(vGW.xz * 0.37) * 0.35;
-        diffuseColor.rgb *= mix(vec3(1.08, 1.02, 0.86), vec3(0.82, 0.92, 0.84), smoothstep(0.3, 0.75, gm));
-        diffuseColor.rgb *= 0.9 + 0.2 * gNoise(vGW.xz * 1.7);`);
-    };
-    this.groundMat.customProgramCacheKey = () => 'ground-variation';
+    this.groundMat = makeGroundMaterial(P);
+    this.rockMat = makeRockMaterial(P);
+    ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P));
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -663,7 +462,7 @@ export class Game {
       // Charred rock with magma glowing through its cracks.
       const magma = new THREE.MeshStandardMaterial({
         color: 0x3a2a22, roughness: 0.95, metalness: 0, map: P.rock.map, normalMap: P.rock.normalMap,
-        emissive: 0xff5a14, emissiveIntensity: 6, emissiveMap: this.crackTex ??= makeCrackTexture(),
+        emissive: 0xff5a14, emissiveIntensity: 6, emissiveMap: this.crackTex,
       });
       const heat = part(new THREE.SphereGeometry(1.08, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
       out.meteor = group(part(g, magma), heat);
@@ -751,7 +550,7 @@ export class Game {
       const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.1;
       const portrait = this.camera.aspect < 1;
       this.cannon.group.scale.setScalar(portrait ? 0.3 : 0.44);
-      this.cannon.group.position.set(t * this.camera.aspect * (portrait ? 0.55 : 0.7), -t * (portrait ? 0.85 : 0.8), -1.0);
+      this.cannon.group.position.set(t * this.camera.aspect * (portrait ? 0.62 : 0.7), -t * (portrait ? 0.66 : 0.8), -1.0);
     }
   }
 
@@ -871,69 +670,7 @@ export class Game {
     this.particles.clear();
   }
 
-  blockGeometry(mat, sx, sy, sz, shape = 'box', uvOff = null) {
-    const key = `${mat}|${shape}|${sx.toFixed(3)}|${sy.toFixed(3)}|${sz.toFixed(3)}` + (uvOff ? `|${uvOff.x.toFixed(2)},${uvOff.y.toFixed(2)},${uvOff.z.toFixed(2)}` : '');
-    let g = this.geoCache.get(key);
-    if (!g) {
-      const scale = TEX_SCALE[mat];
-      if (shape === 'cyl') {
-        const r = sx / 2;
-        g = new THREE.CylinderGeometry(r, r, sy, 28, 1);
-        // wrap texture with grain running up the column
-        const uv = g.attributes.uv, p = g.attributes.position, n = g.attributes.normal;
-        for (let i = 0; i < uv.count; i++) {
-          if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, p.getX(i) / scale + 0.5, p.getZ(i) / scale);
-          else uv.setXY(i, (p.getY(i) + sy / 2) / scale, uv.getX(i) * (Math.PI * sx) / scale);
-        }
-      } else if (shape === 'wedge') {
-        g = new ConvexGeometry(wedgePoints(sx, sy, sz).map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-        g.setAttribute('uv', planarUV(g, scale));
-      } else if (shape === 'roof') {
-        const pts = [
-          new THREE.Vector3(-sx / 2, -sy / 2, -sz / 2), new THREE.Vector3(sx / 2, -sy / 2, -sz / 2),
-          new THREE.Vector3(-sx / 2, -sy / 2, sz / 2), new THREE.Vector3(sx / 2, -sy / 2, sz / 2),
-          new THREE.Vector3(0, sy / 2, 0),
-        ];
-        g = new ConvexGeometry(pts);
-        // tiles run down the slopes
-        const uv = new Float32Array(g.attributes.position.count * 2);
-        const p = g.attributes.position, n = g.attributes.normal;
-        for (let i = 0; i < p.count; i++) {
-          const ax = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
-          uv[i * 2] = (ax ? p.getZ(i) : p.getX(i)) / scale;
-          uv[i * 2 + 1] = -p.getY(i) * 1.4 / scale;
-        }
-        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      } else if (mat === 'gold') {
-        // Cast ingot: the top face is slightly smaller than the base, like a poured bar.
-        const ix = sx * 0.07, iz = sz * 0.07;
-        const pts = [];
-        for (const y of [-sy / 2, sy / 2]) for (const x of [-1, 1]) for (const z of [-1, 1]) {
-          pts.push(new THREE.Vector3(x * (sx / 2 - (y > 0 ? ix : 0)), y, z * (sz / 2 - (y > 0 ? iz : 0))));
-        }
-        g = new ConvexGeometry(pts);
-        g.setAttribute('uv', planarUV(g, scale, { x: sx, y: sy, z: sz }));
-      } else {
-        const r = Math.min(0.035, Math.min(sx, sy, sz) * 0.12);
-        g = new RoundedBoxGeometry(sx, sy, sz, 2, r);
-        boxUV(g, new THREE.Vector3(sx, sy, sz), scale, uvOff, !!FACE_UV[mat]);
-      }
-      if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
-      this.geoCache.set(key, g);
-    }
-    return [key, g];
-  }
 
-  colliderFor(shape, sx, sy, sz) {
-    if (shape === 'cyl') return RAPIER.ColliderDesc.cylinder(sy / 2, sx / 2);
-    if (shape === 'wedge') return RAPIER.ColliderDesc.convexHull(new Float32Array(wedgePoints(sx, sy, sz).flat()));
-    if (shape === 'roof') {
-      return RAPIER.ColliderDesc.convexHull(new Float32Array([
-        -sx / 2, -sy / 2, -sz / 2, sx / 2, -sy / 2, -sz / 2, -sx / 2, -sy / 2, sz / 2, sx / 2, -sy / 2, sz / 2, 0, sy / 2, 0,
-      ]));
-    }
-    return RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2);
-  }
 
   startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null } = {}) {
     if (keep) this.knockedTotal += this.knocked;
@@ -991,7 +728,7 @@ export class Game {
         const c = Math.cos(spec.rot), s = Math.sin(spec.rot);
         uvOff = new THREE.Vector3(c * spec.x - s * spec.z, spec.y, s * spec.x + c * spec.z);
       }
-      const [key, geo] = this.blockGeometry(spec.mat, spec.sx, spec.sy, spec.sz, spec.shape, uvOff);
+      const [key, geo] = blockGeometry(this.geoCache, spec.mat, spec.sx, spec.sy, spec.sz, spec.shape, uvOff);
       if (!groups.has(spec.mat)) groups.set(spec.mat, { geos: new Map(), n: 0, verts: 0, idx: 0 });
       const g = groups.get(spec.mat);
       g.n++;
@@ -1020,7 +757,7 @@ export class Game {
         .setLinearDamping(0.05)
         .setAngularDamping(0.15);
       const body = this.world.createRigidBody(bd);
-      const cd = this.colliderFor(spec.shape, spec.sx, spec.sy, spec.sz)
+      const cd = colliderFor(spec.shape, spec.sx, spec.sy, spec.sz)
         .setDensity(m.density)
         .setFriction(m.friction)
         .setRestitution(m.restitution);
@@ -1102,10 +839,7 @@ export class Game {
   }
 
   applyTheme(t) {
-    if (this.lens) {
-      const u = this.lens.uniforms, g = { black: 0.025, curve: 0.28, sat: 1.08, split: 0.1, ...(t.night ? { sat: 0.95, split: 0.06, black: 0.02 } : {}), ...(t.grade || {}) };
-      for (const k of ['black', 'curve', 'sat', 'split']) u[k].value = g[k];
-    }
+    if (this.lens) applyGrade(this.lens, t);
     this.birds?.setNight(!!t.night);
     this.theme = t;
     this.env.applyTheme(t);
@@ -1162,6 +896,7 @@ export class Game {
     this.cliffUniforms.topMap.value = gset.map; this.cliffUniforms.topNor.value = gset.normalMap;
     this.cliffUniforms.topColor.value.copy(ground.color);
     this.islandMeshes = [];
+    this.mesaMeshes = [];
     islands.forEach((is, k) => {
       const R = is.r;
       const top = new THREE.Mesh(topGeometry(R), ground);
@@ -1169,7 +904,8 @@ export class Game {
       top.receiveShadow = true;
       g.add(top);
       this.islandMeshes.push(top);
-      const side = new THREE.Mesh(mesaGeometry(R, k + 1 + (this.levelNum || 0) * 7), this.cliffMat);
+      const side = new THREE.Mesh(mesaGeometry(R, k + 1 + (this.levelNum || 0) * 7), this.lowQuality ? this.rockMat : this.cliffMat);
+      this.mesaMeshes.push(side);
       side.position.set(is.x, 0, is.z);
       side.castShadow = true;
       side.receiveShadow = true;
@@ -2922,83 +2658,5 @@ export class Game {
   }
 }
 
-// Procedural crack network: branching random walks, white on black.
-function makeCrackTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const x = c.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, 512, 512);
-  x.strokeStyle = '#fff';
-  x.lineCap = 'round';
-  const walk = (px, py, a, len, w, depth) => {
-    x.lineWidth = w;
-    x.beginPath();
-    x.moveTo(px, py);
-    for (let i = 0; i < len; i++) {
-      a += (Math.random() - 0.5) * 0.7;
-      px += Math.cos(a) * 6; py += Math.sin(a) * 6;
-      x.lineTo(px, py);
-      if (depth < 3 && Math.random() < 0.06) walk(px, py, a + (Math.random() < 0.5 ? 1 : -1) * (0.6 + Math.random() * 0.6), len * 0.5, w * 0.6, depth + 1);
-    }
-    x.stroke();
-  };
-  for (let i = 0; i < 9; i++) walk(Math.random() * 512, Math.random() * 512, Math.random() * Math.PI * 2, 30 + Math.random() * 40, 2.6, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
-}
 
-function makeCamoTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const cols = ['#4b5a2e', '#2f3a1c', '#6d6a3a', '#1f2614'];
-  x.fillStyle = cols[0];
-  x.fillRect(0, 0, 256, 256);
-  // Soft-edged blobs, drawn wrapped so the pattern tiles around the barrel.
-  for (let layer = 1; layer < cols.length; layer++) {
-    x.fillStyle = cols[layer];
-    for (let i = 0; i < 9; i++) {
-      const cx = Math.random() * 256, cy = Math.random() * 256, r = 14 + Math.random() * 26;
-      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
-        x.beginPath();
-        for (let k = 0; k <= 12; k++) {
-          const a = (k / 12) * Math.PI * 2, rr = r * (0.7 + Math.random() * 0.5);
-          x.lineTo(cx + ox + Math.cos(a) * rr * 1.6, cy + oy + Math.sin(a) * rr);
-        }
-        x.fill();
-      }
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
 
-// Night windows: mullioned panes, some lit warm, some dim, a few dark.
-function makeWindowTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, 256, 256);
-  const n = 4, cell = 256 / n, frame = 7;
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      const r = Math.random();
-      const lit = r < 0.28 ? 0.04 : r < 0.5 ? 0.35 + Math.random() * 0.2 : 0.75 + Math.random() * 0.25;
-      const g = x.createRadialGradient(i * cell + cell / 2, j * cell + cell * 0.6, 2, i * cell + cell / 2, j * cell + cell / 2, cell * 0.8);
-      const v = Math.round(lit * 255), v2 = Math.round(lit * 150);
-      g.addColorStop(0, `rgb(${v},${v},${v})`);
-      g.addColorStop(1, `rgb(${v2},${v2},${v2})`);
-      x.fillStyle = g;
-      x.fillRect(i * cell + frame, j * cell + frame, cell - frame * 2, cell - frame * 2);
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}

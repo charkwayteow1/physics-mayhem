@@ -162,3 +162,17 @@ body:has(.modal-bg.in) .toast-layer { visibility: hidden; }
 body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .modal { background: rgba(16,17,19,.97); }
 @media (max-width: 420px) { .ach-list { grid-template-columns: 1fr; } }
+
+/* Phones in portrait: the progress bar gets its own full-width row under the top bar
+   instead of being squeezed between the level tag and the score. */
+@media (max-width: 480px) {
+  .hud-top { flex-wrap: wrap; row-gap: 6px; }
+  .progress-wrap { order: 3; flex: 1 1 100%; max-width: none; padding: 0 4px; }
+  .progress { height: 10px; }
+  .progress .mark { top: -4px; height: 18px; }
+  .progress .mark::after { top: 16px; font-size: 11px; }
+  .progress-label { margin-top: 14px; overflow: visible; }
+  .wind { top: calc(100% + 76px); }
+  .combo { top: 150px; }
+  .toast-layer { padding-top: 128px; }
+}

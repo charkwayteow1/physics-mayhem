@@ -1,7 +1,7 @@
 // Line icons (24px grid, drawn with currentColor) that replace emoji in the interface.
 const S = (body, fill = false) => `<svg class="ic${fill ? ' fill' : ''}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 
-export const ICONS = {
+const ICONS = {
   coin: S('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.6 9.6c.5-.9 1.4-1.3 2.4-1.3 1.5 0 2.5.8 2.5 1.9 0 2.6-5 1.4-5 4 0 1.1 1.1 1.9 2.5 1.9 1 0 2-.4 2.5-1.3"/>'),
   trophy: S('<path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3M8.5 20h7M9.5 17h5v3h-5z"/>'),
   star: S('<path d="M12 3.2l2.6 5.5 6 .8-4.4 4.1 1.1 5.9L12 16.6l-5.3 2.9 1.1-5.9-4.4-4.1 6-.8z"/>', true),

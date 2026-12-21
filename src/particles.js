@@ -1,11 +1,12 @@
 // Soft billboard particles (dust, smoke, fire, sparks) rendered as one Points draw call per blend mode.
 import * as THREE from 'three';
+import { mulberry32 } from './rng.js';
 
 // Puff texture, built as data: R = billowy density, G = fractal detail noise used for erosion
 // and flame flicker. Smoke dissolves into wisps as it ages instead of just fading out.
 function puffTexture() {
   const S = 128, data = new Uint8Array(S * S * 4);
-  const rnd = (() => { let s = 1234567; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const rnd = mulberry32(1234567);
   const G = 16, grid = Array.from({ length: G * G }, rnd);
   const vn = (x, y) => { // tileable value noise on a G x G lattice
     const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;

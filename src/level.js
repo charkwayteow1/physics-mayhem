@@ -1,24 +1,6 @@
 // Procedural level generation. Every level number maps to the same layout (seeded).
 
-export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function hashString(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+import { mulberry32, hashString } from './rng.js';
 
 const GAP = 0.002;
 // Inner/outer width ratio of a 'wedge' ring segment (see roundTower).
@@ -453,7 +435,7 @@ function skyscraper(b, opts) {
 
 // ---- Level composition
 
-export function paletteFor(level, rng) {
+function paletteFor(level, rng) {
   const sprinkle = [];
   // Keep walls mostly one material, like real buildings; a patchwork of odd blocks reads as toy bricks.
   if (level >= 2) sprinkle.push(['tnt', Math.min(0.07, 0.03 + level * 0.0015)]);
@@ -469,7 +451,7 @@ export function paletteFor(level, rng) {
   return { sprinkle, primary: () => primaries[Math.floor(rng() * primaries.length)] };
 }
 
-export function buildStructure(type, rng, palette, difficulty) {
+function buildStructure(type, rng, palette, difficulty) {
   const b = new Builder(rng, palette);
   const d = difficulty; // 0..1
   const mat = palette.primary();

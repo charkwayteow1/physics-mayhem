@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mulberry32 } from './rng.js';
+import { NOISE2 } from './glsl.js';
 import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 
 export const THEMES = [
@@ -180,17 +182,18 @@ export class Environment {
         uniform float time; uniform vec3 sunDir; uniform vec3 cloudColor; uniform vec3 shadowColor; uniform vec3 sunColor; uniform float density;
         varying vec3 vW;
         #include <fog_pars_fragment>
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++){ s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+        ${NOISE2}
         // Cumulus field: domain-warped fbm for the big masses, billowed octaves for cauliflower tops.
         float field(vec2 p, float detail){
-          vec2 q = vec2(fbm(p * 0.7 + 3.1), fbm(p * 0.7 + 8.3));
-          float base = fbm(p + q * 1.4);
+          #ifdef CLOUD_LOW
+            return fbm2(p);
+          #else
+          vec2 q = vec2(fbm2(p * 0.7 + 3.1), fbm2(p * 0.7 + 8.3));
+          float base = fbm2(p + q * 1.4);
           float b = 0.0, a = 0.5; vec2 r = p * 3.1 + q;
-          for (int i = 0; i < 3; i++){ b += a * (1.0 - abs(noise(r) * 2.0 - 1.0)); r = r * 2.1 + 5.7; a *= 0.5; }
+          for (int i = 0; i < 3; i++){ b += a * (1.0 - abs(noise2(r) * 2.0 - 1.0)); r = r * 2.1 + 5.7; a *= 0.5; }
           return base + (b - 0.45) * 0.16 * detail;
+          #endif
         }
         void main() {
           vec2 p = vW.xz * 0.012 + vec2(time * 0.004, time * 0.002);
@@ -232,6 +235,17 @@ export class Environment {
       this.scene.add(mesh);
       this.clouds.push(mesh);
     }
+  }
+
+  // Phones and low quality: plain fbm clouds (no domain warp or billows) and two layers, not three.
+  setLowQuality(low) {
+    this.clouds.forEach((c, i) => {
+      if (!!c.material.defines.CLOUD_LOW !== low) {
+        if (low) c.material.defines.CLOUD_LOW = 1; else delete c.material.defines.CLOUD_LOW;
+        c.material.needsUpdate = true;
+      }
+      c.visible = !(low && i === 1);
+    });
   }
 
   applyTheme(t) {
@@ -613,8 +627,7 @@ export function rockGeometry(size, seed) {
   g = mergeVertices(g);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
-  let rs = Math.floor(seed * 9301 + 49297) % 233280 || 1;
-  const rnd = () => (rs = (rs * 9301 + 49297) % 233280) / 233280;
+  const rnd = mulberry32(Math.floor(seed * 1000));
   const cuts = Array.from({ length: 7 }, () => [new THREE.Vector3(rnd() - 0.5, (rnd() - 0.5) * 0.8, rnd() - 0.5).normalize(), 0.72 + rnd() * 0.22]);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();

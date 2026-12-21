@@ -1,6 +1,7 @@
 // Generative soundtrack: warm pads, a drifting arpeggio and bass, with drums that swell in when
 // the action heats up (explosions, big combos) and fade back out when things calm down.
 // Everything is synthesised on the fly, so there are no audio files to download.
+import { envelope } from './envelope.js';
 
 const STEP = 60 / 84 / 2; // eighth notes at 84 BPM
 const LOOKAHEAD = 0.4;
@@ -122,10 +123,7 @@ export class Music {
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
     f.frequency.value = cutoff;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g = envelope(ctx, t, gain, dur, attack);
     o.connect(f).connect(g);
     g.connect(this.bus);
     if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(this.verb); }
@@ -156,9 +154,7 @@ export class Music {
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(130, t);
     o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    const g = envelope(ctx, t, gain, 0.32);
     o.connect(g).connect(this.bus);
     o.start(t);
     o.stop(t + 0.35);
@@ -171,9 +167,7 @@ export class Music {
     const f = ctx.createBiquadFilter();
     f.type = type;
     f.frequency.value = freq;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g = envelope(ctx, t, gain, dur);
     src.connect(f).connect(g).connect(this.bus);
     if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(this.verb); }
     src.start(t, Math.random());
