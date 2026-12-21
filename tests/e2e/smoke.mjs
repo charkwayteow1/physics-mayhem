@@ -34,7 +34,7 @@ async function open(viewport) {
   for (let i = 0; ; i++) {
     try { await page.goto(BASE, { waitUntil: 'load' }); break; } catch (e) { if (i > 10) throw e; await sleep(500); }
   }
-  await page.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 90000 });
+  await page.waitForFunction(() => window.__game?.state === 'menu', null, { timeout: 180000 });
   const ev = (f, a) => page.evaluate(f, a);
   const waitIntro = async () => { for (let i = 0; i < 60 && await ev(() => !!window.__game.intro); i++) await sleep(250); await ev(() => { window.__game.intro = null; }); };
   return { page, errors, ev, waitIntro };
@@ -43,7 +43,7 @@ async function open(viewport) {
 try {
   // Desktop: menus, a level with every weapon, results, rampage, daily, sandbox.
   {
-    const { errors, ev, waitIntro } = await open({ width: 1280, height: 720 });
+    const { page, errors, ev, waitIntro } = await open({ width: 1280, height: 720 });
     await ev(() => { const g = window.__game; g.save.seenTutorial = true; g.save.level = 30; g.save.coins = 99999; for (const p of ['wrecker', 'bomb', 'cluster', 'drill', 'singularity', 'meteor']) g.save.unlocked[p] = true; g.ui.showMenu(); });
     for (const act of ['levels', 'shop', 'trophies', 'settings', 'menu']) { await ev(a => window.__game.ui.handle(a, {}), act); await sleep(200); }
     const before = await ev(() => window.__game.save.upgrades.rank || 0);
@@ -79,6 +79,7 @@ try {
     assert.ok(await ev(() => window.__game.totalBlocks > 0), 'sandbox builds a structure');
     assert.deepEqual(errors, [], 'desktop run had page errors');
     console.log('desktop flows: ok');
+    await page.close(); // stop its render loop so the phone run gets the whole CPU
   }
   // Phone portrait: boot, tutorial, play, results, shop.
   {
