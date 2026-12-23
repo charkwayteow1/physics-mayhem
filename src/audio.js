@@ -267,6 +267,14 @@ export class Audio {
     [392, 330, 262].forEach((f, i) => this._tone(f, 0.4, { type: 'triangle', gain: 0.15, delay: i * 0.18 }));
   }
 
+  // Propeller bomber passing overhead: a rough low drone that swells and fades.
+  flyover(dur = 2.4) {
+    if (!this.ok) return;
+    this._tone(78, dur, { type: 'sawtooth', gain: 0.12, endFreq: 62, attack: dur * 0.45 });
+    this._tone(156, dur, { type: 'square', gain: 0.04, endFreq: 120, attack: dur * 0.45 });
+    this._noise(dur, { type: 'lowpass', freq: 500, endFreq: 260, gain: 0.2, attack: dur * 0.45 });
+  }
+
   whoosh() {
     if (!this.ok) return;
     this._noise(0.6, { type: 'bandpass', freq: 300, endFreq: 3000, q: 3, gain: 0.25, attack: 0.3 });

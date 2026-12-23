@@ -666,6 +666,7 @@ export class Game {
   // ---------------------------------------------------------------- level management
 
   clearLevel() {
+    if (this.bomber) { this.scene.remove(this.bomber.mesh); this.bomber = null; }
     this.frenzyT = 0;
     this.aimPoint = null;
     this.airDrops = [];
@@ -1160,13 +1161,54 @@ export class Game {
     }
     this.lastShotT = this.time;
     this.endTimer = 0;
-    this.audio.whoosh();
+    this.audio.flyover();
     this.mission('special');
     this.ui?.banner('AIRSTRIKE INBOUND');
+    // A bomber crosses overhead along the bombing line, timed so it is above each drop point.
+    if (!this.bomberModel) this.bomberModel = this.buildBomber();
+    const plane = this.bomberModel.clone();
+    const speed = 1.8 / 0.16; // drop spacing / drop interval
+    const start = target.clone().addScaledVector(fwd, -2 * 1.8 - speed * 0.5).setY(target.y + 15);
+    plane.position.copy(start);
+    plane.lookAt(start.clone().add(fwd));
+    this.scene.add(plane);
+    this.bomber = { mesh: plane, vel: fwd.clone().multiplyScalar(speed), t: 0 };
     this.ui?.updateHUD(this);
   }
 
+  buildBomber() {
+    const g = new THREE.Group();
+    const m = new THREE.MeshStandardMaterial({ color: 0x3f4632, roughness: 0.7, metalness: 0.3 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1f18, roughness: 0.8 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 4.2, 6, 12), m);
+    body.rotation.x = Math.PI / 2;
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(9, 0.14, 1.3), m);
+    wing.position.set(0, 0, 0.3);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 0.7), m);
+    tail.position.set(0, 0.1, -2.3);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 0.8), m);
+    fin.position.set(0, 0.6, -2.4);
+    g.add(body, wing, tail, fin);
+    for (const x of [-2.4, -1.2, 1.2, 2.4]) {
+      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.1, 10), dark);
+      eng.rotation.x = Math.PI / 2;
+      eng.position.set(x, -0.1, 0.8);
+      g.add(eng);
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
+
+  updateBomber(dt) {
+    const B = this.bomber;
+    if (!B) return;
+    B.t += dt;
+    B.mesh.position.addScaledVector(B.vel, dt);
+    if (B.t > 3) { this.scene.remove(B.mesh); this.bomber = null; }
+  }
+
   updateAirDrops(dt) {
+    this.updateBomber(dt);
     if (!this.airDrops?.length) return;
     for (let i = this.airDrops.length - 1; i >= 0; i--) {
       const d = this.airDrops[i];
@@ -1174,8 +1216,8 @@ export class Game {
       if (d.t > 0) continue;
       this.airDrops.splice(i, 1);
       const type = PROJECTILES.find(p => p.id === 'airstrike');
-      const o = d.at.clone().add(new THREE.Vector3(0, 26, 0));
-      const p = this.spawnProjectile({ ...type, id: 'bomb' }, o, new THREE.Vector3(0, -24, 0), 1, { noSpin: true, aerial: true });
+      const o = d.at.clone().add(new THREE.Vector3(0, 14, 0));
+      const p = this.spawnProjectile({ ...type, id: 'bomb' }, o, new THREE.Vector3(0, -14, 0), 1, { noSpin: true, aerial: true });
       // Swap the round bomb for the finned aerial model.
       this.scene.remove(p.mesh);
       p.mesh = this.projModels.airstrike.clone();
