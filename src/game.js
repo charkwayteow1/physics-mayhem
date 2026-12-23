@@ -9,9 +9,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS, TRAILS, careerOf, careerReward } from './data.js';
-import { generateLevel, ONE_SHOT_KINDS } from './level.js';
+import { generateLevel, ONE_SHOT_KINDS, GAUNTLET_TWISTS } from './level.js';
 import { Airstrike } from './airstrike.js';
-import { hashString } from './rng.js';
+import { hashString, mulberry32 } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
 import { FX } from './fx.js';
@@ -746,7 +746,8 @@ export class Game {
       seed = hashString(`gauntlet-${weekKey()}-${round}`);
       genLevel = 10 + round * 7;
     }
-    const L = generateLevel(genLevel, { seed, daily, only });
+    const twist = gauntlet ? GAUNTLET_TWISTS[Math.floor(mulberry32(hashString('twist-' + weekKey()))() * GAUNTLET_TWISTS.length)] : null;
+    const L = generateLevel(genLevel, { seed, daily, only, twist });
     if (gauntlet) L.themeIdx = (hashString(weekKey()) + round) % THEMES.length;
     if (oneshot) {
       L.themeIdx = (round - 1) % THEMES.length;

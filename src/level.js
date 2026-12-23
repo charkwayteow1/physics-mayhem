@@ -633,7 +633,10 @@ export const SANDBOX_KINDS = [
   { id: 'barrels', name: 'Barrel stack', icon: '🛢️' },
 ];
 
-export function generateLevel(level, { seed = null, daily = false, only = null } = {}) {
+// The Weekly Gauntlet's twist: one per week, applied to all five of its levels.
+export const GAUNTLET_TWISTS = ['moon', 'powder', 'glass', 'gale', 'gold', 'rubber', 'bullet'];
+
+export function generateLevel(level, { seed = null, daily = false, only = null, twist = null } = {}) {
   const rng = mulberry32(seed ?? hashString('mayhem-level-' + level));
   const boss = !daily && !only && level % 10 === 0;
   const difficulty = Math.min(1, level / 45);
@@ -646,6 +649,7 @@ export function generateLevel(level, { seed = null, daily = false, only = null }
   if (!daily && !only && !boss && level >= 7 && level % 7 === 0) {
     modifier = MODIFIERS[Math.floor(level / 7) % MODIFIERS.length].id;
   }
+  if (twist) modifier = twist;
   if (modifier) {
     if (modifier === 'glass') palette.primary = () => (rng() < 0.85 ? 'glass' : 'ice');
     if (modifier === 'powder') palette.sprinkle.unshift(['tnt', 0.35]);
