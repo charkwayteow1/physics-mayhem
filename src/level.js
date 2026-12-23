@@ -606,6 +606,9 @@ export const MODIFIERS = [
   { id: 'bullet', name: 'BULLET TIME', desc: 'The whole world moves in slow motion. Savour every collapse.' },
 ];
 
+// Single structures that make a fair one-cannonball puzzle.
+export const ONE_SHOT_KINDS = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse', 'pagoda', 'roundtower', 'cards', 'dominoes', 'watertower', 'obelisk', 'clocktower', 'barrels'];
+
 export const SANDBOX_KINDS = [
   { id: 'city', name: 'Mega city', icon: '🌆' },
   { id: 'castle', name: 'Castle', icon: '🏰' },

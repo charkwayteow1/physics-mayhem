@@ -67,6 +67,8 @@ export const ACHIEVEMENTS = [
   { id: 'paint', name: 'Fresh Paint', desc: 'Equip a new cannon finish', reward: 250, check: s => (s.cannonSkin || 'iron') !== 'iron' },
   { id: 'pyro', name: 'Pyromaniac', desc: 'Burn 100 blocks to ash', reward: 1200, prog: s => [s.stats.burned || 0, 100], check: s => (s.stats.burned || 0) >= 100 },
   { id: 'cores', name: 'Core Breaker', desc: 'Destroy 5 boss reactor cores', reward: 2500, prog: s => [s.stats.cores || 0, 5], check: s => (s.stats.cores || 0) >= 5 },
+  { id: 'sniper5', name: 'Steady Hand', desc: 'Reach a streak of 5 in One Shot', reward: 800, prog: s => [s.oneshotMode?.best || 0, 5], check: s => (s.oneshotMode?.best || 0) >= 5 },
+  { id: 'sniper15', name: 'Sharpshooter', desc: 'Reach a streak of 15 in One Shot', reward: 4000, prog: s => [s.oneshotMode?.best || 0, 15], check: s => (s.oneshotMode?.best || 0) >= 15 },
   { id: 'aurora', name: 'Northern Lights', desc: 'Clear a level in the Aurora', reward: 1500, prog: s => [s.stats.auroras || 0, 1], check: s => (s.stats.auroras || 0) >= 1 },
   { id: 'bombsaway', name: 'Bombs Away', desc: 'Call in 5 airstrikes', reward: 1500, prog: s => [s.stats.airstrikes || 0, 5], check: s => (s.stats.airstrikes || 0) >= 5 },
   { id: 'warped', name: 'Warped Reality', desc: 'Clear a Rubber Rounds or Bullet Time level', reward: 700, prog: s => [s.stats.newTwists || 0, 1], check: s => (s.stats.newTwists || 0) >= 1 },

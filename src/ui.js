@@ -114,7 +114,8 @@ export class UI {
     q('.progress-wrap').classList.toggle('hidden', sb);
     q('.sandbox-bar').classList.toggle('hidden', !sb);
     q('.sandbox-bar [data-act="sb-slow"]').classList.toggle('on', !!game.sandboxSlow);
-    q('.lvl').textContent = sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
+    const os = game.mode === 'oneshot';
+    q('.lvl').textContent = os ? `ONE SHOT · ROUND ${game.round}` : sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
     const mod = MODIFIERS.find(m => m.id === L.modifier);
     q('.wind').classList.toggle('hidden', !game.wind);
     if (game.wind) q('.w-val').textContent = `${Math.round(Math.hypot(game.wind.x, game.wind.z) * 6)} km/h`;
@@ -321,8 +322,9 @@ export class UI {
     switch (act) {
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
       case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
-      case 'retry': this.closeModal(); g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'retry': this.closeModal(); g.mode === 'oneshot' ? g.startLevel(0, { oneshot: true, round: 1 }) : g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
       case 'rampage': this.closeModal(); g.startLevel(0, { rampage: true, wave: 1 }); break;
+      case 'oneshot': this.closeModal(); g.startLevel(0, { oneshot: true, round: 1 }); break;
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
       case 'sandbox': this.showSandbox(); break;
       case 'missions': this.showMissions(); break;
@@ -421,6 +423,7 @@ export class UI {
         <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
         <div>🗼 <b>New structures</b>: water towers, obelisks, clock towers and barrel stacks.</div>
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
+        <div>🎯 <b>One Shot mode</b>: one cannonball per round. Clear it and the next one gets harder. How long can your streak go?</div>
         <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
         <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
       </div>
@@ -451,6 +454,9 @@ export class UI {
       ${s.level >= 5
         ? `<button class="btn rampage" data-act="rampage">⚡ RAMPAGE <small>${s.rampage.best ? `best ${fmt(s.rampage.best)} · wave ${s.rampage.bestWave}` : 'beat the clock, endless waves'}</small></button>`
         : `<button class="btn" disabled>🔒 Rampage unlocks at level 5</button>`}
+      ${s.level >= 4
+        ? `<button class="btn oneshot" data-act="oneshot">🎯 ONE SHOT <small>${s.oneshotMode?.best ? `best streak ${s.oneshotMode.best}` : 'one cannonball per round, how far can you go?'}</small></button>`
+        : `<button class="btn" disabled>🔒 One Shot unlocks at level 4</button>`}
       ${s.level >= 3
         ? `<button class="btn sandbox" data-act="sandbox">🧪 SANDBOX <small>infinite ammo, pick what to wreck</small></button>`
         : `<button class="btn" disabled>🔒 Sandbox unlocks at level 3</button>`}
@@ -705,11 +711,37 @@ export class UI {
     return `<div class="star-nudge ${short <= 8 ? 'close' : ''}">${ord} star at ${Math.round(need * 100)}%: ${short <= 8 ? `only ${short}% short!` : `${short}% to go`}</div>`;
   }
 
+  showOneShotResult(r) {
+    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
+    const best = this.save.oneshotMode || { best: 0, bestScore: 0 };
+    this.openModal(`
+      <h2 class="lose">STREAK OVER</h2>
+      <div class="big-wave">${r.streak} ROUND${r.streak === 1 ? '' : 'S'}</div>
+      <div class="star-nudge ${r.target - r.pct <= 0.08 ? 'close' : ''}">Needed ${Math.round(r.target * 100)}%, you got ${Math.floor(r.pct * 100)}%</div>
+      ${this.momentHtml()}
+      <div class="result-rows">
+        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
+        <div><span>Best streak</span><b>${best.best}</b></div>
+        <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
+      </div>
+      ${ach}
+      <button class="btn primary huge" data-act="oneshot">One more go 🎯</button>
+      <div class="row">
+        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
+        <button class="btn" data-act="share">📣 Share</button>
+        <button class="btn ghost" data-act="menu">Menu</button>
+      </div>
+    `, 'result');
+    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
   showResult(r) {
     this.lastResult = r;
     // Build the share card now so tapping Share can call navigator.share straight away.
     this.cardBlob = this.momentCard(r).catch(() => null);
     if (r.rampage) return this.showRampageResult(r);
+    if (r.oneshot) return this.showOneShotResult(r);
     const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
     const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
     const nextBtn = r.daily

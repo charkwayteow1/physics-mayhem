@@ -17,6 +17,7 @@ function defaults() {
     },
     daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
     rampage: { best: 0, bestWave: 0 },
+    oneshotMode: { best: 0, bestScore: 0 },
     missions: { date: '', list: [] },
     chest: { stars: 0, ready: 0, opened: 0 },
     supply: { next: 0 },

@@ -137,11 +137,12 @@ html, body { background: #0c0c0d; }
 .streak { color: var(--accent2); letter-spacing: .04em; }
 
 /* Mode buttons: same language as everything else, told apart by an accent stripe, not a gradient */
-.btn.rampage, .btn.sandbox { background: rgba(255,255,255,.04); border: 1px solid var(--line2); color: #e6e4dc; box-shadow: inset 3px 0 0 var(--accent2);
+.btn.rampage, .btn.sandbox, .btn.oneshot { display: flex; background: rgba(255,255,255,.04); border: 1px solid var(--line2); color: #e6e4dc; box-shadow: inset 3px 0 0 var(--accent2);
   font-weight: 700; flex-direction: column; gap: 1px; }
 .btn.sandbox { box-shadow: inset 3px 0 0 var(--good); }
-.btn.rampage:hover, .btn.sandbox:hover { background: rgba(255,255,255,.09); }
-.btn.rampage small, .btn.sandbox small { font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: .01em; font-weight: 500; color: var(--muted); opacity: 1; font-size: 12px; }
+.btn.oneshot { box-shadow: inset 3px 0 0 #4fb6ff; }
+.btn.rampage:hover, .btn.sandbox:hover, .btn.oneshot:hover { background: rgba(255,255,255,.09); }
+.btn.rampage small, .btn.sandbox small, .btn.oneshot small { font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: .01em; font-weight: 500; color: var(--muted); opacity: 1; font-size: 12px; }
 .sandbox-bar .btn { background: var(--bg); }
 .sandbox-bar .btn.on { background: var(--good); color: #0f1a09; }
 

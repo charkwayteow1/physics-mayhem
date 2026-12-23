@@ -9,7 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS } from './data.js';
-import { generateLevel } from './level.js';
+import { generateLevel, ONE_SHOT_KINDS } from './level.js';
 import { hashString } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
@@ -710,7 +710,7 @@ export class Game {
 
 
 
-  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null } = {}) {
+  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null, oneshot = false, round = 1 } = {}) {
     if (keep) this.knockedTotal += this.knocked;
     if (this.chase) this.endChase(true);
     if (this.photo) this.setPhoto(false);
@@ -725,10 +725,23 @@ export class Game {
       seed = (Math.random() * 1e9) | 0;
       genLevel = sandbox === 'city' ? 50 : 40;
     }
-    const L = generateLevel(genLevel, { seed, daily, only: sandbox === 'city' ? null : sandbox });
+    let only = sandbox === 'city' ? null : sandbox;
+    if (oneshot) {
+      // One Shot: a single structure, one cannonball, and a target that creeps up each round.
+      seed = (Math.random() * 1e9) | 0;
+      genLevel = Math.min(55, 8 + round * 3);
+      only = ONE_SHOT_KINDS[Math.floor(Math.random() * ONE_SHOT_KINDS.length)];
+    }
+    const L = generateLevel(genLevel, { seed, daily, only });
+    if (oneshot) {
+      L.themeIdx = (round - 1) % THEMES.length;
+      L.target = Math.min(0.6, 0.3 + (round - 1) * 0.025);
+      L.stars = [L.target, Math.min(0.95, L.target + 0.2), Math.min(0.99, L.target + 0.35)];
+    }
     if (rampage) L.themeIdx = (wave - 1) % THEMES.length;
     if (sandbox) L.themeIdx = themeIdx ?? Math.floor(Math.random() * THEMES.length);
-    this.mode = rampage ? 'rampage' : sandbox ? 'sandbox' : daily ? 'daily' : 'campaign';
+    this.mode = rampage ? 'rampage' : sandbox ? 'sandbox' : oneshot ? 'oneshot' : daily ? 'daily' : 'campaign';
+    this.round = round;
     this.sandboxKind = sandbox;
     this.wave = wave;
     this.levelData = L;
@@ -811,12 +824,12 @@ export class Game {
     // Player loadout
     const up = this.save.upgrades;
     const endless = rampage || sandbox;
-    this.shotsLeft = endless ? Infinity : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
+    this.shotsLeft = endless ? Infinity : oneshot ? 1 : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
     if (L.modifier === 'giant' && !endless) this.shotsLeft = Math.max(3, this.shotsLeft);
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] ? (sandbox ? Infinity : rampage ? 1 : p.charges + (up.charges || 0)) : 0;
+      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] && !oneshot ? (sandbox ? Infinity : rampage ? 1 : p.charges + (up.charges || 0)) : 0;
     }
     if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
@@ -2445,6 +2458,7 @@ export class Game {
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.6;
     if (this.mode === 'rampage') return this.finishRampage();
+    if (this.mode === 'oneshot') return this.finishOneShot(pct);
     const passed = pct >= L.target;
     let stars = 0;
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
@@ -2572,6 +2586,43 @@ export class Game {
     this.ui?.showResult({
       rampage: true, passed: true, stars: 0, pct: 0, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
       bestCombo: this.bestCombo, wave: this.wave, achievements: ach,
+    });
+  }
+
+  finishOneShot(pct) {
+    const L = this.levelData;
+    if (pct >= L.target) {
+      const bonus = 300 * this.round + (pct >= L.stars[2] ? 500 : pct >= L.stars[1] ? 200 : 0);
+      this.score += bonus;
+      this.ui?.banner(`ROUND ${this.round} CLEARED! +${bonus.toLocaleString()}`);
+      this.audio.win(pct >= L.stars[1] ? 2 : 1);
+      this.state = 'roundclear';
+      const next = this.round + 1;
+      setTimeout(() => { if (this.state === 'roundclear') this.startLevel(0, { oneshot: true, round: next, keep: true }); }, 1600);
+      return;
+    }
+    const s = this.save;
+    const st = s.stats;
+    const streak = this.round - 1;
+    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
+    const coins = Math.round((40 * streak + this.score / 10) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    st.blocks += this.knockedTotal + this.knocked;
+    st.tnt += this.tntHit;
+    st.gold += this.goldHit;
+    st.glass += this.glassHit;
+    st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
+    s.oneshotMode = s.oneshotMode || { best: 0, bestScore: 0 };
+    const newBest = streak > s.oneshotMode.best;
+    s.oneshotMode.best = Math.max(s.oneshotMode.best, streak);
+    s.oneshotMode.bestScore = Math.max(s.oneshotMode.bestScore, this.score);
+    s.coins += coins;
+    st.coinsEarned += coins;
+    const ach = this.checkAchievements();
+    writeSave(s);
+    this.audio.lose();
+    this.ui?.showResult({
+      oneshot: true, passed: false, stars: 0, pct, target: L.target, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
+      bestCombo: this.bestCombo, streak, achievements: ach,
     });
   }
 
