@@ -31,6 +31,7 @@ async function boot() {
   ui.startAds();
   setTimeout(() => document.getElementById('loading').remove(), 800);
   window.__game = game;
+  if (import.meta.env.VITE_PERF) import('./perf.js').then(m => m.runPerf(game));
 }
 
 boot();

@@ -97,18 +97,16 @@ export class Game {
     const T = this.bootTimes = {};
     let t0 = performance.now();
     const lap = k => { const t = performance.now(); T[k] = Math.round(t - t0); t0 = t; };
-    onProgress('Starting physics engine…');
-    await RAPIER.init();
-    lap('rapier');
+    onProgress('Loading…');
     this.setupRenderer();
+    // The download and the physics engine don't depend on each other: do both at once.
+    const [real] = await Promise.all([loadRealTextures(this.renderer), RAPIER.init()]);
+    lap('assets');
     onProgress('Generating materials…');
     await new Promise(r => setTimeout(r, 30));
     t0 = performance.now();
-    this.pbr = generatePBR(this.lowQuality ? 'low' : 'high');
+    this.pbr = generatePBR(this.lowQuality ? 'low' : 'high', real);
     lap('pbr');
-    onProgress('Loading textures…');
-    await loadRealTextures(this.pbr, this.renderer);
-    lap('textures');
     onProgress('Building the world…');
     await new Promise(r => setTimeout(r, 30));
     t0 = performance.now();
