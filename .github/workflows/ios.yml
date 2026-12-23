@@ -94,7 +94,7 @@ jobs:
 
   # Buys, restores and refunds against Apple's local test store, inside the app.
   store:
-    runs-on: macos-26
+    runs-on: macos-15 # has older iOS versions too, and spares the busier macos-26 machines
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -102,6 +102,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - run: npm ci
       - run: npm run ios:sync
       - name: Buy, restore and refund
