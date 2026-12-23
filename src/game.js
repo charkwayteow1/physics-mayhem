@@ -467,6 +467,26 @@ export class Game {
       const heat = part(new THREE.SphereGeometry(1.08, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
       out.meteor = group(part(g, magma), heat);
     }
+    {
+      // Aerial bomb: olive teardrop body, nose down, with a finned tail.
+      const drab = new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.6, metalness: 0.35, normalMap: P.iron.normalMap });
+      const pts = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16; // 0 = nose, 1 = tail
+        const r = t < 0.35 ? Math.sin((t / 0.35) * Math.PI / 2) * 0.62 : 0.62 - Math.pow((t - 0.35) / 0.65, 1.6) * 0.42;
+        pts.push(new THREE.Vector2(Math.max(0.001, r), -1.3 + t * 2.6));
+      }
+      const body = part(new THREE.LatheGeometry(pts, 20), drab);
+      const band = part(new THREE.CylinderGeometry(0.635, 0.635, 0.12, 20), brass, 0, -0.55, 0);
+      const kids = [body, band];
+      for (let i = 0; i < 4; i++) {
+        const fin = part(new THREE.BoxGeometry(0.04, 0.55, 0.5), drab, 0, 1.15, 0);
+        fin.rotation.y = i * Math.PI / 2;
+        fin.position.set(Math.sin(i * Math.PI / 2) * 0.22, 1.15, Math.cos(i * Math.PI / 2) * 0.22);
+        kids.push(fin);
+      }
+      out.airstrike = group(...kids);
+    }
     return out;
   }
 
@@ -647,6 +667,7 @@ export class Game {
 
   clearLevel() {
     this.aimPoint = null;
+    this.airDrops = [];
     this.removeCore();
     this.trick = null;
     this.ghostRec = null;
@@ -999,7 +1020,7 @@ export class Game {
     const locked = this.aimPoint && !this.hasHover;
     const target = locked ? this.aimPoint.clone() : hits.length ? hits[0].point.clone() : ray.ray.origin.clone().addScaledVector(ray.ray.direction, 40);
 
-    if (type.id === 'meteor') {
+    if (type.id === 'meteor' || type.id === 'airstrike') {
       const dir = _v2.copy(target).sub(this.camera.position).setY(0).normalize();
       const o = target.clone().addScaledVector(dir, -14).add(new THREE.Vector3(0, 38, 0));
       const vel = target.clone().sub(o).normalize().multiplyScalar(42);
@@ -1043,6 +1064,7 @@ export class Game {
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
     }
     this.save.stats.shots++;
+    if (type.id === 'airstrike') { this.callAirstrike(type, aim.target); return; }
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
     if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
     this.startTrick(shot, aim.origin);
@@ -1099,6 +1121,7 @@ export class Game {
       const m = body.mass();
       body.addForce({ x: this.wind.x * m, y: 0, z: this.wind.z * m }, true);
     }
+    if (extra.noSpin) body.lockRotations(true, true);
     const mesh = this.projModels[type.id].clone();
     mesh.scale.setScalar(r);
     mesh.position.copy(origin);
@@ -1106,6 +1129,41 @@ export class Game {
     const p = { type, body, mesh, r, age: 0, alive: true, impacted: false, impactT: 0, pv: { ...vel }, split: false, ...extra };
     this.projectiles.push(p);
     return p;
+  }
+
+  // Five bombs fall in a line through the aim point, along the view direction, a beat apart.
+  callAirstrike(type, target) {
+    const fwd = target.clone().sub(this.camera.position).setY(0).normalize();
+    this.airDrops = [];
+    for (let i = 0; i < 5; i++) {
+      const at = target.clone().addScaledVector(fwd, (i - 2) * 1.8);
+      this.airDrops.push({ t: 0.5 + i * 0.16, at });
+    }
+    this.lastShotT = this.time;
+    this.endTimer = 0;
+    this.audio.whoosh();
+    this.mission('special');
+    this.ui?.banner('AIRSTRIKE INBOUND');
+    this.ui?.updateHUD(this);
+  }
+
+  updateAirDrops(dt) {
+    if (!this.airDrops?.length) return;
+    for (let i = this.airDrops.length - 1; i >= 0; i--) {
+      const d = this.airDrops[i];
+      d.t -= dt;
+      if (d.t > 0) continue;
+      this.airDrops.splice(i, 1);
+      const type = PROJECTILES.find(p => p.id === 'airstrike');
+      const o = d.at.clone().add(new THREE.Vector3(0, 26, 0));
+      const p = this.spawnProjectile({ ...type, id: 'bomb' }, o, new THREE.Vector3(0, -24, 0), 1, { noSpin: true, aerial: true });
+      // Swap the round bomb for the finned aerial model.
+      this.scene.remove(p.mesh);
+      p.mesh = this.projModels.airstrike.clone();
+      p.mesh.scale.setScalar(p.r);
+      p.mesh.position.copy(o);
+      this.scene.add(p.mesh);
+    }
   }
 
   splitCluster(p) {
@@ -1982,6 +2040,7 @@ export class Game {
   // ---------------------------------------------------------------- simulation
 
   physicsStep() {
+    this.updateAirDrops(STEP);
     if (this.floating?.length) this.updateFloating(STEP);
     if (this.trick && !this.trick.done) this.updateTrick(STEP);
     if (this.quake && this.state === 'playing' && !this.intro) this.updateQuake(STEP);
@@ -2318,7 +2377,7 @@ export class Game {
       }
       return;
     }
-    const busy = this.projectiles.length > 0 || this.burning.length > 0 || this.floating?.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
+    const busy = this.projectiles.length > 0 || this.airDrops?.length > 0 || this.burning.length > 0 || this.floating?.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
     if (pct >= 0.999) {
       this.endTimer += dt;
       if (this.endTimer > 1.2) this.finishLevel();
