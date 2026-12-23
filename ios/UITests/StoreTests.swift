@@ -51,6 +51,8 @@ final class StoreTests: XCTestCase {
         XCTAssertNotNil(web)
         try await waitFor("the game to load", "!!window.__game?.ui && !document.getElementById('loading')", 180)
 
+        // Nobody is watching: without the 3D drawing, the simulator has time for everything else.
+        _ = await js("window.__game.renderer.setAnimationLoop(null)")
         _ = await js("window.__game.ui.act('shop', { tab: 'store', back: '' })")
         try await waitFor("Apple's prices", ["everything", "weapons", "stages", "noads"].map(priced).joined(separator: " && "))
         print("store: \(await js("[...document.querySelectorAll('[data-act=\"store-buy\"]')].map(b => b.innerText).join(' ')"))")
