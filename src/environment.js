@@ -131,12 +131,20 @@ export class Environment {
       fragmentShader: NOISE2 + `varying vec3 vP; uniform float time, strength;
         float curtain(vec2 d, float h, float base, float seed) {
           // Band height wanders around the sky; a sharp lower edge with rays fading upward.
+          #ifdef AURORA_LOW
+          float e = base + 0.06 * (noise2(d * 1.6 + seed + time * 0.012) - 0.5) * 2.0;
+          #else
           float e = base + 0.06 * (fbm2(d * 1.6 + seed + time * 0.012) - 0.5) * 2.0;
+          #endif
           float x = h - max(e, 0.035);
           float body = x < 0.0 ? exp(-x * x * 1400.0) : exp(-x * 9.0);
           float rays = 0.45 + 0.75 * noise2(d * 70.0 + vec2(time * 0.08, seed));
           rays *= 0.6 + 0.6 * noise2(d * 13.0 - vec2(time * 0.03, seed));
+          #ifdef AURORA_LOW
+          float fold = smoothstep(0.2, 0.8, noise2(d * 3.2 + vec2(seed, time * 0.02)));
+          #else
           float fold = smoothstep(0.25, 0.75, fbm2(d * 3.2 + vec2(seed, time * 0.02)));
+          #endif
           return body * rays * fold;
         }
         void main() {
@@ -150,7 +158,7 @@ export class Environment {
           float fade = smoothstep(0.0, 0.04, h);
           gl_FragColor = vec4(c * a * fade * 0.9 * strength, 1.0);
         }`,
-      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, defines: {},
     }));
     this.aurora.renderOrder = -2;
     this.aurora.visible = false;
@@ -278,6 +286,11 @@ export class Environment {
       }
       c.visible = !(low && i === 1);
     });
+    const am = this.aurora.material;
+    if (!!am.defines.AURORA_LOW !== low) {
+      if (low) am.defines.AURORA_LOW = 1; else delete am.defines.AURORA_LOW;
+      am.needsUpdate = true;
+    }
   }
 
   applyTheme(t) {
