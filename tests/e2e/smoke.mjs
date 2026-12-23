@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 // Optional argument: "desktop" or "phone" runs just that half, so both can run side by side.
 const ONLY = process.argv[2];
-const PORT = ONLY === 'phone' ? 4322 : 4321;
+const PORT = ONLY === 'phone' ? 4331 : 4321;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
