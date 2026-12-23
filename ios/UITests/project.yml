@@ -1,21 +1,41 @@
-# UI tests that drive the installed app from outside. CI turns this into an Xcode project with
-# XcodeGen, so the app's own project stays exactly as Capacitor generates it.
+# Tests that need a simulated iPhone. CI turns this into an Xcode project with XcodeGen, so the
+# app's own project stays exactly as Capacitor generates it.
 name: UITests
 options:
   bundleIdPrefix: com.charkwayteow1.physicsmayhem
+projectReferences:
+  App:
+    path: ../App/App.xcodeproj
 targets:
+  # Drives the installed app from outside, as a player would.
   UITests:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "16.0"
-    sources:
-      - AppTests.swift
-      - path: ../App/Purchases.storekit
-        buildPhase: resources
+    sources: [AppTests.swift]
     settings:
       GENERATE_INFOPLIST_FILE: YES
       SWIFT_VERSION: "5.0"
+  # Runs inside the app, to reach Apple's local test store.
+  StoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - StoreTests.swift
+      - path: ../App/Purchases.storekit
+        buildPhase: resources
+    dependencies:
+      - target: App/App
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TEST_HOST: $(BUILT_PRODUCTS_DIR)/App.app/App
+      BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   UITests:
     build: { targets: { UITests: [test] } }
     test: { targets: [UITests] }
+  StoreTests:
+    build: { targets: { StoreTests: [test] } }
+    test: { targets: [StoreTests] }

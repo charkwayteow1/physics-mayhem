@@ -63,11 +63,21 @@ jobs:
           (cd ios/UITests && xcodegen generate)
           xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
             -resultBundlePath results.xcresult -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO > test.log 2>&1 && ok=1 || ok=0
+          echo "$id" > simulator.txt
           [ $ok = 1 ] || { tail -60 test.log; exit 1; }
+      - name: Buy, restore and refund in Apple's test store
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          command -v xcodegen || brew install --quiet xcodegen
+          (cd ios/UITests && xcodegen generate)
+          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme StoreTests -destination "id=$(cat simulator.txt)" \
+            -derivedDataPath build -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO 2>&1 | tee store.log | grep -E "error|store:|Test Case|SUCCEEDED|FAILED" | tail -40
       - name: Summarise
         if: always()
         run: |
-          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
+          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)|closing the ad|^store:" build.log test.log store.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
           if grep -q "TEST FAILED" test.log 2>/dev/null; then
             echo "--- app log" >> summary.txt
             grep -vE "To Native|TO JS|Haptics|^ *$" app.log | cut -c1-240 | uniq | head -45 >> summary.txt || true
@@ -79,6 +89,7 @@ jobs:
           [ -d results.xcresult ] && xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots || true
       - uses: actions/upload-artifact@v4
         if: always()
+        timeout-minutes: 5
         with:
           name: ios-simulator-results
           path: |
@@ -88,4 +99,5 @@ jobs:
             app.log
             first-minute.png
             test.log
+            store.log
           if-no-files-found: ignore

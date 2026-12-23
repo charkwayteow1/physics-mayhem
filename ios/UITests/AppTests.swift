@@ -1,4 +1,3 @@
-import StoreKitTest
 import XCTest
 
 /// Runs against the installed app, seeded by CI with a level 9 save in native storage.
@@ -30,11 +29,20 @@ final class AppTests: XCTestCase {
     private func answerPrompts() {
         let deny = springboard.buttons["Ask App Not to Track"]
         if deny.exists { deny.tap() }
-        // Google's consent screens. Exact labels: the game's own button is "Continue · Level 9".
-        for label in ["Continue", "Consent"] {
-            let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
-            if answer.exists && answer.isHittable { answer.tap(); break }
+        // Google's consent screens, which differ by country: this Mac can be in the US or Europe.
+        // Exact labels: the game's own button is "Continue · Level 9".
+        for label in ["Continue", "Consent", "Save and close"] where poke(app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch) {
+            break
         }
+    }
+
+    /// Taps where an element is, if it is there. Unlike tap(), it can't fail the test when the
+    /// element disappears at that very moment. Wide controls are tapped at the given fraction.
+    @discardableResult
+    private func poke(_ element: XCUIElement, at x: CGFloat = 0.5) -> Bool {
+        guard let frame = try? element.snapshot().frame, !frame.isEmpty else { return false }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * x, dy: frame.midY)).tap()
+        return true
     }
 
     private func waitFor(_ what: String, _ timeout: TimeInterval, _ found: () -> Bool) {
@@ -95,50 +103,19 @@ final class AppTests: XCTestCase {
         Thread.sleep(forTimeInterval: 35)
         keep("ad")
         // Closing the ad: Google's test ads differ in how they label the control, in its element type
-        // and in how many they show, and some only respond on one of them. Try each in turn.
+        // and in how many they show, and some only respond in one spot. Try each in turn.
         var attempt = 0
         waitFor("the bonus spin after closing the ad", 90) {
             let labels = ["Close Advertisement", "Close ad", "Close"]
-            let closers = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "label IN[c] %@", labels)).allElementsBoundByIndex
-                .filter { $0.exists && !$0.frame.isEmpty }
-            if !closers.isEmpty {
-                // A coordinate tap also works on controls that report themselves as not hittable.
-                closers[attempt % closers.count].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let query = app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] %@", labels))
+            let count = query.count
+            if count > 0 {
+                let closer = query.element(boundBy: attempt % count)
+                print("closing the ad, try \(attempt): \(count) controls, this one at \(String(describing: try? closer.snapshot().frame))")
+                poke(closer, at: [0.5, 0.95, 0.05][(attempt / count) % 3])
                 attempt += 1
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'bonus spin'")).firstMatch.exists
         }
-    }
-
-    /// Buys, restores and refunds against Apple's local test store: no account, no money.
-    func test3BuyRestoreAndRefund() throws {
-        let config = try XCTUnwrap(Bundle(for: AppTests.self).url(forResource: "Purchases", withExtension: "storekit"))
-        app.terminate()
-        let session = try SKTestSession(contentsOf: config)
-        session.resetToDefaultState()
-        session.clearTransactions()
-        session.disableDialogs = true
-        app.launch()
-
-        waitFor("the store link with Apple's price", 180) { button("Remove ads").isHittable }
-        tap(button("Remove ads"), until: "the store", 60) { exactButton("Restore purchases").exists }
-        keep("store")
-        tap(exactButton("$3.98"), until: "the purchase", 90) { exactButton("Let's go").exists }
-        keep("bought")
-        let bought = try XCTUnwrap(session.allTransactions().first)
-        XCTAssertEqual(bought.productIdentifier, "com.charkwayteow1.physicsmayhem.everything")
-
-        tap(exactButton("Let's go"), until: "the menu", 60) { button("Shop").exists }
-        XCTAssertFalse(button("Remove ads").exists, "nothing left to sell on the menu")
-        tap(button("Shop"), until: "the shop", 60) { exactButton("Store").exists }
-        tap(exactButton("Store"), until: "the store tab", 60) { exactButton("Owned").exists }
-        tap(exactButton("Restore purchases"), until: "the restore", 90) {
-            app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Purchases restored'")).firstMatch.exists
-        }
-
-        try session.refundTransaction(identifier: bought.identifier)
-        waitFor("the refund to take it back", 90) { exactButton("$3.98").exists }
-        keep("refunded")
     }
 }
