@@ -29,7 +29,11 @@ final class AppTests: XCTestCase {
     private func answerPrompts() {
         let deny = springboard.buttons["Ask App Not to Track"]
         if deny.exists { deny.tap() }
-        for label in ["Consent", "Do not consent"] where app.buttons[label].exists { app.buttons[label].tap(); break }
+        // Google's consent screens. Exact labels: the game's own button is "Continue · Level 9".
+        for label in ["Continue", "Consent"] {
+            let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+            if answer.exists && answer.isHittable { answer.tap(); break }
+        }
     }
 
     private func waitFor(_ what: String, _ timeout: TimeInterval, _ found: () -> Bool) {
