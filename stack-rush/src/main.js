@@ -173,7 +173,7 @@ class Game {
         ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `Perfect x${e.combo}` : 'Perfect', e.combo >= 3 ? 'perfect hot' : 'perfect', at.x, at.y + 64);
       } else {
         this.haptic(18);
-        if (e.grade === 'steady') { audio.steady(); ui.call('Levelled out', 'steady', at.x, at.y + 64); }
+        if (e.grade === 'steady') { audio.steady(); ui.call('Steadier', 'steady', at.x, at.y + 64); }
         if (e.grade === 'loose') ui.call('Off centre', 'loose', at.x, at.y + 64);
       }
       this.teach(e);
