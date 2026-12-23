@@ -267,7 +267,7 @@ small { font-size: 13px; color: var(--soft); line-height: 1.3; }
 @keyframes pulse { to { transform: scale(1.08); } }
 
 /* Short phones: tighten, never scroll */
-@media (max-width: 350px) { .modes b { font-size: 13px; } .modes button { padding: 8px 7px; } .panel h2 { font-size: 19px; } }
+@media (max-width: 350px) { .modes b { font-size: 13px; } .modes button { padding: 8px 7px; } .panel h2 { font-size: 17px; } }
 @media (max-height: 700px) {
   .shop-upgrades .rows, .rows.store { grid-auto-rows: auto; }
   .store .buy { min-width: 74px; padding: 0 9px; font-size: 14px; }
