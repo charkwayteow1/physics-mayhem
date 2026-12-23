@@ -41,6 +41,7 @@ const ICONS = {
   clipboard: S('<rect x="5" y="4.5" width="14" height="16.5" rx="1"/><path d="M9 4.5V3h6v1.5M8.5 10h7M8.5 14h7"/>'),
   download: S('<path d="M12 3.5v12M7 11l5 5 5-5M4.5 20.5h15"/>'),
   sound: S('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  home: S('<path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-6h4v6"/>'),
   wheel: S('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 3.5v7M12 13.5v7M3.5 12h7M13.5 12h7M6 6l4.9 4.9M13.1 13.1L18 18M18 6l-4.9 4.9M10.9 13.1L6 18"/>'),
   tree: S('<path d="M12 3l4.5 6H14l4 5h-3l4 4.5H5L9 14H6l4-5H7.5zM12 18.5V21.5"/>'),
   flag: S('<path d="M5.5 21V3.5M5.5 4.5h12l-2.5 4 2.5 4h-12"/>'),

@@ -647,11 +647,6 @@ export class UI {
     `, 'menu');
   }
 
-  momentHtml() {
-    const src = this.game.momentURL?.();
-    return src ? `<button class="moment" data-act="share" title="Share this moment"><img src="${src}" alt="Your biggest moment"><span>📸 Best moment · tap to share</span></button>` : '';
-  }
-
   // The best-moment frame with a caption bar, as a JPEG blob for sharing.
   async momentCard(r) {
     const S = this.game.snap;
@@ -972,7 +967,7 @@ export class UI {
     const need = th[r.stars];
     const short = Math.max(1, Math.ceil((need - r.pct) * 100));
     const ord = ['1st', '2nd', '3rd'][r.stars];
-    return `<div class="star-nudge ${short <= 8 ? 'close' : ''}">${ord} star at ${Math.round(need * 100)}%: ${short <= 8 ? `only ${short}% short!` : `${short}% to go`}</div>`;
+return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${short <= 8 ? `only ${short}% short!` : `${short}% to go`}` };
   }
 
   gauntletLine() {
@@ -983,60 +978,78 @@ export class UI {
     return G.cleared ? `cleared this week · best ${fmt(G.best)}` : `best this week: ${G.bestRounds}/5 levels`;
   }
 
-  showGauntletResult(r) {
-    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
-    const G = this.save.gauntlet;
+  // Every mode's results: one fixed screen, laid out like the rest of the game, that never scrolls.
+  // One headline, up to four figures, one suggestion, then the buttons in the same place each time.
+  resultScreen(r, { title, win, hero, note = '', close = false, score, stats, coinNote = '', suggestion = '', main, replay = false }) {
+    const icons = [
+      replay && ['retry', 'retry', 'Replay'], ['shop', 'cart', 'Shop'], ['share', 'share', 'Share'], ['menu', 'home', 'Menu'],
+    ].filter(Boolean).map(([act, ic, label]) => `<button class="rs-icon" data-act="${act}" data-back="result">${icon(ic)}<span>${label}</span></button>`).join('');
+    const won = r.achievements.length;
+    const trophies = won ? `<button class="rs-line" data-act="trophies" data-back="result">🏆 <span>${won === 1 ? r.achievements[0].name : `${won} trophies earned`}</span><b>+${fmt(r.achievements.reduce((n, a) => n + a.reward, 0))} 🪙</b></button>` : '';
     this.openModal(`
-      <h2 class="${r.passed ? 'win' : 'lose'}">${r.passed ? 'GAUNTLET CLEARED!' : 'GAUNTLET OVER'}</h2>
-      <div class="big-wave">${r.rounds} / 5 LEVELS</div>
-      ${r.passed ? '' : `<div class="star-nudge ${r.target - r.pct <= 0.08 ? 'close' : ''}">Needed ${Math.round(r.target * 100)}%, you got ${Math.floor(r.pct * 100)}%</div>`}
-      ${this.momentHtml()}
-      <div class="result-rows">
-        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
-        <div><span>Best this week</span><b>${fmt(G.best)} · ${G.bestRounds}/5</b></div>
-        <div class="coins-row"><span>Coins earned${r.chest ? ' (incl. 1,500 clear bonus)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
-        ${r.chest ? '<div class="coins-row"><span>Weekly clear reward</span><b>🎁 Star chest</b></div>' : ''}
+      <div class="rs-top">
+        <h2 class="${win ? 'win' : 'lose'}">${title}</h2>
+        ${hero}
+        ${note ? `<div class="star-nudge ${close ? 'close' : ''}">${note}</div>` : ''}
+        <div class="rs-score"><b>${fmt(score)}</b><small>${r.newBest ? '<em>New best score</em>' : 'Score'}</small></div>
+        <div class="rs-stats">${stats.filter(Boolean).map(([label, value]) => `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>
       </div>
-      ${ach}
-      ${this.careerStrip(r.career)}
-      ${this.doubleOffer(r)}
-      <button class="btn primary huge" data-act="gauntlet">${r.passed ? 'Run it again 🏁' : 'Try again 🏁'}</button>
-      <div class="row">
-        ${this.save.chest.ready ? '<button class="btn chest-btn" data-act="chest" data-back="menu">🎁 Open chest</button>' : '<button class="btn" data-act="shop" data-back="result">🛒 Shop</button>'}
-        <button class="btn" data-act="share">📣 Share</button>
-        <button class="btn ghost" data-act="menu">Menu</button>
+      <div class="rs-bottom">
+        <div class="rs-coins"><b>+${fmt(r.doubled ? r.coins * 2 : r.coins)} 🪙</b>${coinNote ? `<small>${coinNote}</small>` : ''}</div>
+        ${this.careerStrip(r.career)}
+        ${trophies}
+        ${suggestion}
+        ${this.doubleOffer(r)}
+        ${main}
+        <div class="rs-icons">${icons}</div>
       </div>
     `, 'result');
-    if (!r.toasted && r.passed) this.confetti(120);
-    r.toasted = true;
+    if (!r.toasted) {
+      r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
+      this.announceSkins();
+    }
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
 
+  // The one most useful thing to do next, if there is one.
+  suggestion(r) {
+    const s = this.save;
+    if (!r.daily && (s.chest.ready || r.chestGain)) return this.chestStrip(r.chestGain);
+    if (!r.passed && !r.daily) return `<div class="hint">${this.hint()}</div>`;
+    const goal = this.nextGoal();
+    if (goal.includes('goal can')) return goal;
+    if (s.level >= 2 && s.spin?.date !== todayKey()) return '<button class="rs-line" data-act="spin-open">🎡 <span>Your free daily spin is waiting</span><b>Spin</b></button>';
+    return goal || (r.daily ? '' : this.chestStrip());
+  }
+
+  showGauntletResult(r) {
+    const G = this.save.gauntlet;
+    this.resultScreen(r, {
+      title: r.passed ? 'GAUNTLET CLEARED!' : 'GAUNTLET OVER', win: r.passed, score: r.score,
+      hero: `<div class="big-wave">${r.rounds} / 5 LEVELS</div>`,
+      note: r.passed ? '' : this.shortfall(r), close: r.target - r.pct <= 0.08,
+      stats: [['Best this week', fmt(G.best)], ['Best run', `${G.bestRounds}/5`]],
+      coinNote: r.chest ? 'with 1,500 clear bonus and a star chest' : '',
+      suggestion: this.save.chest.ready ? this.chestStrip() : '',
+      main: `<button class="btn primary huge" data-act="gauntlet">${r.passed ? 'Run it again' : 'Try again'}</button>`,
+    });
+    if (!r.toasted && r.passed) this.confetti(120);
+    r.toasted = true;
+  }
+
+  shortfall(r) {
+    return `Needed ${Math.round(r.target * 100)}%, you got ${Math.floor(r.pct * 100)}%`;
+  }
+
   showOneShotResult(r) {
-    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
-    const best = this.save.oneshotMode || { best: 0, bestScore: 0 };
-    this.openModal(`
-      <h2 class="lose">STREAK OVER</h2>
-      <div class="big-wave">${r.streak} ROUND${r.streak === 1 ? '' : 'S'}</div>
-      <div class="star-nudge ${r.target - r.pct <= 0.08 ? 'close' : ''}">Needed ${Math.round(r.target * 100)}%, you got ${Math.floor(r.pct * 100)}%</div>
-      ${this.momentHtml()}
-      <div class="result-rows">
-        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
-        <div><span>Best streak</span><b>${best.best}</b></div>
-        <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
-      </div>
-      ${ach}
-      ${this.careerStrip(r.career)}
-      ${this.doubleOffer(r)}
-      <button class="btn primary huge" data-act="oneshot">One more go 🎯</button>
-      <div class="row">
-        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
-        <button class="btn" data-act="share">📣 Share</button>
-        <button class="btn ghost" data-act="menu">Menu</button>
-      </div>
-    `, 'result');
-    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
-    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+    this.resultScreen(r, {
+      title: 'STREAK OVER', win: false, score: r.score,
+      hero: `<div class="big-wave">${r.streak} ROUND${r.streak === 1 ? '' : 'S'}</div>`,
+      note: this.shortfall(r), close: r.target - r.pct <= 0.08,
+      stats: [['Best streak', this.save.oneshotMode?.best || 0], ['Best combo', `x${r.bestCombo}`]],
+      main: '<button class="btn primary huge" data-act="oneshot">One more go</button>',
+    });
+    r.toasted = true;
   }
 
   showResult(r) {
@@ -1051,51 +1064,29 @@ export class UI {
     if (r.rampage) return this.showRampageResult(r);
     if (r.oneshot) return this.showOneShotResult(r);
     if (r.gauntlet) return this.showGauntletResult(r);
-    const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
-    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
-    const nextBtn = r.daily
-      ? `<button class="btn primary" data-act="menu">Main menu</button>`
-      : r.passed
-        ? `<button class="btn primary huge" data-act="next">Next level ▶</button>`
-        : `<button class="btn primary huge" data-act="retry">Try again ↻</button>`;
-    this.openModal(`
-      <h2 class="${r.passed ? 'win' : 'lose'}">${r.daily ? 'DAILY COMPLETE' : r.passed ? (r.boss ? 'FORTRESS DESTROYED!' : 'LEVEL CLEARED!') : 'NOT QUITE…'}</h2>
-      <div class="stars">${starsHtml}</div>
-      ${this.starNudge(r)}
-      ${this.momentHtml()}
-      <div class="result-rows">
-        <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
-        <div><span>Destruction score</span><b>${fmt(r.score)}</b></div>
-        ${r.boss ? `<div><span>Reactor core</span><b>${r.coreBonus ? `<em class="core-ok">DESTROYED +${fmt(r.coreBonus)}</em>` : 'survived'}</b></div>` : ''}
-        ${r.shotBonus ? `<div><span>${r.shotsLeft} unused shot${r.shotsLeft === 1 ? '' : 's'}</span><b>+${fmt(r.shotBonus)}</b></div>` : ''}
-        <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
-        <div class="total"><span>Total ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.finalScore)}</b></div>
-        <div class="coins-row"><span>Coins earned${r.boss ? ' (boss x2)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
-        ${r.streakBonus ? `<div class="coins-row"><span>🔥 Win streak x${r.streak} (+${Math.min(5, r.streak - 1) * 10}%)</span><b>incl. ${fmt(r.streakBonus)} 🪙</b></div>` : ''}
-        ${r.lostStreak >= 2 ? `<div class="streak-lost"><span>Win streak of ${r.lostStreak} lost</span></div>` : ''}
-        ${r.dailyBonus ? `<div class="coins-row"><span>Daily streak bonus</span><b>incl. ${fmt(r.dailyBonus)} 🪙</b></div>` : ''}
-      </div>
-      ${ach}
-      ${this.careerStrip(r.career)}
-      ${!r.daily ? this.chestStrip(r.chestGain) : ''}
-      ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
-      ${this.nextGoal()}
-      ${this.save.level >= 2 && this.save.spin?.date !== todayKey() ? '<button class="btn small ghost spin-nudge" data-act="spin-open">🎡 Your free daily spin is waiting</button>' : ''}
-      ${this.doubleOffer(r)}
-      ${nextBtn}
-      <div class="row">
-        ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
-        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
-        <button class="btn" data-act="share">📣 Share</button>
-        <button class="btn ghost" data-act="menu">Menu</button>
-      </div>
-    `, 'result');
-    if (r.achievements.length && !r.toasted) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
-    if (!r.toasted) this.announceSkins();
+    const stars = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
+    const extras = [
+      r.boss && 'boss x2', r.streakBonus && `win streak x${r.streak}`, r.dailyBonus && 'daily streak bonus',
+      r.lostStreak >= 2 && `win streak of ${r.lostStreak} lost`,
+    ].filter(Boolean).join(', ');
+    const nudge = r.passed ? this.starNudge(r) : this.shortfall({ target: this.game.levelData.target, pct: r.pct });
+    this.resultScreen(r, {
+      title: r.daily ? 'DAILY COMPLETE' : r.passed ? (r.boss ? 'FORTRESS DESTROYED!' : 'LEVEL CLEARED!') : 'NOT QUITE…',
+      win: r.passed, score: r.finalScore, hero: `<div class="stars">${stars}</div>`, note: nudge.text ?? nudge, close: nudge.close,
+      stats: [
+        ['Knocked off', `${Math.floor(r.pct * 100)}%`], ['Best combo', `x${r.bestCombo}`],
+        r.shotBonus && [`${r.shotsLeft} unused shot${r.shotsLeft === 1 ? '' : 's'}`, `+${fmt(r.shotBonus)}`],
+        r.boss && ['Reactor core', r.coreBonus ? `+${fmt(r.coreBonus)}` : 'Missed'],
+      ],
+      coinNote: extras && `${extras[0].toUpperCase()}${extras.slice(1)}`,
+      suggestion: this.suggestion(r), replay: r.passed,
+      main: r.daily ? '<button class="btn primary huge" data-act="menu">Main menu</button>'
+        : r.passed ? '<button class="btn primary huge" data-act="next">Next level</button>'
+          : '<button class="btn primary huge" data-act="retry">Try again</button>',
+    });
     if (!r.toasted && r.career?.up) this.toast(`⬆️ <b>Career level ${r.career.now.lvl}</b> · ${r.career.now.title}<br><small>+${fmt(r.career.coins)} coins</small>`, 'good');
     if (!r.toasted && r.passed && (r.stars === 3 || r.newBest)) this.confetti(r.stars === 3 ? 90 : 40);
     r.toasted = true;
-    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
 
   // Career XP gained this run, with the bar sliding from where it was to where it is now.
@@ -1115,29 +1106,14 @@ export class UI {
   }
 
   showRampageResult(r) {
-    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
-    this.openModal(`
-      <h2 class="win">TIME'S UP!</h2>
-      <div class="big-wave">WAVE ${r.wave}</div>
-      ${this.momentHtml()}
-      <div class="result-rows">
-        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
-        <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
-        <div><span>Personal best</span><b>${fmt(this.save.rampage.best)} · wave ${this.save.rampage.bestWave}</b></div>
-        <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
-      </div>
-      ${ach}
-      ${this.careerStrip(r.career)}
-      ${this.doubleOffer(r)}
-      <button class="btn primary huge" data-act="rampage">Go again ⚡</button>
-      <div class="row">
-        <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
-        <button class="btn" data-act="share">📣 Share</button>
-        <button class="btn ghost" data-act="menu">Menu</button>
-      </div>
-    `, 'result');
-    if (r.achievements.length) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
-    this.announceSkins();
+    const best = this.save.rampage;
+    this.resultScreen(r, {
+      title: "TIME'S UP!", win: true, score: r.score,
+      hero: `<div class="big-wave">WAVE ${r.wave}</div>`,
+      stats: [['Best combo', `x${r.bestCombo}`], ['Personal best', fmt(best.best)], ['Best wave', best.bestWave]],
+      main: '<button class="btn primary huge" data-act="rampage">Go again</button>',
+    });
+    r.toasted = true;
   }
 
   // Cannon finishes earned since we last said so.

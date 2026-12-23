@@ -1441,13 +1441,6 @@ export class Game {
     S.url = null;
   }
 
-  momentURL() {
-    const S = this.snap;
-    if (!S?.canvas) return null;
-    S.url ??= S.canvas.toDataURL('image/jpeg', 0.85);
-    return S.url;
-  }
-
   savePhoto() {
     this.composer.render(0);
     this.audio.click();

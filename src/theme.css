@@ -273,17 +273,6 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .modal.menu .btn.huge { padding-top: 10px; padding-bottom: 10px; }
 }
 .btn.spin-nudge { color: #ffd98a; border: 1px dashed rgba(242, 169, 59, .45); }
-/* Short screens: keep the results card's actions in view */
-@media (max-height: 800px) {
-  .modal.result { gap: 6px; padding-top: 14px; padding-bottom: 14px; }
-  .modal.result .stars { font-size: 30px; }
-  .modal.result h2 { margin: 0; }
-  .modal.result .career { margin: 2px 0; padding: 6px 10px; }
-  .modal.result .career small { display: none; }
-  .modal.result .result-rows { gap: 3px; padding: 8px 12px; }
-  .modal.result .spin-nudge { display: none; }
-}
-
 /* Notches, rounded corners and the home indicator (the page draws edge to edge: viewport-fit=cover) */
 .hud-top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
 .hud-bottom { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
@@ -334,3 +323,56 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 @keyframes rw-bump { 40% { scale: 1.22; } }
 @media (max-height: 480px) { .rw-stage { height: 96px; } .rw-art .ic { width: 72px; height: 72px; } .rw-art img { width: 60px; height: 60px; } .finish { flex-direction: row; max-width: 96vw; } }
 @media (prefers-reduced-motion: reduce) { .rw-rays, .rw-art, .reward.turning .rw-art .ic { animation: none; } }
+
+/* results: a full game screen in two parts, never a scrolling page */
+.modal.result { overflow: hidden; gap: 14px; text-align: center; }
+.rs-top, .rs-bottom { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.modal.result h2, .modal.result .star-nudge, .modal.result .career, .modal.result .chest-strip, .modal.result .big-wave { margin: 0; }
+.modal.result .stars { font-size: 52px; }
+.modal.result .star:nth-child(2) { font-size: 1.25em; margin-top: -.1em; }
+.rs-score b { display: block; font: 800 52px/1 'Barlow Condensed', sans-serif; color: #f4f2ec; font-variant-numeric: tabular-nums; }
+.rs-score small, .rs-stats small { font-size: 13px; color: var(--muted); }
+.rs-score em { font-style: normal; font-weight: 700; color: var(--good); }
+.rs-stats { display: flex; border-block: 1px solid var(--line); }
+.rs-stats div { flex: 1; padding: 8px 4px; }
+.rs-stats div + div { border-left: 1px solid var(--line); }
+.rs-stats b { display: block; font: 700 22px/1.1 'Barlow Condensed', sans-serif; color: #f4f2ec; }
+.rs-coins b { font: 700 28px/1.1 'Barlow Condensed', sans-serif; color: var(--accent); }
+.rs-coins small { display: block; font-size: 13px; color: var(--muted); }
+.modal.result .career { border-radius: 0; padding: 7px 10px; }
+.modal.result .career small { display: none; }
+.modal.result .career-bar { margin-bottom: 0; }
+.rs-line { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; font: inherit; font-size: 14px; color: #e8e6df; text-align: left; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; }
+.rs-line span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-line b, .rs-line .ic { color: var(--accent); }
+.rs-icons { display: flex; }
+.rs-icon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; padding: 6px 0 0; font: inherit; font-size: 13px; color: #d8d6ce; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rs-icon .ic { width: 24px; height: 24px; }
+.rs-icon:active { color: var(--accent); }
+@media (max-height: 740px) {
+  .modal.result { gap: 8px; padding-top: 14px; padding-bottom: 10px; }
+  .rs-top, .rs-bottom { gap: 7px; }
+  .modal.result .stars { font-size: 38px; }
+  .rs-score b { font-size: 40px; }
+  .rs-stats div { padding: 4px; }
+}
+/* Small phones keep the stars, score, coins and buttons; the extras are in the menus too */
+@media (max-height: 700px) and (min-height: 481px) {
+  .modal.result .career, .rs-line[data-act="trophies"] { display: none; }
+}
+@media (max-height: 600px) and (min-height: 481px) {
+  .modal.result { padding-inline: 14px; }
+  .modal.result .chest-strip, .modal.result .goal, .modal.result .hint, .modal.result .rs-line { display: none; }
+  .modal.result h2 { font-size: 24px; }
+  .modal.result .stars { font-size: 30px; }
+  .rs-score b { font-size: 32px; }
+}
+/* Sideways phones: result on the left, what next on the right */
+@media (max-height: 480px) {
+  .modal.result { width: min(760px, 100%); flex-direction: row; gap: 20px; align-items: center; padding: 12px 18px; }
+  .rs-top, .rs-bottom { flex: 1; gap: 6px; }
+  .modal.result .stars { font-size: 32px; }
+  .rs-coins b { font-size: 22px; }
+  .rs-coins small { display: inline; margin-left: 6px; }
+  .rs-icon { min-height: 44px; }
+}
