@@ -10,7 +10,9 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const PORT = 4321;
+// Optional argument: "desktop" or "phone" runs just that half, so both can run side by side.
+const ONLY = process.argv[2];
+const PORT = ONLY === 'phone' ? 4322 : 4321;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -42,7 +44,7 @@ async function open(viewport) {
 
 try {
   // Desktop: menus, a level with every weapon, results, rampage, daily, sandbox.
-  {
+  if (ONLY !== 'phone') {
     const { page, errors, ev, waitIntro } = await open({ width: 1280, height: 720 });
     await ev(() => { const g = window.__game; g.save.seenTutorial = true; g.save.level = 30; g.save.coins = 99999; for (const p of ['wrecker', 'bomb', 'cluster', 'drill', 'singularity', 'meteor']) g.save.unlocked[p] = true; g.ui.showMenu(); });
     for (const act of ['levels', 'shop', 'trophies', 'settings', 'menu']) { await ev(a => window.__game.ui.handle(a, {}), act); await sleep(200); }
@@ -89,7 +91,7 @@ try {
     await page.close(); // stop its render loop so the phone run gets the whole CPU
   }
   // Phone portrait: boot, tutorial, play, results, shop.
-  {
+  if (ONLY !== 'desktop') {
     const { errors, ev, waitIntro } = await open({ width: 390, height: 844 });
     await ev(() => window.__game.ui.handle('play', { level: 1 }));
     await sleep(800);
