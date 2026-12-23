@@ -766,7 +766,7 @@ export class Game {
     if (preview) nBalloons = 1;
     else if (rampage) nBalloons = 1 + (Math.random() < 0.4 ? 1 : 0);
     else if (daily) nBalloons = 1;
-    else if (!sandbox && levelNum >= 2) nBalloons = Math.random() < 0.55 ? (Math.random() < 0.25 ? 2 : 1) : 0;
+    else if (!sandbox && levelNum >= 2) nBalloons = Math.random() < (this.balloons.holiday ? 0.8 : 0.55) ? (Math.random() < 0.25 ? 2 : 1) : 0;
     this.balloons.spawn(nBalloons, L.islandRadius + 4, L.height);
 
     // One BatchedMesh per material: every block size and shape of that material goes out in a
@@ -1976,7 +1976,8 @@ export class Game {
     this.audio.pop();
     this.audio.coin();
     if (this.mode === 'sandbox' || this.state !== 'playing') return;
-    const coins = this.mode === 'rampage' ? 60 + this.wave * 15 : 40 + (this.daily ? 30 : this.levelNum) * 4;
+    const gift = this.balloons.holiday;
+    const coins = (this.mode === 'rampage' ? 60 + this.wave * 15 : 40 + (this.daily ? 30 : this.levelNum) * 4) * (gift ? 2 : 1);
     this.save.coins += coins;
     this.save.stats.coinsEarned += coins;
     this.save.stats.balloons = (this.save.stats.balloons || 0) + 1;
@@ -1987,8 +1988,8 @@ export class Game {
       this.ui?.floatText(at, `+6s  +${coins} 🪙`, 'gold');
       this.ui?.banner('+6 SECONDS!');
     } else {
-      this.ui?.floatText(at, `+${coins} 🪙 BONUS`, 'gold');
-      this.ui?.banner('BALLOON POPPED!');
+      this.ui?.floatText(at, `+${coins} 🪙 ${gift ? 'GIFT' : 'BONUS'}`, 'gold');
+      this.ui?.banner(gift ? '🎁 HOLIDAY GIFT! x2' : 'BALLOON POPPED!');
     }
     this.ui?.updateHUD(this);
     writeSave(this.save);

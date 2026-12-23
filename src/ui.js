@@ -1,6 +1,6 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
-import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked, TRAILS } from './data.js';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked, TRAILS, isHoliday } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
@@ -447,21 +447,24 @@ export class UI {
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
       ${this.supplyStrip()}
+      ${isHoliday() ? '<div class="holiday-strip">🎄 Holiday event: balloons carry gifts worth double coins, until 6 January</div>' : ''}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
         <button class="btn ${affordable ? 'pulse' : ''}" data-act="shop">🛒 Shop</button>
         <button class="btn" data-act="trophies">🏆 Trophies ${Object.keys(s.achievements).length}/${ACHIEVEMENTS.length}</button>
       </div>
+      <div class="mode-grid">
       ${s.level >= 5
         ? `<button class="btn rampage" data-act="rampage">⚡ RAMPAGE <small>${s.rampage.best ? `best ${fmt(s.rampage.best)} · wave ${s.rampage.bestWave}` : 'beat the clock, endless waves'}</small></button>`
-        : `<button class="btn" disabled>🔒 Rampage unlocks at level 5</button>`}
+        : `<button class="btn rampage" disabled>🔒 RAMPAGE <small>unlocks at level 5</small></button>`}
       ${s.level >= 4
         ? `<button class="btn oneshot" data-act="oneshot">🎯 ONE SHOT <small>${s.oneshotMode?.best ? `best streak ${s.oneshotMode.best}` : 'one cannonball per round, how far can you go?'}</small></button>`
-        : `<button class="btn" disabled>🔒 One Shot unlocks at level 4</button>`}
+        : `<button class="btn oneshot" disabled>🔒 ONE SHOT <small>unlocks at level 4</small></button>`}
       ${s.level >= 3
         ? `<button class="btn sandbox" data-act="sandbox">🧪 SANDBOX <small>infinite ammo, pick what to wreck</small></button>`
-        : `<button class="btn" disabled>🔒 Sandbox unlocks at level 3</button>`}
+        : `<button class="btn sandbox" disabled>🔒 SANDBOX <small>unlocks at level 3</small></button>`}
+      </div>
       <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');

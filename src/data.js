@@ -112,3 +112,9 @@ export const TRAILS = [
 ];
 
 export const skinUnlocked = (s, k) => { const [a, b] = k.need(s); return a >= b; };
+
+// Holiday event window (15 Dec to 6 Jan): festive balloons carry gifts worth double coins.
+export function isHoliday(d = new Date()) {
+  const m = d.getMonth(), day = d.getDate();
+  return (m === 11 && day >= 15) || (m === 0 && day <= 6);
+}

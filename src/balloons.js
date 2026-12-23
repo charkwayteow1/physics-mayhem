@@ -1,12 +1,15 @@
 // Bonus hot-air balloons that drift around the islands. Pop one for a coin bonus.
 import * as THREE from 'three';
+import { isHoliday } from './data.js';
 
-function goreTexture() {
+function goreTexture(holiday) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const x = c.getContext('2d');
-  const cols = ['#d8322a', '#f2c230', '#d8322a', '#f7f1e3', '#d8322a', '#f2c230', '#d8322a', '#f7f1e3'];
+  const cols = holiday
+    ? ['#c41e2a', '#f7f1e3', '#1f7a3a', '#f7f1e3', '#c41e2a', '#f7f1e3', '#1f7a3a', '#f7f1e3']
+    : ['#d8322a', '#f2c230', '#d8322a', '#f7f1e3', '#d8322a', '#f2c230', '#d8322a', '#f7f1e3'];
   cols.forEach((col, i) => {
     x.fillStyle = col;
     x.fillRect(i * 32, 0, 32, 128);
@@ -38,9 +41,16 @@ export class Balloons {
       prof.push(new THREE.Vector2(Math.max(r, 0.001), t * 2.3));
     }
     this.envGeo = new THREE.LatheGeometry(prof, 32);
-    this.envMat = new THREE.MeshPhysicalMaterial({ map: goreTexture(), roughness: 0.55, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffe0c0) });
+    this.holiday = isHoliday();
+    this.envMat = new THREE.MeshPhysicalMaterial({ map: goreTexture(this.holiday), roughness: 0.55, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffe0c0) });
     this.basketGeo = new THREE.CylinderGeometry(0.2, 0.17, 0.26, 10);
     this.basketMat = new THREE.MeshStandardMaterial({ color: 0x7a5530, roughness: 0.9 });
+    // Holiday: the basket is a wrapped present with a gold ribbon cross.
+    this.giftGeo = new THREE.BoxGeometry(0.34, 0.3, 0.34);
+    this.giftMat = new THREE.MeshStandardMaterial({ color: 0xc41e2a, roughness: 0.45, metalness: 0.1 });
+    this.ribbonMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.3, metalness: 0.8 });
+    this.ribbonGeoA = new THREE.BoxGeometry(0.36, 0.32, 0.07);
+    this.ribbonGeoB = new THREE.BoxGeometry(0.07, 0.32, 0.36);
     const rope = [];
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + Math.PI / 4;
@@ -64,9 +74,15 @@ export class Balloons {
       env.position.y = 0.55;
       env.castShadow = true;
       g.add(env);
-      const basket = new THREE.Mesh(this.basketGeo, this.basketMat);
-      basket.castShadow = true;
-      g.add(basket);
+      if (this.holiday) {
+        const gift = new THREE.Mesh(this.giftGeo, this.giftMat);
+        gift.castShadow = true;
+        g.add(gift, new THREE.Mesh(this.ribbonGeoA, this.ribbonMat), new THREE.Mesh(this.ribbonGeoB, this.ribbonMat));
+      } else {
+        const basket = new THREE.Mesh(this.basketGeo, this.basketMat);
+        basket.castShadow = true;
+        g.add(basket);
+      }
       g.add(new THREE.LineSegments(this.ropeGeo, this.ropeMat));
       const scale = 1.1 + Math.random() * 0.4;
       g.scale.setScalar(scale);
