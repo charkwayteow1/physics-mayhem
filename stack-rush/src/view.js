@@ -74,15 +74,19 @@ export class View {
     this.fit = Math.max(1, 0.52 / this.camera.aspect);
   }
 
-  // Lower the resolution when frames take too long, and never raise it again in this session.
+  // When frames take too long, lower the resolution, then draw shadows every other frame. Never undone in this session.
   watchSpeed(ms) {
-    if (ms > 100 || document.hidden) return;
-    this.slow = this.slow * 0.97 + (ms > 21 ? 1 : 0) * 0.03;
-    if (this.slow > 0.6 && this.ratio > 1.2) {
+    const shadows = this.renderer.shadowMap;
+    if (!shadows.autoUpdate) shadows.needsUpdate = (this.odd = !this.odd);
+    if (ms > 1000 || document.hidden) return; // back from another app
+    const share = Math.min(0.3, ms / 550); // by time, so a very slow device is helped as quickly
+    this.slow += ((ms > 21 ? 1 : 0) - this.slow) * share;
+    if (this.slow < 0.6) return;
+    if (this.ratio > 1.2) {
       this.ratio = Math.max(1.2, this.ratio - 0.3);
-      this.slow = 0;
       this.resize();
-    }
+    } else shadows.autoUpdate = false;
+    this.slow = 0;
   }
 
   reset(place = 'city') {

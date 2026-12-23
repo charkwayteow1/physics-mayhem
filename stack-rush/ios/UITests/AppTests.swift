@@ -7,8 +7,12 @@ final class AppTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launch()
+        // CI opens the app before each test. A slow Mac can take minutes to start it, longer than launch() waits.
+        app.activate()
     }
+
+    private var firstSeen: [String: Date] = [:]
+    private var answered: Set<String> = []
 
     override func tearDown() {
         keep("end")
@@ -30,8 +34,14 @@ final class AppTests: XCTestCase {
         let deny = springboard.buttons["Ask App Not to Track"]
         if deny.exists { deny.tap() }
         // Google's consent screens, which differ by country: this Mac can be in the US or Europe.
-        for label in ["Continue", "Consent", "Save and close"] where poke(app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch) {
-            break
+        // Each is tapped once, after its slide-in: closed screens stay listed, and a second tap
+        // would land on the game behind them.
+        for label in ["Continue", "Consent", "Save and close"] where !answered.contains(label) {
+            let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+            guard answer.exists else { continue }
+            let since = firstSeen[label] ?? Date()
+            firstSeen[label] = since
+            if Date().timeIntervalSince(since) > 3, poke(answer) { answered.insert(label) }
         }
     }
 

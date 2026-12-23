@@ -16,7 +16,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: stack-rush
@@ -42,14 +42,7 @@ jobs:
           set -eo pipefail
           APP_ID=com.charkwayteow1.stackrush
           command -v xcodegen || brew install --quiet xcodegen
-          id=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
-          runtimes = json.load(sys.stdin)['devices']
-          phones = [d['udid'] for r in sorted(runtimes) if '.iOS-' in r for d in runtimes[r] if d['name'].startswith('iPhone')]
-          print(phones[-1])")
-          echo "simulator $id"
-          xcrun simctl boot "$id" || true
-          xcrun simctl bootstatus "$id" -b | tail -1
+          id=$(scripts/simulator.sh)
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
           # A player whose web storage is gone: the app has to restore this native backup.
           data=$(xcrun simctl get_app_container "$id" $APP_ID data)
@@ -59,29 +52,25 @@ jobs:
           save = {"coins": 500, "seen": {"drop": True}, "stats": {"best": 88, "metres": 400, "runs": 5}}
           plistlib.dump({"CapacitorStorage.save": json.dumps(save)}, open(sys.argv[1], "wb"))
           PY
-          # First on its own for a minute, to record what the app prints (page errors, ad loading).
+          # First on its own, to record what the app prints (page errors, ad loading).
           xcrun simctl launch --console-pty "$id" $APP_ID > app.log 2>&1 &
           sleep 60
           xcrun simctl io "$id" screenshot first-minute.png || true
-          xcrun simctl terminate "$id" $APP_ID || true
           (cd ios/UITests && xcodegen generate)
-          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
-            -resultBundlePath results.xcresult -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO > test.log 2>&1 && ok=1 || ok=0
-          echo "$id" > simulator.txt
+          xcodebuild build-for-testing -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
+            -derivedDataPath uitests CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { tail -60 test.log; exit 1; }
+          ok=1
+          for t in test1GameStartsWithTheBackedUpSave test2RewardedAdPaysOut; do
+            xcrun simctl launch --terminate-running-process "$id" $APP_ID
+            xcodebuild test-without-building -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
+              -derivedDataPath uitests -only-testing:UITests/AppTests/$t -resultBundlePath $t.xcresult \
+              -collect-test-diagnostics never >> test.log 2>&1 || ok=0
+          done
           [ $ok = 1 ] || { tail -60 test.log; exit 1; }
-      - name: Buy, restore and refund in Apple's test store
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          command -v xcodegen || brew install --quiet xcodegen
-          (cd ios/UITests && xcodegen generate)
-          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme StoreTests -destination "id=$(cat simulator.txt)" \
-            -derivedDataPath build -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO 2>&1 | tee store.log | grep -E "error|store:|Test Case|SUCCEEDED|FAILED" | tail -40
       - name: Summarise
         if: always()
         run: |
-          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)|closing the ad|^store:" build.log test.log store.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
+          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)|closing the ad|^store:" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
           if grep -q "TEST FAILED" test.log 2>/dev/null; then
             echo "--- app log" >> summary.txt
             grep -vE "To Native|TO JS|Haptics|^ *$" app.log | cut -c1-240 | uniq | head -45 >> summary.txt || true
@@ -90,7 +79,8 @@ jobs:
           fi
           { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=iOS result::$(sed 's/%/%25/g' summary.txt | awk '{printf "%s%%0A", $0}')"
-          [ -d results.xcresult ] && xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots || true
+          xcrun simctl shutdown all || true # it takes the whole machine, and the steps below crawl
+          for r in *.xcresult; do xcrun xcresulttool export attachments --path "$r" --output-path "screenshots/$r" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 5
@@ -103,5 +93,36 @@ jobs:
             stack-rush/app.log
             stack-rush/first-minute.png
             stack-rush/test.log
-            stack-rush/store.log
           if-no-files-found: ignore
+
+  # Buys, restores and refunds against Apple's local test store, inside the app.
+  store:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: stack-rush
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stack-rush/package-lock.json
+      - run: npm ci
+      - run: npm run ios:sync
+      - name: Buy, restore and refund
+        run: |
+          set -eo pipefail
+          command -v xcodegen || brew install --quiet xcodegen
+          (cd ios/UITests && xcodegen generate)
+          id=$(scripts/simulator.sh 2> >(tee store.env >&2))
+          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme StoreTests -destination "id=$id" \
+            -derivedDataPath build -collect-test-diagnostics never CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > store.log 2>&1
+      - name: Summarise
+        if: always()
+        run: |
+          grep -hE "error:|^store:|Test Case.*(passed|failed)|TEST (SUCCEEDED|FAILED)|Testing failed" store.log | sort -u | tail -30 | cat store.env - > summary.txt || true
+          [ -s summary.txt ] || tail -30 store.log > summary.txt || true
+          { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Store result::$(sed 's/%/%25/g' summary.txt | cut -c1-1500 | awk '{printf "%s%%0A", $0}')"
