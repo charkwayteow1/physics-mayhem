@@ -1701,7 +1701,7 @@ export class Game {
     };
     for (const p of this.projectiles) if (p.alive) pushBody(p.body, 0.5);
     for (const f of this.fragments) if (f.alive !== false && !f.fresh) pushBody(f.body, 0.6);
-    if (radius > 5) this.slowmo(0.45, 0.5);
+    if (radius > 5) { this.slowmo(0.45, 0.5); this.buzz(40); }
   }
 
   scorch(pos, radius) {
@@ -1792,6 +1792,7 @@ export class Game {
       this.shake = Math.max(this.shake, 0.35);
       this.audio.explosion(0.6);
       this.ui?.banner('COLLAPSE!');
+      this.buzz([30, 40, 60]);
       this.score += 200;
       this.save.stats.collapses = (this.save.stats.collapses || 0) + 1;
       this.mission('collapse');
@@ -1803,6 +1804,7 @@ export class Game {
         this.frenzyT = 4 + (this.combo >= 50 ? 2 : 0);
         this.mission('mayhem');
         this.ui?.banner(`x${this.combo} · MAYHEM MODE!`);
+        this.buzz([60, 50, 90]);
         this.audio.win(1);
       } else this.ui?.banner(`x${this.combo} COMBO!`);
     }
@@ -2021,6 +2023,11 @@ export class Game {
         r: c.r, g: c.g, b: c.b, r2: c.r, g2: c.g, b2: c.b, drag: 1.2, lift: 0.3, fadeIn: 0.05,
       });
     }
+  }
+
+  // Phone haptics for the big moments; follows the screen-shake setting.
+  buzz(pattern) {
+    if (this.isTouch && navigator.vibrate && this.save.settings.shake) navigator.vibrate(pattern);
   }
 
   slowmo(scale, dur) {

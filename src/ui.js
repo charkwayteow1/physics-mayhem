@@ -808,7 +808,7 @@ export class UI {
     if (!c) return '';
     const from = c.up ? 0 : c.before.frac;
     return `<div class="career ${c.up ? 'up' : ''}">
-      <div class="career-top"><b>${c.up ? '<em>LEVEL UP!</em> ' : ''}Lv ${c.now.lvl} · ${c.now.title}</b><span>+${fmt(c.gained)} XP${c.coins ? ` · +${fmt(c.coins)} 🪙` : ''}</span></div>
+      <div class="career-top"><b>${c.up ? '<em>CAREER UP!</em> ' : 'Career '}Lv ${c.now.lvl} · ${c.now.title}</b><span>+${fmt(c.gained)} XP${c.coins ? ` · +${fmt(c.coins)} 🪙` : ''}</span></div>
       <div class="career-bar"><div style="--from:${(from * 100).toFixed(1)}%;--to:${(c.now.frac * 100).toFixed(1)}%"></div></div>
       <small>${fmt(c.now.next)} XP to level ${c.now.lvl + 1} · every block you knock off counts</small>
     </div>`;
@@ -816,7 +816,7 @@ export class UI {
 
   careerBadge() {
     const c = careerOf(this.save.stats.blocks || 0);
-    return `<div class="career-badge" title="${fmt(c.next)} XP to level ${c.lvl + 1}"><b>Lv ${c.lvl}</b><span>${c.title}</span><i><u style="width:${(c.frac * 100).toFixed(1)}%"></u></i></div>`;
+    return `<div class="career-badge" title="${fmt(c.next)} XP to level ${c.lvl + 1}"><b>${c.title}</b><span>career lv ${c.lvl}</span><i><u style="width:${(c.frac * 100).toFixed(1)}%"></u></i></div>`;
   }
 
   showRampageResult(r) {
@@ -1011,7 +1011,7 @@ export class UI {
       <h2>Settings</h2>
       <button class="btn" data-act="toggle" data-key="sound" data-back="${back}">Sound: ${s.sound ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="music" data-back="${back}">Music: ${s.music !== false ? 'ON' : 'OFF'}</button>
-      <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">Screen shake: ${s.shake ? 'ON' : 'OFF'}</button>
+      <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">${this.game.isTouch ? 'Shake and vibration' : 'Screen shake'}: ${s.shake ? 'ON' : 'OFF'}</button>
  <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam (C): ${s.shotCam ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
