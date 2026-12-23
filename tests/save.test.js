@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import './setup.js';
-import { loadSave, writeSave, exportSave, importSave, resetSave, todayKey } from '../src/save.js';
+import { loadSave, writeSave, exportSave, importSave, resetSave, todayKey, weekKey } from '../src/save.js';
 
 beforeEach(() => localStorage.clear());
 
@@ -45,4 +45,11 @@ test('save codes move progress between browsers, and bad codes are rejected', ()
 
 test('todayKey uses the local calendar date', () => {
   assert.equal(todayKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+});
+
+test('weekKey is the Monday of the week, across month and year ends', () => {
+  assert.equal(weekKey(new Date(2026, 11, 23)), '2026-12-21'); // Wednesday
+  assert.equal(weekKey(new Date(2026, 11, 21)), '2026-12-21'); // Monday itself
+  assert.equal(weekKey(new Date(2026, 11, 27, 23, 59)), '2026-12-21'); // Sunday night
+  assert.equal(weekKey(new Date(2027, 0, 1)), '2026-12-28'); // Friday after New Year
 });
