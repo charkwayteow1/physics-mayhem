@@ -93,11 +93,18 @@ final class AppTests: XCTestCase {
         tap(button("One more spin"), until: "the ad to cover the game", 60) { !button("One more spin").isHittable }
         Thread.sleep(forTimeInterval: 35)
         keep("ad")
-        // Closing the ad: Google's test ads label the button in a few ways.
-        waitFor("the bonus spin after closing the ad", 60) {
-            for label in ["Close Advertisement", "Close ad", "Close"] {
-                let close = app.buttons[label].firstMatch
-                if close.exists && close.isHittable { close.tap(); break }
+        // Closing the ad: Google's test ads differ in how they label the control, in its element type
+        // and in how many they show, and some only respond on one of them. Try each in turn.
+        var attempt = 0
+        waitFor("the bonus spin after closing the ad", 90) {
+            let labels = ["Close Advertisement", "Close ad", "Close"]
+            let closers = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label IN[c] %@", labels)).allElementsBoundByIndex
+                .filter { $0.exists && !$0.frame.isEmpty }
+            if !closers.isEmpty {
+                // A coordinate tap also works on controls that report themselves as not hittable.
+                closers[attempt % closers.count].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                attempt += 1
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'bonus spin'")).firstMatch.exists
         }
