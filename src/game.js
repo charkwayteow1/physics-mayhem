@@ -2500,6 +2500,11 @@ export class Game {
     if ((moving < 2 && this.endTimer > 1.5) || since > 9) this.finishLevel();
   }
 
+  // Points for the shots left over when a level is finished early.
+  shotBonus() {
+    return this.shotsLeft * Math.round(150 + (this.daily ? 40 : this.levelNum) * 15);
+  }
+
   rescueCost() {
     return 60 + Math.round((this.daily ? 30 : this.levelNum) * 12 / 10) * 10;
   }
@@ -2545,7 +2550,7 @@ export class Game {
     const passed = pct >= L.target;
     let stars = 0;
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
-    const shotBonus = passed ? this.shotsLeft * Math.round(150 + (this.daily ? 40 : this.levelNum) * 15) : 0;
+    const shotBonus = passed ? this.shotBonus() : 0;
     const finalScore = this.score + shotBonus;
     const coinMul = (1 + 0.2 * (this.save.upgrades.coins || 0)) * (L.boss ? 2 : 1);
     let coins = Math.round((finalScore / 6) * coinMul * (passed ? 1 : 0.5)) + this.goldHit * MATERIALS.gold.coins;
@@ -2619,7 +2624,7 @@ export class Game {
 
     if (passed) this.audio.win(stars); else this.audio.lose();
     this.ui?.showResult({
-      passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
+      passed, stars, pct, score: this.score, shotBonus, shotsLeft: this.shotsLeft, finalScore, coins, newBest, bestCombo: this.bestCombo,
       level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career, streak: s.winStreak || 0, streakBonus, lostStreak,
     });
   }

@@ -5,7 +5,7 @@ import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from './save.js';
-import { iconize } from './icons.js';
+import { icon, iconize } from './icons.js';
 import { native, WEB_URL } from './platform.js';
 
 // Pictures of each weapon, drawn ahead of time by scripts/weapon-icons.mjs.
@@ -59,7 +59,7 @@ export class UI {
           <div class="shots"></div>
           <div class="arsenal"></div>
           <button class="fire-btn hidden" data-act="fire" aria-label="Fire">FIRE</button>
-          <button class="finish-btn hidden" data-act="finish">Finish level ▶</button>
+          <div class="finish hidden"><p></p><button class="finish-btn" data-act="finish"><b></b><small></small></button></div>
           <div class="sandbox-bar hidden">
             <button class="btn small" data-act="sb-rebuild" title="Rebuild (R)">↻ Rebuild</button>
             <button class="btn small" data-act="sb-pick">🧪 Structures</button>
@@ -83,7 +83,7 @@ export class UI {
     });
     this.photoBar = h(`<div class="photo-bar hidden">
       <span>Photo mode · drag to frame the shot</span>
-      <button class="btn small ghost" data-act="photo-dof">◎ Blur: on</button>
+      <button class="btn small ghost" data-act="photo-dof">Blur: on</button>
       <button class="btn small primary" data-act="photo-save">📸 Save photo</button>
       <button class="btn small ghost" data-act="photo-exit">✕ Exit</button>
     </div>`);
@@ -94,7 +94,7 @@ export class UI {
       e.stopPropagation();
       if (a.dataset.act === 'photo-save') this.game.savePhoto();
       if (a.dataset.act === 'photo-exit') this.game.setPhoto(false);
-      if (a.dataset.act === 'photo-dof') a.textContent = `◎ Blur: ${this.game.toggleDof() ? 'on' : 'off'}`;
+      if (a.dataset.act === 'photo-dof') a.textContent = `Blur: ${this.game.toggleDof() ? 'on' : 'off'}`;
     });
     this.floatLayer = h('<div class="float-layer"></div>');
     this.root.appendChild(this.floatLayer);
@@ -156,7 +156,7 @@ export class UI {
   updateTimer(game) {
     const t = Math.max(0, game.timeLeft);
     const el = this.hud.querySelector('.timer');
-    el.textContent = `⏱ ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    el.innerHTML = `${icon('timer')} ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     el.classList.toggle('low', t < 10);
   }
 
@@ -203,9 +203,19 @@ export class UI {
     combo.classList.toggle('on', game.combo >= 3);
     combo.classList.toggle('hot', game.combo >= 20);
     q('.combo .x').textContent = 'x' + game.combo;
-    const fin = q('.finish-btn');
-    fin.classList.toggle('hidden', !(game.mode !== 'rampage' && game.mode !== 'sandbox' && game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
-    if (!fin.classList.contains('hidden')) fin.textContent = game.mode === 'gauntlet' ? `Next level · keep ${game.shotsLeft} shot${game.shotsLeft === 1 ? '' : 's'} ▶` : `Finish level · +${game.shotsLeft} shot bonus ▶`;
+    // Target reached with shots to spare: say what each choice gets you.
+    const fin = q('.finish'), left = game.shotsLeft;
+    const canFinish = game.mode !== 'rampage' && game.mode !== 'sandbox' && game.state === 'playing' && pct >= game.levelData.target && left > 0;
+    fin.classList.toggle('hidden', !canFinish);
+    if (canFinish) {
+      const shots = `${left} unused shot${left === 1 ? '' : 's'}`;
+      const nextStar = game.levelData.stars.find(s => pct < s);
+      const starred = game.mode === 'campaign' || game.mode === 'daily'; // other modes don't award stars
+      q('.finish p').textContent = starred && nextStar ? `Target reached. Next star at ${Math.round(nextStar * 100)}%: keep firing, or finish now.` : 'Target reached. Finish now, or keep firing for more points.';
+      q('.finish b').textContent = game.mode === 'gauntlet' ? 'Next level' : 'Finish level';
+      q('.finish small').textContent = game.mode === 'gauntlet' ? `Your ${shots} carr${left === 1 ? 'ies' : 'y'} over`
+        : game.mode === 'oneshot' ? '' : `+${fmt(game.shotBonus())} points for ${shots}`;
+    }
   }
 
   tick(dt) {
@@ -291,6 +301,7 @@ export class UI {
   banner(text) {
     const b = this.hud.querySelector('.banner');
     b.textContent = text;
+    iconize(b);
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
@@ -528,7 +539,7 @@ export class UI {
     const c = this.welcomeGift;
     if (!c) return '';
     this.welcomeGift = 0;
-    return `<div class="welcome-strip">👋 <b>Welcome back!</b> Here's ${fmt(c)} coins to get wrecking again.</div>`;
+    return `<div class="welcome-strip"><b>Welcome back!</b> Here's ${fmt(c)} coins to get wrecking again.</div>`;
   }
 
   // A one-time "what's new" card for returning players after an update.
@@ -640,22 +651,22 @@ export class UI {
     const r = this.lastResult;
     if (!r) return;
     const url = native ? WEB_URL : location.href.split('#')[0];
-    // Daily results share as a compact, spoiler-free emoji card (like a word-game grid).
+    const starText = n => `${n} of 3 stars`;
+    // Daily results share as a compact, spoiler-free card.
     const dailyCard = () => {
-      const pct = Math.floor(r.pct * 100), n = Math.round(r.pct * 10);
-      const bar = '🟧'.repeat(n) + '⬛'.repeat(10 - n);
+      const pct = Math.floor(r.pct * 100);
       const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-      return `Physics Mayhem Daily · ${day}\n${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ${pct}% destroyed\n${bar}\n💥 ${fmt(r.finalScore)} · combo x${r.bestCombo}\nCan you beat it?`;
+      return `Physics Mayhem Daily · ${day}\n${pct}% destroyed · ${starText(r.stars)}\n${fmt(r.finalScore)} points · combo x${r.bestCombo}\nCan you beat it?`;
     };
     const text = r.rampage
       ? `I reached wave ${r.wave} in Physics Mayhem Rampage with ${fmt(r.score)} points. Can you beat it?`
       : r.gauntlet
-        ? `🏁 ${r.rounds}/5 levels in this week's Physics Mayhem Gauntlet with ${fmt(r.score)} points. Same five levels for everyone until Monday. Can you beat it?`
+        ? `${r.rounds}/5 levels in this week's Physics Mayhem Gauntlet with ${fmt(r.score)} points. Same five levels for everyone until Monday. Can you beat it?`
       : r.oneshot
-        ? `🎯 ${r.streak} round${r.streak === 1 ? '' : 's'} in a row in Physics Mayhem One Shot, one cannonball each. Can you beat my streak?`
+        ? `${r.streak} round${r.streak === 1 ? '' : 's'} in a row in Physics Mayhem One Shot, one cannonball each. Can you beat my streak?`
       : r.daily
         ? dailyCard()
-        : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem ${'⭐'.repeat(r.stars)} ${fmt(r.finalScore)} points.`;
+        : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem: ${starText(r.stars)}, ${fmt(r.finalScore)} points.`;
     if (native) {
       try { await native.share({ text: `${text}\n${url}`, blob: await this.cardBlob }); } catch (e) { this.toast('Sharing is not available here'); }
       return;
@@ -823,7 +834,7 @@ export class UI {
     const th = this.sandboxTheme ?? null;
     const themes = [`<button class="chip ${th === null ? 'on' : ''}" data-act="sb-theme" data-theme="">🎲 Random</button>`]
       .concat(THEMES.map((t, i) => `<button class="chip ${th === i ? 'on' : ''}" data-act="sb-theme" data-theme="${i}">${t.name}</button>`)).join('');
-    const kinds = SANDBOX_KINDS.map(k => `<button class="sb-kind" data-act="sb-start" data-kind="${k.id}"><span>${k.icon}</span>${k.name}</button>`).join('');
+    const kinds = SANDBOX_KINDS.map(k => `<button class="sb-kind" data-act="sb-start" data-kind="${k.id}"><span>${icon(k.icon)}</span>${k.name}</button>`).join('');
     this.openModal(`
       <h2>Sandbox</h2>
       <p class="sub">Infinite ammo with every weapon you own. No score pressure, just wreck things.</p>
@@ -847,10 +858,10 @@ export class UI {
     `);
   }
 
-  // Rendered 3D weapon thumbnail, falling back to the glyph.
+  // Rendered 3D weapon picture, falling back to a plain icon.
   projIcon(p) {
     const src = WEAPON_ICONS[`./weapons/${p.id}.webp`];
-    return src ? `<img class="pthumb" src="${src}" alt="">` : p.icon;
+    return src ? `<img class="pthumb" src="${src}" alt="">` : icon('target');
   }
 
   setPhotoMode(on) {
@@ -1020,7 +1031,7 @@ export class UI {
         <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
         <div><span>Destruction score</span><b>${fmt(r.score)}</b></div>
         ${r.boss ? `<div><span>Reactor core</span><b>${r.coreBonus ? `<em class="core-ok">DESTROYED +${fmt(r.coreBonus)}</em>` : 'survived'}</b></div>` : ''}
-        ${r.shotBonus ? `<div><span>Unused shots bonus</span><b>+${fmt(r.shotBonus)}</b></div>` : ''}
+        ${r.shotBonus ? `<div><span>${r.shotsLeft} unused shot${r.shotsLeft === 1 ? '' : 's'}</span><b>+${fmt(r.shotBonus)}</b></div>` : ''}
         <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
         <div class="total"><span>Total ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.finalScore)}</b></div>
         <div class="coins-row"><span>Coins earned${r.boss ? ' (boss x2)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
@@ -1166,7 +1177,7 @@ export class UI {
         const cost = upgradeCost(u, lvl);
         const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
         return `<div class="shop-item">
-          <div class="si-icon">${u.icon}</div>
+          <div class="si-icon">${icon(u.icon)}</div>
           <div class="si-body"><b>${u.name}</b><small>${u.desc}</small><div class="pips">${pips}</div></div>
           <button class="btn buy ${maxed ? 'maxed' : s.coins >= cost ? 'can' : ''}" ${maxed ? 'disabled' : `data-act="buy-up" data-id="${u.id}" data-back="${back}"`}>${maxed ? 'MAX' : fmt(cost) + ' 🪙'}</button>
         </div>`;

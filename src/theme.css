@@ -287,3 +287,13 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .native .fs-btn { display: none; }
 /* Phones in landscape: the results card scrolls, but its main button stays on screen */
 @media (max-height: 480px) { .modal.result .btn.huge { position: sticky; bottom: -6px; z-index: 1; } }
+
+/* finish-early panel: what happens if you stop now, and why you might not */
+.finish { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(92vw, 330px); }
+.finish.hidden { display: none; }
+.finish p { margin: 0; padding: 5px 10px; font-size: 14px; line-height: 1.3; text-align: center; text-wrap: balance; color: #f4f2ec; background: var(--bg); }
+.finish-btn { display: flex; flex-direction: column; align-items: center; min-width: 230px; }
+.finish-btn b { font-size: 19px; font-weight: 800; line-height: 1.15; }
+.finish-btn small { font-size: 14px; font-weight: 600; letter-spacing: .02em; text-transform: none; }
+.finish-btn small:empty { display: none; }
+.sb-kind .ic { color: var(--accent); }

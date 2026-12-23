@@ -41,15 +41,45 @@ const ICONS = {
   clipboard: S('<rect x="5" y="4.5" width="14" height="16.5" rx="1"/><path d="M9 4.5V3h6v1.5M8.5 10h7M8.5 14h7"/>'),
   download: S('<path d="M12 3.5v12M7 11l5 5 5-5M4.5 20.5h15"/>'),
   sound: S('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  wheel: S('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 3.5v7M12 13.5v7M3.5 12h7M13.5 12h7M6 6l4.9 4.9M13.1 13.1L18 18M18 6l-4.9 4.9M10.9 13.1L6 18"/>'),
+  tree: S('<path d="M12 3l4.5 6H14l4 5h-3l4 4.5H5L9 14H6l4-5H7.5zM12 18.5V21.5"/>'),
+  flag: S('<path d="M5.5 21V3.5M5.5 4.5h12l-2.5 4 2.5 4h-12"/>'),
+  magnet: S('<path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0zM5 8h4M15 8h4"/>'),
+  dynamite: S('<path d="M6 9.5h4v11H6zM10 9.5h4v11h-4zM14 9.5h4v11h-4zM6 13h12M6 17h12M12 9.5c0-3 1-5 4.5-5.5M18.5 2.5v3M17 4h3"/>'),
+  crown: S('<path d="M4 18.5h16M4.5 15.5L3.5 7l5 3.5L12 4.5l3.5 6 5-3.5-1 8.5z"/>'),
+  plane: S('<path d="M12 2.5c1 0 1.5 1.5 1.5 3V9l7 4.5v2l-7-2v4l2 1.5v1.5L12 19.5 8.5 20.5V19l2-1.5v-4l-7 2v-2l7-4.5V5.5c0-1.5.5-3 1.5-3z"/>'),
+  aurora: S('<path d="M4 17c1-6 2-9 4-9s2 5 4 5 2-7 4-7 3 5 4 11M4 20.5h16"/>'),
+  // Sandbox structures
+  k_city: S('<path d="M3 20.5h18M4.5 20.5V11h5v9.5M9.5 20.5V4h5v16.5M14.5 20.5V8.5h5v12M12 7.5v1M12 11.5v1M12 15.5v1"/>'),
+  k_castle: S('<path d="M4 20.5V5h2v2h2V5h2v5h4V5h2v2h2V5h2v15.5zM10 20.5V16a2 2 0 0 1 4 0v4.5"/>'),
+  k_skyscraper: S('<path d="M7 20.5V5.5L12 3l5 2.5v15zM4 20.5h16M10 9h4M10 12.5h4M10 16h4"/>'),
+  k_tower: S('<path d="M8 20.5V8h8v12.5zM6.5 8h11V4.5h-2V6h-2V4.5h-3V6h-2V4.5h-2zM11 13h2"/>'),
+  k_roundtower: S('<path d="M7 9v11.5h10V9M5.5 9h13L12 2.5zM7 13c3 1.5 7 1.5 10 0M7 17c3 1.5 7 1.5 10 0"/>'),
+  k_pagoda: S('<path d="M12 2.5v2M4 10c3-1 6-3 8-5.5 2 2.5 5 4.5 8 5.5zM7 10v4M17 10v4M3 18c2-1 3.5-2.5 4-4h10c.5 1.5 2 3 4 4zM7 18v2.5M17 18v2.5M12 14v6.5"/>'),
+  k_lighthouse: S('<path d="M8 20.5L9.5 9h5L16 20.5zM9.5 9V5.5L12 3l2.5 2.5V9M9 14h6M5 6.5H3M21 6.5h-2M5 20.5h14"/>'),
+  k_temple: S('<path d="M3.5 9L12 3.5 20.5 9zM3.5 20.5h17M5 17.5h14M6.5 9v8.5M10.2 9v8.5M13.8 9v8.5M17.5 9v8.5"/>'),
+  k_stonehenge: S('<path d="M3.5 20.5V9.5h3.5v11M10.2 20.5V9.5h3.6v11M17 20.5V9.5h3.5v11M3 5.5h18v4H3zM2.5 20.5h19"/>'),
+  k_pyramid: S('<path d="M12 4L2.5 20h19zM12 4l3 16M8.5 10h6M5.5 15h8.5"/>'),
+  k_bridge: S('<path d="M2.5 15h19M6.5 20V5.5M17.5 20V5.5M2.5 11c2 0 3.5-2.5 4-5.5 1 5 3 7 5.5 7s4.5-2 5.5-7c.5 3 2 5.5 4 5.5M12 12.5V15"/>'),
+  k_aqueduct: S('<path d="M2.5 6h19v4h-19zM3.5 10v10.5M20.5 10v10.5M12 13v7.5M3.5 16a4.2 4.2 0 0 1 8.5 0M12 16a4.2 4.2 0 0 1 8.5 0"/>'),
+  k_jenga: S('<path d="M6 4h12v4H6zM6 8h12v4H6zM6 12h12v4H6zM6 16h12v4.5H6zM10 4v4M14 4v4M10 12v4M14 12v4"/>'),
+  k_wall: S('<path d="M3 5.5h18v14H3zM3 10h18M3 15h18M9 5.5V10M15 5.5V10M6 10v5M12 10v5M18 10v5M9 15v4.5M15 15v4.5"/>'),
+  k_dominoes: S('<path d="M4 6h3.5v14H4zM10 6h3.5v14H10zM16.5 7l3.4-.8 2 12.8-3.4.6zM2.5 20h19"/>'),
+  k_pile: S('<path d="M8 4h8v7.5H8zM3.5 12.5h8v8h-8zM12.5 12.5h8v8h-8zM8 4l8 7.5M3.5 12.5l8 8M12.5 12.5l8 8"/>'),
+  k_cards: S('<path d="M4 20.5L8 12l4 8.5 4-8.5 4 8.5M8 12h8M8 12l4-8.5L16 12M3 20.5h18"/>'),
+  k_watertower: S('<path d="M6 8v5.5h12V8zM6 8l6-4.5L18 8M8 13.5L6 20.5M16 13.5l2 7M12 13.5v7M7 17.5h10"/>'),
+  k_obelisk: S('<path d="M8 18.5L9.5 6 12 3l2.5 3L16 18.5zM6 18.5h12v2.5H6zM9.5 6h5"/>'),
+  k_clocktower: S('<path d="M7.5 20.5V7.5h9v13M6 7.5h12L12 2.5zM5 20.5h14"/><circle cx="12" cy="12" r="2.8"/><path d="M12 10.5V12l1 .7"/>'),
+  k_barrels: S('<path d="M8.5 3.5h7v7.5h-7zM4 13h7v7.5H4zM13 13h7v7.5h-7zM8.5 7.2h7M4 16.7h7M13 16.7h7"/>'),
 };
 
-const MAP = {
+export const MAP = {
   '🪙': 'coin', '🏆': 'trophy', '★': 'star', '⭐': 'star', '☆': 'starO', '📸': 'camera', '🔒': 'lock', '🔓': 'unlock',
   '↻': 'retry', '⚡': 'bolt', '🎁': 'gift', '🛒': 'cart', '❚❚': 'pause', '🧪': 'flask', '🎨': 'palette', '📦': 'crate',
   '📣': 'share', '➤': 'arrow', '▶': 'arrow', '⛶': 'fullscreen', '🐢': 'slow', '✕': 'close', '⏱': 'timer', '💥': 'burst',
   '🌙': 'moon', '🗺': 'map', '📅': 'calendar', '⚙': 'gear', '🔥': 'flame', '🎯': 'target', '✓': 'check', '🎲': 'dice',
-  '👆': 'tap', '✋': 'hand', '🏝': 'island', '⛓': 'chain', '⬆': 'up', '💡': 'bulb', '📋': 'clipboard', '📥': 'download',
-  '🔊': 'sound', '🔈': 'sound', '🎵': 'sound', '🎶': 'sound',
+  '👆': 'tap', '🖱': 'target', '✋': 'hand', '🏝': 'island', '⛓': 'chain', '⬆': 'up', '💡': 'bulb', '📋': 'clipboard', '📥': 'download',
+  '🎡': 'wheel', '🎄': 'tree', '🏁': 'flag', '✈': 'plane', '🌌': 'aurora', '🔊': 'sound', '🔈': 'sound', '🎵': 'sound', '🎶': 'sound',
 };
 const RE = new RegExp(`(${Object.keys(MAP).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\uFE0F?`, 'gu');
 
