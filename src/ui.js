@@ -982,6 +982,7 @@ export class UI {
     this.openModal(`
       <h2>Trophies</h2>
       <div class="stats-row">
+        <div><b>Lv ${careerOf(st.blocks || 0).lvl}</b><small>${careerOf(st.blocks || 0).title}</small></div>
         <div><b>${fmt(st.blocks)}</b><small>blocks</small></div>
         <div><b>${fmt(st.tnt)}</b><small>TNT</small></div>
         <div><b>x${st.maxCombo}</b><small>best combo</small></div>
