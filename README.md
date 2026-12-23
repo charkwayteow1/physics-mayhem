@@ -68,7 +68,15 @@ CI runs `npm test` and the build on every push, then the browser smoke test.
 `https://charkwayteow1.github.io/physics-mayhem/`. One-time setup: Settings, Pages, Source:
 **GitHub Actions** (the repo must be public on a free plan).
 
-### With nginx
+### Offline play and installing
+
+`public/sw.js` is a small service worker: pages are fetched network-first so a new deploy shows
+up straight away, and the hashed assets, textures and fonts are served from cache, so repeat
+visits load instantly and the game works offline. If you ever replace a texture file without
+renaming it, bump `CACHE` in `sw.js`. `public/manifest.webmanifest` lets players add the game to
+their home screen, where it opens full screen with its own icon.
+
+## With nginx
 
 `deploy/nginx.conf` is a ready server block: gzip for the JS bundles, long-lived caching for
 the fingerprinted `assets/`, no-cache on `index.html` so players always get the latest version.

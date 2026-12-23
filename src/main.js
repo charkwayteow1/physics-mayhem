@@ -29,3 +29,8 @@ async function boot() {
 }
 
 boot();
+
+// Cache the game for instant repeat loads and offline play (production builds only).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
