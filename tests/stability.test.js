@@ -46,3 +46,14 @@ test('levels 1-80 stand still for 5 seconds before the first shot', () => {
   }
   assert.deepEqual(unstable, []);
 });
+
+test('water towers and obelisks stand still', () => {
+  const unstable = [];
+  for (const only of ['watertower', 'obelisk']) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { fell, moved } = settle(generateLevel(30, { seed: `${only}-${seed}`, only }));
+      if (fell || moved > 1) unstable.push(`${only} #${seed}: ${fell} fell, ${moved} moved`);
+    }
+  }
+  assert.deepEqual(unstable, []);
+});

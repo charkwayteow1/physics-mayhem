@@ -16,6 +16,8 @@ export const THEMES = [
   { name: 'Storm Front', elevation: 26, azimuth: 170, turbidity: 20, rayleigh: 0.35, mie: 0.05, mieG: 0.7, exposure: 0.36, fog: 0x6b737e, ground: 0x3f5238, rock: 0x6a6a70, sun: 0xd8dde6, sunI: 1.3, hemiSky: 0xa4aebc, hemiGround: 0x2e3236, hemiI: 0.95, cloud: 0x8c94a0, cloudShadow: 0x454c58, rain: true, water: true, dust: 0.55 },
   // Night: the sky shader's sun sits below the horizon for a deep blue dome; the light is the moon.
   { name: 'Moonlight', night: true, skyElevation: -2.6, elevation: 36, azimuth: 215, turbidity: 2, rayleigh: 3.5, mie: 0.003, mieG: 0.8, exposure: 1.0, envI: 2.2, fog: 0x1c2640, ground: 0x587a50, rock: 0x7a7a8c, sun: 0xb0c6ff, sunI: 3.4, hemiSky: 0x6a7eb8, hemiGround: 0x1c1c2a, hemiI: 2.4, cloud: 0x46557a, cloudShadow: 0x121a30, water: true, dust: 0.32 },
+  // Polar night: no moon, the aurora is the show. Cold green-tinted fill light from the curtains.
+  { name: 'Aurora', night: true, aurora: true, skyElevation: -3.2, elevation: 30, azimuth: 40, turbidity: 2, rayleigh: 3.2, mie: 0.003, mieG: 0.8, exposure: 1.0, envI: 2.0, fog: 0x15262e, ground: 0xdfe8ee, rock: 0x6c7480, sun: 0xc4ecf0, sunI: 3.1, hemiSky: 0x7896b4, hemiGround: 0x1a1c2a, hemiI: 2.3, cloud: 0x3a6462, cloudShadow: 0x0e1a24, snow: true, dust: 0.3 },
 ];
 
 const perlin = new ImprovedNoise();
@@ -122,9 +124,39 @@ export class Environment {
     }));
     glow.renderOrder = -3;
     this.airglow = glow;
+    // Aurora: curtains of green light with violet tops, drifting slowly, on aurora themes only.
+    this.aurora = new THREE.Mesh(new THREE.SphereGeometry(3300, 64, 24), new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 }, strength: { value: 1 } },
+      vertexShader: `varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: NOISE2 + `varying vec3 vP; uniform float time, strength;
+        float curtain(vec2 d, float h, float base, float seed) {
+          // Band height wanders around the sky; a sharp lower edge with rays fading upward.
+          float e = base + 0.06 * (fbm2(d * 1.6 + seed + time * 0.012) - 0.5) * 2.0;
+          float x = h - max(e, 0.035);
+          float body = x < 0.0 ? exp(-x * x * 1400.0) : exp(-x * 9.0);
+          float rays = 0.45 + 0.75 * noise2(d * 70.0 + vec2(time * 0.08, seed));
+          rays *= 0.6 + 0.6 * noise2(d * 13.0 - vec2(time * 0.03, seed));
+          float fold = smoothstep(0.25, 0.75, fbm2(d * 3.2 + vec2(seed, time * 0.02)));
+          return body * rays * fold;
+        }
+        void main() {
+          float h = vP.y;
+          if (h < 0.0) discard;
+          vec2 d = normalize(vP.xz + 1e-5);
+          float a = curtain(d, h, 0.07, 3.1) + 0.6 * curtain(d.yx, h, 0.15, 9.7);
+          float up = smoothstep(0.0, 0.3, h - 0.08);
+          vec3 c = mix(vec3(0.15, 1.0, 0.45), vec3(0.55, 0.25, 1.0), up);
+          c = mix(c, vec3(1.0, 0.25, 0.5), smoothstep(0.35, 0.6, h) * 0.5);
+          float fade = smoothstep(0.0, 0.04, h);
+          gl_FragColor = vec4(c * a * fade * 0.9 * strength, 1.0);
+        }`,
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.aurora.renderOrder = -2;
+    this.aurora.visible = false;
     this.stars = new THREE.Points(g, m);
     this.stars.frustumCulled = false;
-    this.stars.add(glow);
+    this.stars.add(glow, this.aurora);
     this.stars.renderOrder = -2;
     this.stars.visible = false;
     this.scene.add(this.stars);
@@ -281,6 +313,8 @@ export class Environment {
     this.flare.position.copy(this.sunDir).multiplyScalar(3000);
     this.flare.visible = t.elevation > 0.5 && !t.night;
     this.stars.visible = this.moon.visible = !!t.night;
+    this.aurora.visible = !!t.aurora;
+    this.moon.visible = !!t.night && !t.aurora;
     // The moon disc sits lower than its light so it is actually in view from the orbit camera.
     this.moonDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), theta);
     if (t.night) this.moon.position.copy(this.moonDir).multiplyScalar(2600);
@@ -317,6 +351,7 @@ export class Environment {
     this.time += dt;
     if (this.stars.visible) {
       this.stars.material.uniforms.time.value = this.time;
+      this.aurora.material.uniforms.time.value = this.time;
       if (camera) { this.stars.position.copy(camera.position); this.moon.position.copy(this.moonDir).multiplyScalar(2600).add(camera.position); }
     }
     for (const p of this.puffs.children) {

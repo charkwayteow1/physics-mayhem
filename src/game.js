@@ -718,7 +718,7 @@ export class Game {
     this.quake = L.modifier === 'quake' ? { next: 5, t: 0, dir: 0 } : null;
     this.particles.wind = this.wind;
     this.env.wind = this.wind;
-    this.audio.setWeather(this.wind ? Math.min(1, Math.hypot(this.wind.x, this.wind.z) / 5) : 0, !!THEMES[L.themeIdx]?.rain, !!THEMES[L.themeIdx]?.night);
+    this.audio.setWeather(this.wind ? Math.min(1, Math.hypot(this.wind.x, this.wind.z) / 5) : 0, !!THEMES[L.themeIdx]?.rain, !!THEMES[L.themeIdx]?.night && !THEMES[L.themeIdx]?.snow); // no crickets in the snow
     this.world = new RAPIER.World({ x: 0, y: this.gravity, z: 0 });
     this.world.timestep = STEP;
     this.eventQueue = new RAPIER.EventQueue(true);
