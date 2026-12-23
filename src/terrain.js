@@ -75,7 +75,11 @@ export function makeGroundMaterial(P) {
         '#include <map_fragment>': `#include <map_fragment>
           float gm = noise2(vGW.xz * 0.11) * 0.65 + noise2(vGW.xz * 0.37) * 0.35;
           diffuseColor.rgb *= mix(vec3(1.08, 1.02, 0.86), vec3(0.82, 0.92, 0.84), smoothstep(0.3, 0.75, gm));
-          diffuseColor.rgb *= 0.9 + 0.2 * noise2(vGW.xz * 1.7);`,
+          diffuseColor.rgb *= 0.9 + 0.2 * noise2(vGW.xz * 1.7);
+          // Worn, sun-dried patches and broad tonal drift so big islands don't read as flat lawn.
+          float worn = smoothstep(0.58, 0.82, noise2(vGW.xz * 0.21 + 7.1) * 0.75 + noise2(vGW.xz * 0.9) * 0.25);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.86, 0.62) * 0.78, worn * 0.7);
+          diffuseColor.rgb *= 0.84 + 0.3 * noise2(vGW.xz * 0.045 + 3.3);`,
       },
     },
   });

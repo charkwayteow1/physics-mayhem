@@ -244,7 +244,7 @@ export class Game {
     this.reticle = reticle;
     const trajGeo = new THREE.BufferGeometry();
     trajGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, map: dotTexture(), alphaTest: 0.3, transparent: true, opacity: 0.8, depthWrite: false }));
+    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, map: dotTexture(), alphaTest: 0.3, transparent: true, opacity: 0.9, depthWrite: false }));
     this.traj.visible = false;
     this.traj.frustumCulled = false;
     scene.add(this.traj);
@@ -551,7 +551,7 @@ export class Game {
       const portrait = this.camera.aspect < 1;
       // Centred low in the frame, so the barrel visibly points where the shot will go.
       this.cannon.group.scale.setScalar(portrait ? 0.28 : 0.34);
-      this.cannon.group.position.set(0, -t * (portrait ? 0.68 : 0.86), -1.0);
+      this.cannon.group.position.set(0, -t * (portrait ? 0.78 : 0.93), -1.0);
     }
   }
 
@@ -1037,6 +1037,7 @@ export class Game {
     if (!aim) return;
     this.shotsLeft--;
     this.shotsFired++;
+    if (navigator.vibrate && this.isTouch) navigator.vibrate(25);
     if (type.charges != null) {
       this.charges[type.id]--;
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
