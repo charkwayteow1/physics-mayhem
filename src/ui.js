@@ -136,7 +136,11 @@ export class UI {
     }
     else if (game.mode === 'gauntlet') this.banner(`LEVEL ${game.round}/5 · ${game.shotsLeft} SHOTS`);
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
-    if (game.mode === 'gauntlet' && game.round === 1) this.toast('<b>Weekly Gauntlet</b><br><small>Five levels, one pool of 20 shots. Each clear adds 4 more, so finish early to save ammo.</small>');
+    if (game.mode === 'gauntlet' && game.round === 1) {
+      const G = this.save.gauntlet;
+      const best = G?.week === weekKey() && G.best ? `<br><small>This week's best: ${fmt(G.best)} (${G.bestRounds}/5). Beat it!</small>` : '';
+      this.toast(`<b>Weekly Gauntlet</b><br><small>Five levels, one pool of 20 shots. Each clear adds 4 more, so finish early to save ammo.</small>${best}`);
+    }
     if (ramp && game.wave === 1) this.toast('<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>');
     const ws = this.save.winStreak || 0;
     if (game.mode === 'campaign' && !game.daily && !game.preview && ws >= 2) this.toast(`🔥 <b>Win streak ${ws}</b><br><small>Clear this level for +${Math.min(5, ws) * 10}% coins. Miss and the streak resets.</small>`);
