@@ -152,7 +152,7 @@ html, body { background: #0c0c0d; }
 .goal { border: 1px solid var(--line); background: var(--panel2); justify-content: flex-start; text-align: left; }
 .goal.can { border-color: rgba(240,160,50,.55); background: rgba(240,160,50,.07); }
 .toast-layer { pointer-events: none; }
-body:has(.modal-bg.in) .toast-layer { visibility: hidden; z-index: 60; }
+body:has(.modal-bg) .toast-layer { visibility: hidden; z-index: 60; }
 .toast.over { visibility: visible; }
 .stars { font-size: 42px; }
 .modal { gap: 8px; }
@@ -163,7 +163,7 @@ body:has(.modal-bg.in) .toast-layer { visibility: hidden; z-index: 60; }
 .ach-got .ic { color: var(--good); }
 .chest-strip { border-radius: 0; background: var(--panel2); margin: 2px 0; padding: 6px 10px; }
 .chest-strip em { color: var(--accent); }
-body:has(.modal-bg.in) .float-layer { visibility: hidden; }
+body:has(.modal-bg) .float-layer { visibility: hidden; }
 .modal { background: rgba(16,17,19,.97); }
 @media (max-width: 420px) { .ach-list { grid-template-columns: 1fr; } }
 
@@ -401,3 +401,27 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 @keyframes pay-land { from { transform: scale(1.12); opacity: 0; } }
 .coin-n, .hud .score { font-variant-numeric: tabular-nums; }
 .shop-item .pips i { transition: none; }
+
+.chest-open .after { visibility: hidden; opacity: 0; }
+.chest-open .after.on { visibility: visible; opacity: 1; animation: pay-land .25s ease-out; }
+.modal-bg.redraw, .modal-bg.redraw .modal { transition: none; animation: none; }
+
+/* The five weapons to bring (Arsenal) */
+.loadout { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.loadout small { font-size: 14px; color: var(--muted); }
+.loadout small b { color: var(--accent); }
+.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.slot { display: grid; place-items: center; height: 52px; padding: 0; background: var(--panel2); border: 1px solid var(--line2); color: inherit; font: inherit; cursor: pointer; }
+.slot img { width: 36px; height: 36px; }
+.slot.fixed { cursor: default; border-color: var(--line); background: transparent; }
+.slot.empty { border-style: dashed; background: transparent; }
+.slot.swap { border-color: var(--accent); background: rgba(242, 169, 59, .12); }
+/* One screen replacing another: the dark backdrop stays put, so the game never flashes through */
+.modal-bg.swap { transition: none; }
+.tab { white-space: nowrap; }
+/* Blurring a moving 3D picture behind panels is slow on phones, and Safari can make it flicker */
+@media (pointer: coarse) {
+  .icon-btn, .level-tag, .hud-right, .wind, .proj, .timer, .photo-bar, .sandbox-bar .btn, .modal.menu { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal.menu { background: rgba(14, 14, 15, .93); }
+}
+.modal-bg.enter .modal { transform: translateY(12px); }

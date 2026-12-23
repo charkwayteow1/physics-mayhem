@@ -48,6 +48,7 @@ export async function runPerf(game) {
   };
   const fire = weapon => {
     g.save.unlocked[weapon] = true;
+    if (!g.loadout.includes(weapon)) g.loadout.push(weapon);
     g.charges[weapon] = 9;
     g.selectProjectile(weapon);
     const b = g.blocks.filter(b => b.alive).sort((a, b) => a.pos.y - b.pos.y)[Math.floor(g.blocks.length / 3)];

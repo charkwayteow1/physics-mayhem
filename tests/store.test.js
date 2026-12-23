@@ -78,6 +78,16 @@ test('offline: purchases still work, and prices load on a later try', async () =
   assert.equal(store.prices[id('noads')], '$1.99');
 });
 
+test('no prices: the screen is not told to redraw, which would ask again forever', async () => {
+  const { sdk, store } = setup();
+  let asked = 0, redraws = 0;
+  sdk.products = async () => { asked++; if (asked > 50) throw new Error('looping'); return []; };
+  store.onChange = () => { redraws++; store.loadPrices(); }; // as the store screen does
+  await store.start();
+  for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+  assert.deepEqual([asked, redraws], [1, 0]);
+});
+
 test('stages open a hundred at a time and every mode, without touching progress', () => {
   const save = { level: 5, unlocked: { cannonball: true } };
   assert.equal(topLevel(save), 5);

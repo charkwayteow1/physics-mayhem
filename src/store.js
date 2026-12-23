@@ -42,7 +42,8 @@ export class Store {
     } finally {
       this.loading = false;
     }
-    this.onChange();
+    // Only when there is something new to show: the store screen asks again each time it is drawn.
+    if (Object.keys(this.prices).length) this.onChange();
   }
 
   // `ids` is the full list Apple says is owned now, so a refund switches its perks back off.

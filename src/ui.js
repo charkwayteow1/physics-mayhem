@@ -8,6 +8,7 @@ import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from 
 import { icon, iconize } from './icons.js';
 import { bump, burst, parseCount, Reveal, rise, showCount } from './juice.js';
 import { native, WEB_URL } from './platform.js';
+import { equip, loadout, SLOTS, unequip } from './loadout.js';
 import { hasWeapon, modeOpen, perks, topLevel } from './perks.js';
 import { PRODUCTS } from './store.js';
 
@@ -198,13 +199,13 @@ export class UI {
     }
     // Arsenal
     const ars = q('.arsenal');
-    const state = JSON.stringify([game.selected, PROJECTILES.map(p => hasWeapon(this.save, p.id) && [p.id, String(game.charges[p.id])])]);
+    const state = JSON.stringify([game.selected, game.loadout.map(id => [id, String(game.charges[id])])]);
     if (ars.dataset.state !== state) {
       const scroll = ars.scrollLeft; // the row swipes sideways on phones: don't jump back to the start
       ars.dataset.state = state;
       ars.innerHTML = '';
-      PROJECTILES.forEach((p, i) => {
-        if (!hasWeapon(this.save, p.id)) return;
+      game.loadout.forEach((id, i) => {
+        const p = PROJECTILES.find(x => x.id === id);
         const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
         const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
           <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
@@ -352,12 +353,24 @@ export class UI {
 
   // ------------------------------------------------------------ modals
 
-  openModal(html, cls = '') {
+  // Screens that redraw themselves after a tap pass a `key`, such as "shop:arsenal". The new copy
+  // then takes over without the opening animation, scrolled to where the old one was.
+  openModal(html, cls = '', key = '') {
+    const old = this.modal, oldKey = old?.dataset.key || '';
+    const scroller = m => m.querySelector('.shop-list') || m.querySelector('.modal');
+    if (oldKey) this.scrolled = { key: oldKey, top: scroller(old).scrollTop };
+    const redraw = !!key && oldKey.split(':')[0] === key.split(':')[0];
+    const keep = !!key && this.scrolled?.key === key && (oldKey === key || old?.querySelector('.modal.reward')); // the "unlocked" card leads back here
     this.closeModal();
     const m = h(`<div class="modal-bg"><div class="modal ${cls}">${html}</div></div>`);
     this.root.appendChild(m);
     this.modal = m;
-    requestAnimationFrame(() => m.classList.add('in'));
+    m.dataset.key = key;
+    if (redraw) m.classList.add('in', 'redraw');
+    else if (old) m.classList.add('in', 'swap', 'enter');
+    else requestAnimationFrame(() => m.classList.add('in'));
+    if (old && !redraw) requestAnimationFrame(() => m.classList.remove('enter'));
+    if (keep) scroller(m).scrollTop = this.scrolled.top;
     this.rollCoins();
     m.addEventListener('click', e => {
       const a = e.target.closest('[data-act]');
@@ -421,7 +434,7 @@ export class UI {
         native.ads.setAdFree(perks.noads);
         this.startAds();
       }
-      if (news.includes('weapons') && perks.weapons) this.game.loadBoughtWeapons();
+      if (news.includes('weapons') && perks.weapons) this.game.weaponsBought();
       if (news.includes('stages') && this.modal?.querySelector('.modal.menu')) this.showMenu(); // the modes open up
       this.refreshStoreLinks();
       const store = this.modal?.querySelector('.store');
@@ -622,7 +635,7 @@ export class UI {
       case 'sb-theme': this.sandboxTheme = data.theme === '' ? null : Number(data.theme); this.showSandbox(); break;
       case 'sb-start': this.closeModal(); g.startLevel(0, { sandbox: data.kind, themeIdx: this.sandboxTheme ?? null }); break;
       case 'levels': this.showLevels(); break;
-      case 'shop': this.showShop(data.tab || 'upgrades', data.back); break;
+      case 'shop': if (data.tab === 'arsenal' && !this.modal?.querySelector('.modal.reward')) this.swapIn = null; this.showShop(data.tab || 'upgrades', data.back); break;
       case 'trophies': this.showTrophies(data.back); break;
       case 'settings': this.showSettings(data.back); break;
       case 'menu': this.showMenu(); break;
@@ -641,9 +654,19 @@ export class UI {
       case 'trail': if (g.buyTrail(data.id)) { this.showShop('cannons', data.back); g.audio.coin(); } else this.toast('Not enough coins'); break;
       case 'store-buy': this.buyProduct(data.id, data.back); break;
       case 'store-restore': this.restorePurchases(data.back); break;
+      case 'equip':
+        if (equip(this.save, data.id)) this.changeLoadout(data.back);
+        else { this.swapIn = this.swapIn === data.id ? null : data.id; this.showShop('arsenal', data.back); }
+        break;
+      case 'slot':
+        if (this.swapIn) equip(this.save, this.swapIn, data.id); else unequip(this.save, data.id);
+        this.changeLoadout(data.back);
+        break;
       case 'buy-proj': if (g.buyProjectile(data.id)) {
         const p = PROJECTILES.find(x => x.id === data.id);
-        this.showReward({ art: this.projIcon(p), title: `${p.name} unlocked!`, sub: p.desc, button: 'Load it up', act: 'shop', tab: 'arsenal', back: data.back });
+        const packed = loadout(this.save).includes(p.id);
+        if (!packed) this.swapIn = p.id;
+        this.showReward({ art: this.projIcon(p), title: `${p.name} unlocked!`, sub: p.desc, button: packed ? 'Load it up' : 'Choose what to swap', act: 'shop', tab: 'arsenal', back: data.back });
       } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
@@ -997,7 +1020,7 @@ export class UI {
       ${rows}
       <button class="btn primary" data-act="play" data-level="${this.save.level}">Play level ${this.save.level}</button>
       <button class="btn ghost" data-act="menu">Back</button>
-    `);
+    `, '', 'missions');
   }
 
   showRescue(pct, target, cost) {
@@ -1090,28 +1113,32 @@ export class UI {
         <h2 class="win">${r.jackpot ? 'JACKPOT!' : 'STAR CHEST'}</h2>
         <div class="loot"><span class="n">+0</span> 🪙</div>
         ${r.unlock ? `<div class="loot weapon"><span class="gi">${this.projIcon(r.unlock)}</span> ${r.unlock.name} unlocked!</div>` : ''}
-        ${more ? `<button class="btn primary" data-act="chest" data-back="${back}">Open next (${more})</button>` : ''}
-        <button class="btn ${more ? 'ghost' : 'primary'}" data-act="back" data-back="${back === 'result' ? 'result' : ''}">Collect</button>
+        <div class="after">
+          ${more ? `<button class="btn primary" data-act="chest" data-back="${back}">Open next (${more})</button>` : ''}
+          <button class="btn ${more ? 'ghost' : 'primary'}" data-act="back" data-back="${back === 'result' ? 'result' : ''}">Collect</button>
+        </div>
       </div>
     `);
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
-    // Rattles, bursts open, then the coins count up.
+    // A quick rattle, it bursts open, the coins count up, and only then the buttons. A tap skips ahead.
     const root = this.modal, g = this.game, show = new Reveal(() => this.modal === root);
+    root.addEventListener('click', e => { if (!e.target.closest('[data-act]')) show.skip(); });
     let knocks = 0;
     (async () => {
-      if (!await show.run(750, k => { if (k * 4 > knocks) { knocks++; g.audio.rattle(k); g.buzz(15); } })) return;
+      if (!await show.run(320, k => { if (k * 3 > knocks) { knocks++; g.audio.rattle(k); g.buzz(15); } })) return;
       g.audio.reward();
       g.buzz(r.jackpot ? [60, 40, 90] : 60);
       burst(root.querySelector('.crate'), { n: 20, size: 130 });
       if (r.jackpot || r.unlock) this.confetti(r.jackpot ? 140 : 60, 0);
       const n = root.querySelector('.loot .n');
       let last = 0;
-      if (!await show.run(900, k => {
+      if (!await show.run(550, k => {
         n.textContent = `+${fmt(r.coins * (1 - (1 - k) ** 3))}`;
         if (k - last > 0.08) { last = k; g.audio.tally(k); }
       })) return;
       bump(n, 1.3);
       g.audio.coin();
+      root.querySelector('.after').classList.add('on');
     })();
   }
 
@@ -1425,9 +1452,31 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
     this.modal.querySelector('.lvl-cell.cur')?.scrollIntoView({ block: 'center' });
   }
 
+  // The five weapons to bring. Tap one to take it out, or to swap it for the one just picked.
+  loadoutStrip(back) {
+    const ids = loadout(this.save), into = PROJECTILES.find(p => p.id === this.swapIn);
+    const slots = Array.from({ length: SLOTS }, (_, i) => {
+      const p = PROJECTILES.find(x => x.id === ids[i]);
+      if (!p) return '<span class="slot empty"></span>';
+      if (!i) return `<span class="slot fixed" title="${p.name}: always with you">${this.projIcon(p)}</span>`;
+      return `<button class="slot ${into ? 'swap' : ''}" data-act="slot" data-id="${p.id}" data-back="${back}" title="${p.name}" aria-label="${into ? 'Swap out' : 'Remove'} ${p.name}">${this.projIcon(p)}</button>`;
+    }).join('');
+    const text = into ? `Tap a weapon to swap for <b>${into.name}</b>` : `Your weapons <b>${ids.length}/${SLOTS}</b>`;
+    return `<div class="loadout"><small>${text}</small><div class="slots">${slots}</div></div>`;
+  }
+
+  changeLoadout(back) {
+    this.swapIn = null;
+    const now = this.game.loadoutChanged();
+    this.showShop('arsenal', back);
+    this.game.buzz(20);
+    if (!now && back === 'pause') this.toast('Your new weapons come with you on the next level');
+  }
+
   showShop(tab = 'upgrades', back = '') {
     const s = this.save;
-    let body = '';
+    let body = '', top = '';
+    if (tab !== 'arsenal') this.swapIn = null;
     if (tab === 'upgrades') {
       body = UPGRADES.map(u => {
         const lvl = s.upgrades[u.id] || 0;
@@ -1465,10 +1514,13 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
     } else if (tab === 'store') {
       body = this.storeList(back);
     } else {
+      const gear = loadout(s);
+      top = this.loadoutStrip(back);
       body = this.storeLink('weapons', back) + PROJECTILES.map(p => {
         const owned = hasWeapon(s, p.id);
         const locked = s.level < p.unlockLevel;
-        const btn = owned ? '<button class="btn buy maxed" disabled>OWNED</button>'
+        const btn = gear.includes(p.id) ? '<button class="btn buy maxed" disabled>EQUIPPED</button>'
+          : owned ? `<button class="btn buy ${this.swapIn === p.id ? 'can' : ''}" data-act="equip" data-id="${p.id}" data-back="${back}">Equip</button>`
           : locked ? `<button class="btn buy" disabled>Level ${p.unlockLevel}</button>`
             : `<button class="btn buy ${s.coins >= p.cost ? 'can' : ''}" data-act="buy-proj" data-id="${p.id}" data-back="${back}">${fmt(p.cost)} 🪙</button>`;
         const ch = p.charges == null ? 'Unlimited' : `${p.charges + (s.upgrades.charges || 0)} per level`;
@@ -1486,9 +1538,10 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
         <button class="tab ${tab === 'cannons' ? 'on' : ''}" data-act="shop" data-tab="cannons" data-back="${back}">Style${this.newSkins().length ? ' •' : ''}</button>
         ${native ? `<button class="tab ${tab === 'store' ? 'on' : ''}" data-act="shop" data-tab="store" data-back="${back}">Store</button>` : ''}
       </div>
+      ${top}
       <div class="shop-list ${tab === 'store' ? 'store' : ''}" data-back="${back}">${body}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
-    `, 'wide');
+    `, 'wide', `shop:${tab}`);
   }
 
   showTrophies(back = '') {
@@ -1543,12 +1596,12 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
       ${native ? '' : '<button class="btn" data-act="fullscreen">Fullscreen</button>'}
-      ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–9</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
+      ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–5</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
       <div class="row"><button class="btn small" data-act="save-export">📋 Copy save code</button><button class="btn small" data-act="save-import">📥 Load save code</button></div>
       ${native ? `<div class="row"><button class="btn small" data-act="link" data-page="privacy.html">Privacy policy</button><button class="btn small" data-act="link" data-page="support.html">Help · Report an ad</button></div>
       ${native.ads.privacyOptions && !native.ads.adFree ? '<button class="btn small" data-act="ad-privacy">Ad privacy choices</button>' : ''}` : ''}
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
-    `);
+    `, '', 'settings');
   }
 }

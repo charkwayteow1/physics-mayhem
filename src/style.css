@@ -265,11 +265,11 @@ button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
 .chest-strip b { font-size: 12px; white-space: nowrap; }
 .chest-btn { background: linear-gradient(90deg, #6a3dff55, #ff8a3d44); }
 .chest-open { text-align: center; position: relative; }
-.chest-open .crate { font-size: 84px; display: inline-block; animation: crate-shake .7s ease-in-out, crate-pop .35s .7s ease-out forwards; }
-.chest-open .burst { position: absolute; left: 50%; top: 50px; width: 10px; height: 10px; margin: -5px; border-radius: 50%; box-shadow: 0 0 60px 40px #ffd15a88; opacity: 0; animation: chest-burst .9s .75s ease-out; pointer-events: none; }
-.chest-open .loot { font-size: 30px; font-weight: 800; margin: 6px 0 14px; opacity: 0; animation: loot-in .5s .85s ease-out forwards; }
-.chest-open .loot.weapon { font-size: 18px; color: #8fd3ff; animation-delay: 1.1s; }
-.chest-open h2 { opacity: 0; animation: loot-in .4s .75s ease-out forwards; }
+.chest-open .crate { font-size: 84px; display: inline-block; animation: crate-shake .32s ease-in-out, crate-pop .3s .32s ease-out forwards; }
+.chest-open .burst { position: absolute; left: 50%; top: 50px; width: 10px; height: 10px; margin: -5px; border-radius: 50%; box-shadow: 0 0 60px 40px #ffd15a88; opacity: 0; animation: chest-burst .8s .32s ease-out; pointer-events: none; }
+.chest-open .loot { font-size: 30px; font-weight: 800; margin: 6px 0 14px; opacity: 0; animation: loot-in .25s .36s ease-out forwards; }
+.chest-open .loot.weapon { font-size: 18px; color: #8fd3ff; animation-delay: .7s; }
+.chest-open h2 { opacity: 0; animation: loot-in .25s .32s ease-out forwards; }
 @keyframes crate-shake { 0%,100% { transform: rotate(0) } 20% { transform: rotate(-10deg) } 40% { transform: rotate(9deg) scale(1.05) } 60% { transform: rotate(-7deg) } 80% { transform: rotate(5deg) scale(1.1) } }
 @keyframes crate-pop { to { transform: scale(1.25) translateY(-6px); } }
 @keyframes chest-burst { 0% { opacity: 1; transform: scale(.3) } 100% { opacity: 0; transform: scale(3) } }

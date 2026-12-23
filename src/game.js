@@ -24,6 +24,7 @@ import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometr
 import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
 import { writeSave, todayKey, weekKey } from './save.js';
 import { native, vibrate } from './platform.js';
+import { equip, fillLoadout, loadout } from './loadout.js';
 import { hasWeapon } from './perks.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
 import { PathRibbon, AimMarker } from './aim.js';
@@ -624,7 +625,7 @@ export class Game {
       if (e.key === 'Escape' && this.state === 'playing') { if (this.photo) this.setPhoto(false); else this.ui?.showPause(); }
       if (this.state !== 'playing') return;
       const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
+      if (n >= 1 && n <= this.loadout.length) this.selectProjectile(this.loadout[n - 1]);
       if (this.mode === 'sandbox' && (e.key === 'r' || e.key === 'R')) this.sandboxRebuild();
       if (this.mode === 'sandbox' && (e.key === 't' || e.key === 'T')) this.toggleSandboxSlow();
       if (e.key === 'p' || e.key === 'P') this.setPhoto(!this.photo);
@@ -851,11 +852,8 @@ export class Game {
     this.shotsLeft = endless ? Infinity : oneshot ? 1 : gauntlet ? this.gauntletShots : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
     if (L.modifier === 'giant' && !endless && !gauntlet) this.shotsLeft = Math.max(3, this.shotsLeft);
     this.shotsTotal = this.shotsLeft;
-    this.charges = {};
-    for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = hasWeapon(this.save, p.id) ? this.fullCharges(p) : 0;
-    }
-    if (!hasWeapon(this.save, this.selected) || this.charges[this.selected] === 0) this.selected = 'cannonball';
+    this.loadWeapons();
+    if (this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
     this.anyDamage = this.blocks.some(b => b.shade !== 1); // shaded blocks need instance colours every frame
@@ -1040,14 +1038,35 @@ export class Game {
     return this.mode === 'oneshot' ? 0 : this.mode === 'sandbox' ? Infinity : this.mode === 'rampage' ? 1 : p.charges + (this.save.upgrades.charges || 0);
   }
 
-  // Weapons bought in the middle of a level are ready to fire straight away.
-  loadBoughtWeapons() {
-    if (!this.charges) return;
-    for (const p of PROJECTILES) if (p.charges != null && !this.save.unlocked[p.id] && !this.charges[p.id]) this.charges[p.id] = this.fullCharges(p);
+  loadWeapons() {
+    this.loadout = loadout(this.save);
+    this.charges = {};
+    for (const p of PROJECTILES) if (p.charges != null) this.charges[p.id] = this.loadout.includes(p.id) ? this.fullCharges(p) : 0;
+    if (!this.loadout.includes(this.selected)) this.selected = 'cannonball';
+  }
+
+  // The loadout changed. A level already under way keeps the weapons it started with, so spent ones
+  // can't be swapped for full ones, but new weapons can still go into free slots.
+  loadoutChanged() {
+    writeSave(this.save);
+    if (!this.charges) return true;
+    const now = loadout(this.save);
+    if (!this.shotsFired) this.loadWeapons();
+    else if (this.loadout.every(id => now.includes(id))) {
+      for (const id of now) if (!this.loadout.includes(id) && this.charges[id] === 0) this.charges[id] = this.fullCharges(PROJECTILES.find(p => p.id === id));
+      this.loadout = now;
+    } else return false;
+    this.ui?.updateHUD(this);
+    return true;
+  }
+
+  weaponsBought() {
+    fillLoadout(this.save);
+    this.loadoutChanged();
   }
 
   selectProjectile(id) {
-    if (!hasWeapon(this.save, id)) return;
+    if (!this.loadout.includes(id)) return;
     if (this.charges[id] === 0) return;
     this.selected = id;
     this.audio.click();
@@ -2642,6 +2661,8 @@ export class Game {
     if (avail.length && Math.random() < 0.2) {
       unlock = avail[Math.floor(Math.random() * avail.length)];
       s.unlocked[unlock.id] = true;
+      equip(s, unlock.id);
+      this.loadoutChanged();
     }
     s.coins += coins;
     s.stats.coinsEarned += coins;
@@ -2835,6 +2856,8 @@ export class Game {
     if (hasWeapon(this.save, id) || this.save.level < p.unlockLevel || this.save.coins < p.cost) return false;
     this.save.coins -= p.cost;
     this.save.unlocked[id] = true;
+    equip(this.save, id);
+    this.loadoutChanged();
     this.checkAchievements();
     writeSave(this.save);
     this.audio.coin();
@@ -3031,17 +3054,18 @@ export class Game {
       this.updateShockwave(sdt);
     }
     this.updateShadows();
+    this.autoQuality(dt); // before drawing: a new resolution clears the picture
     this.composer.render(dt);
     this.captureMoment();
     cam.position.copy(saved);
 
     if (this.hudDirty) { this.hudDirty = false; if (this.levelData) this.ui?.updateHUD(this); } // once a frame, however many blocks broke
     this.ui?.tick(dt);
-    this.autoQuality(dt);
   }
 
   autoQuality(dt) {
-    if (this.save.settings.quality !== 'auto' || this.lowQuality || this.state === 'menu') return;
+    if (this.save.settings.quality !== 'auto' || this.lowQuality) return;
+    if (this.state !== 'playing') { this.fpsSamples.length = 0; return; } // no visible changes behind an open screen
     this.fpsSamples.push(dt);
     if (this.fpsSamples.length < 150) return;
     const sorted = this.fpsSamples.slice().sort((a, b) => a - b);

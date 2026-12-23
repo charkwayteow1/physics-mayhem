@@ -13,7 +13,7 @@ const server = await preview({ preview: { port: PORT, strictPort: true, host: '1
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 // Runs in the page before the game: answers native calls the way the iOS plugins do.
-function fakeIOS({ save, adMode }) {
+function fakeIOS({ save, adMode, noPrices }) {
   const calls = (window.__calls = []);
   const listeners = {};
   window.__fake = { adMode, owned: [], refund: () => { window.__fake.owned = []; emit('owned', { ids: [] }); } };
@@ -35,7 +35,7 @@ function fakeIOS({ save, adMode }) {
       if (window.__fake.adMode === 'watch') { emit('onRewardedVideoAdReward', { type: 'coins', amount: 1 }); res({ type: 'coins', amount: 1 }); }
       setTimeout(() => emit('onRewardedVideoAdDismissed'), 300);
     }, 50)),
-    'Store.products': o => ({ products: o.ids.map(id => ({ id, price: { weapons: '$2.98', stages: '$2.98', noads: '$1.99', everything: '$3.98' }[id.split('.').pop()] })) }),
+    'Store.products': o => ({ products: noPrices ? [] : o.ids.map(id => ({ id, price: { weapons: '$2.98', stages: '$2.98', noads: '$1.99', everything: '$3.98' }[id.split('.').pop()] })) }),
     'Store.owned': () => ({ ids: window.__fake.owned }),
     'Store.buy': o => {
       if (window.__fake.buyMode === 'cancel') return { status: 'cancelled', ids: window.__fake.owned };
@@ -62,13 +62,13 @@ function fakeIOS({ save, adMode }) {
   };
 }
 
-async function open({ width, height, insets, save, adMode = 'watch' }) {
+async function open({ width, height, insets, save, adMode = 'watch', noPrices = false }) {
   const page = await browser.newPage({ viewport: { width, height }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
-  await page.addInitScript(fakeIOS, { save: JSON.stringify(save), adMode });
+  await page.addInitScript(fakeIOS, { save: JSON.stringify(save), adMode, noPrices });
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForFunction(() => window.__game?.state === 'menu' && !document.getElementById('loading'), null, { timeout: 120000 });
   // Software rendering is slow: stop the draw loop and draw only the frames that get looked at.
@@ -148,6 +148,39 @@ async function portrait() {
   await page.waitForFunction(() => document.querySelectorAll('.star.on').length === 3 && !document.querySelector('.later'), null, { timeout: 2500 });
   assert.equal(await page.locator('.rs-score b').innerText(), n(await ev(() => window.__game.ui.lastResult.finalScore)));
 
+  // Buying in the shop leaves the list where it was.
+  await ev(() => { const s = window.__game.save; s.coins = 50000; s.level = 30; });
+  await start('shop', { tab: 'arsenal', back: 'result' });
+  const top = () => ev(() => document.querySelector('.shop-list').scrollTop);
+  const buyWeapon = async id => {
+    await page.locator(`[data-act="buy-proj"][data-id="${id}"]`).scrollIntoViewIfNeeded();
+    const was = await top();
+    await page.locator(`[data-act="buy-proj"][data-id="${id}"]`).click();
+    await page.locator('.reward button').click();
+    assert.equal(await top(), was, 'the list has not moved');
+  };
+  for (const id of ['wrecker', 'bomb', 'cluster', 'drill']) await buyWeapon(id);
+  assert.equal(await page.locator('button.slot').count(), 4, 'new weapons go into free slots');
+  await buyWeapon('meteor');
+  assert.ok(await top() > 100);
+  await shot('loadout-swap');
+  await page.locator('button.slot[data-id="bomb"]').click();
+  assert.deepEqual(await ev(() => window.__game.save.loadout), ['wrecker', 'meteor', 'cluster', 'drill'], 'a sixth weapon swaps in for the one tapped');
+  await shot('loadout');
+  await start('shop', { tab: 'upgrades', back: 'result' });
+  await page.locator('[data-act="buy-up"]').last().scrollIntoViewIfNeeded();
+  const upTop = await top();
+  await page.locator('[data-act="buy-up"]').last().click();
+  assert.ok(upTop > 0);
+  assert.equal(await top(), upTop, 'nor after an upgrade');
+
+  // A star chest: the button comes once the coins have counted up.
+  await ev(() => { window.__game.save.chest.ready = 1; });
+  await start('chest', { back: 'result' });
+  assert.equal(await page.locator('.chest-open [data-act="back"]').isVisible(), false);
+  await page.locator('.chest-open [data-act="back"]').waitFor({ state: 'visible', timeout: 8000 });
+  assert.match(await page.locator('.loot .n').innerText(), /^\+[\d,]{2,}/);
+
   // Rescue with an ad when the player can't afford it.
   await start('retry');
   await ev(() => { window.__game.save.coins = 0; });
@@ -189,10 +222,16 @@ async function portrait() {
 
 async function landscape() {
   // A clock that can be wound forward, to get past the interstitial limits.
-  const t = await open({ width: 874, height: 402, insets: { top: 0, bottom: 21, left: 62, right: 62 }, save: { ...SAVE, spin: { date: 'x' } } });
+  const t = await open({ width: 874, height: 402, insets: { top: 0, bottom: 21, left: 62, right: 62 }, save: { ...SAVE, spin: { date: 'x' } }, noPrices: true });
   const { page, ev, shot, start, finish, count } = t;
   await page.waitForFunction(() => window.__calls.some(c => c.call === 'AdMob.prepareInterstitial'));
   await shot('land-menu');
+  // The store before the products exist at Apple: it is drawn once and stays still.
+  await ev(() => { window.__drawn = 0; const ui = window.__game.ui, show = ui.showShop; ui.showShop = function (...a) { window.__drawn++; return show.apply(this, a); }; });
+  await start('shop', { tab: 'store' });
+  await page.waitForTimeout(500);
+  assert.equal(await ev(() => window.__drawn), 1);
+  assert.match(await page.locator('.store-note').innerText(), /reached/);
   await start('play', { level: 9 });
   await shot('land-hud');
   const box = await page.locator('.hud-left').boundingBox();

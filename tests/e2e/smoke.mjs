@@ -57,7 +57,10 @@ try {
     assert.equal(await ev(() => window.__game.state), 'playing');
     for (const w of ['cannonball', 'wrecker', 'bomb', 'cluster', 'drill', 'singularity', 'meteor']) {
       await ev(w => {
-        const g = window.__game; g.selectProjectile(w);
+        const g = window.__game;
+        if (!g.loadout.includes(w)) { g.save.loadout = [w]; g.loadWeapons(); } // only five fit at once
+        g.selectProjectile(w);
+        if (g.selected !== w) throw new Error(w + ' could not be picked');
         const b = g.blocks.find(b => b.alive); if (!b) return;
         const t = b.body.translation(); const v = new (g.camera.position.constructor)(t.x, t.y, t.z).project(g.camera);
         g.pointer.set(v.x, v.y); g.shotsLeft = Math.max(g.shotsLeft, 2); g.fire();
