@@ -10,6 +10,7 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS, TRAILS } from './data.js';
 import { generateLevel, ONE_SHOT_KINDS } from './level.js';
+import { Airstrike } from './airstrike.js';
 import { hashString } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
@@ -231,6 +232,7 @@ export class Game {
     this.fx = new FX(scene);
     this.birds = new Birds(scene);
     this.balloons = new Balloons(scene);
+    this.airstrike = new Airstrike(this);
     this.particles = new Particles(scene);
 
     // Aim helpers
@@ -666,10 +668,9 @@ export class Game {
   // ---------------------------------------------------------------- level management
 
   clearLevel() {
-    if (this.bomber) { this.scene.remove(this.bomber.mesh); this.bomber = null; }
+    this.airstrike?.clear();
     this.frenzyT = 0;
     this.aimPoint = null;
-    this.airDrops = [];
     this.removeCore();
     this.trick = null;
     this.ghostRec = null;
@@ -1093,7 +1094,7 @@ export class Game {
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
     }
     this.save.stats.shots++;
-    if (type.id === 'airstrike') { this.save.stats.airstrikes = (this.save.stats.airstrikes || 0) + 1; this.callAirstrike(type, aim.target); return; }
+    if (type.id === 'airstrike') { this.save.stats.airstrikes = (this.save.stats.airstrikes || 0) + 1; this.airstrike.call(aim.target); return; }
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
     if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
     this.startTrick(shot, aim.origin);
@@ -1158,82 +1159,6 @@ export class Game {
     const p = { type, body, mesh, r, age: 0, alive: true, impacted: false, impactT: 0, pv: { ...vel }, split: false, ...extra };
     this.projectiles.push(p);
     return p;
-  }
-
-  // Five bombs fall in a line through the aim point, along the view direction, a beat apart.
-  callAirstrike(type, target) {
-    const fwd = target.clone().sub(this.camera.position).setY(0).normalize();
-    this.airDrops = [];
-    for (let i = 0; i < 5; i++) {
-      const at = target.clone().addScaledVector(fwd, (i - 2) * 1.8);
-      this.airDrops.push({ t: 0.5 + i * 0.16, at });
-    }
-    this.lastShotT = this.time;
-    this.endTimer = 0;
-    this.audio.flyover();
-    this.mission('special');
-    this.ui?.banner('AIRSTRIKE INBOUND');
-    // A bomber crosses overhead along the bombing line, timed so it is above each drop point.
-    if (!this.bomberModel) this.bomberModel = this.buildBomber();
-    const plane = this.bomberModel.clone();
-    const speed = 1.8 / 0.16; // drop spacing / drop interval
-    const start = target.clone().addScaledVector(fwd, -2 * 1.8 - speed * 0.5).setY(target.y + 15);
-    plane.position.copy(start);
-    plane.lookAt(start.clone().add(fwd));
-    this.scene.add(plane);
-    this.bomber = { mesh: plane, vel: fwd.clone().multiplyScalar(speed), t: 0 };
-    this.ui?.updateHUD(this);
-  }
-
-  buildBomber() {
-    const g = new THREE.Group();
-    const m = new THREE.MeshStandardMaterial({ color: 0x3f4632, roughness: 0.7, metalness: 0.3 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1f18, roughness: 0.8 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 4.2, 6, 12), m);
-    body.rotation.x = Math.PI / 2;
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(9, 0.14, 1.3), m);
-    wing.position.set(0, 0, 0.3);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 0.7), m);
-    tail.position.set(0, 0.1, -2.3);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 0.8), m);
-    fin.position.set(0, 0.6, -2.4);
-    g.add(body, wing, tail, fin);
-    for (const x of [-2.4, -1.2, 1.2, 2.4]) {
-      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.1, 10), dark);
-      eng.rotation.x = Math.PI / 2;
-      eng.position.set(x, -0.1, 0.8);
-      g.add(eng);
-    }
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    return g;
-  }
-
-  updateBomber(dt) {
-    const B = this.bomber;
-    if (!B) return;
-    B.t += dt;
-    B.mesh.position.addScaledVector(B.vel, dt);
-    if (B.t > 3) { this.scene.remove(B.mesh); this.bomber = null; }
-  }
-
-  updateAirDrops(dt) {
-    this.updateBomber(dt);
-    if (!this.airDrops?.length) return;
-    for (let i = this.airDrops.length - 1; i >= 0; i--) {
-      const d = this.airDrops[i];
-      d.t -= dt;
-      if (d.t > 0) continue;
-      this.airDrops.splice(i, 1);
-      const type = PROJECTILES.find(p => p.id === 'airstrike');
-      const o = d.at.clone().add(new THREE.Vector3(0, 14, 0));
-      const p = this.spawnProjectile({ ...type, id: 'bomb' }, o, new THREE.Vector3(0, -14, 0), 1, { noSpin: true, aerial: true });
-      // Swap the round bomb for the finned aerial model.
-      this.scene.remove(p.mesh);
-      p.mesh = this.projModels.airstrike.clone();
-      p.mesh.scale.setScalar(p.r);
-      p.mesh.position.copy(o);
-      this.scene.add(p.mesh);
-    }
   }
 
   splitCluster(p) {
@@ -2115,7 +2040,7 @@ export class Game {
   // ---------------------------------------------------------------- simulation
 
   physicsStep() {
-    this.updateAirDrops(STEP);
+    this.airstrike.update(STEP);
     if (this.floating?.length) this.updateFloating(STEP);
     if (this.trick && !this.trick.done) this.updateTrick(STEP);
     if (this.quake && this.state === 'playing' && !this.intro) this.updateQuake(STEP);
@@ -2452,7 +2377,7 @@ export class Game {
       }
       return;
     }
-    const busy = this.projectiles.length > 0 || this.airDrops?.length > 0 || this.burning.length > 0 || this.floating?.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
+    const busy = this.projectiles.length > 0 || this.airstrike?.busy || this.burning.length > 0 || this.floating?.length > 0 || this.singularities.length > 0 || this.pendingExplosions.length > 0;
     if (pct >= 0.999) {
       this.endTimer += dt;
       if (this.endTimer > 1.2) this.finishLevel();

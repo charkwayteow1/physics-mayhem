@@ -113,6 +113,7 @@ Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (F
 | `src/game.js` | Game loop: physics, shooting, fracture, scoring, level flow |
 | `src/blocks.js` | Block geometry, UV mapping and colliders |
 | `src/cannon.js` | The cannon model and its finishes |
+| `src/airstrike.js` | The Airstrike weapon: bomber flyover and the stick of bombs |
 | `src/level.js` | Seeded procedural level generator |
 | `src/fracture.js` | Voronoi box fracture and shard geometry |
 | `src/environment.js` | Sky, lighting moods, cloud sea, island terrain |
