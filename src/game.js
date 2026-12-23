@@ -29,6 +29,7 @@ import { buildCannonModel, applyCannonFinish } from './cannon.js';
 import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
+const CLUSTER_MIN_SPLIT = 0.18;
 const GAUNTLET_ROUNDS = 5, GAUNTLET_SHOTS = 20, GAUNTLET_REFILL = 4;
 const _fwd = new THREE.Vector3(0, 0, -1);
 const _white = new THREE.Color(1, 1, 1);
@@ -662,9 +663,13 @@ export class Game {
     if (this.state !== 'playing' || this.photo) return;
     const cl = this.projectiles.find(p => p.type.id === 'cluster' && !p.split && p.alive);
     if (cl) {
-      this.splitCluster(cl);
+      // A double-click would split it inside the barrel: hold the split until it is clear.
+      if (cl.age < CLUSTER_MIN_SPLIT) cl.splitQueued = true;
+      else this.splitCluster(cl);
       return;
     }
+    // Ignore the second click of a double-click so it can't waste a shot.
+    if (performance.now() - (this.lastFireMs || 0) < 250) return;
     this.fire();
   }
 
@@ -1110,7 +1115,7 @@ export class Game {
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
     }
     this.save.stats.shots++;
-    if (type.id === 'airstrike') { this.save.stats.airstrikes = (this.save.stats.airstrikes || 0) + 1; this.airstrike.call(aim.target); return; }
+    if (type.id === 'airstrike') { this.save.stats.airstrikes = (this.save.stats.airstrikes || 0) + 1; this.airstrike.call(aim.target); this.lastFireMs = performance.now(); return; }
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
     if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
     this.startTrick(shot, aim.origin);
@@ -1142,6 +1147,7 @@ export class Game {
       this.fx.lightT = Math.max(this.fx.lightT || 0, 0.12);
     }
     this.lastShotT = this.time;
+    this.lastFireMs = performance.now();
     this.endTimer = 0;
     this.audio.shoot(type.speed);
     if (type.id === 'meteor') this.audio.whoosh();
@@ -2248,7 +2254,7 @@ export class Game {
           continue;
         }
       }
-      if (p.type.id === 'cluster' && !p.split && p.age > 0.55) {
+      if (p.type.id === 'cluster' && !p.split && (p.age > 0.55 || (p.splitQueued && p.age >= CLUSTER_MIN_SPLIT))) {
         this.splitCluster(p);
         continue;
       }
