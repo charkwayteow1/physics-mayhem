@@ -18,6 +18,7 @@ function defaults() {
     daily: { date: '', best: 0, streak: 0, lastPlayed: '', claimed: '' },
     rampage: { best: 0, bestWave: 0 },
     oneshotMode: { best: 0, bestScore: 0 },
+    gauntlet: { week: '', best: 0, bestRounds: 0, cleared: false },
     missions: { date: '', list: [] },
     chest: { stars: 0, ready: 0, opened: 0 },
     supply: { next: 0 },
@@ -74,6 +75,12 @@ export function importSave(code) {
 
 export function resetSave() {
   localStorage.removeItem(KEY);
+}
+
+// Monday of this week, as a date key: the Weekly Gauntlet changes every Monday.
+export function weekKey(d = new Date()) {
+  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  return todayKey(m);
 }
 
 export function todayKey(d = new Date()) {

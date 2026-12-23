@@ -22,12 +22,13 @@ import { generatePBR } from './pbr.js';
 import { loadRealTextures } from './realtex.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
 import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
-import { writeSave, todayKey } from './save.js';
+import { writeSave, todayKey, weekKey } from './save.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
 import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
+const GAUNTLET_ROUNDS = 5, GAUNTLET_SHOTS = 20, GAUNTLET_REFILL = 4;
 const _fwd = new THREE.Vector3(0, 0, -1);
 const _white = new THREE.Color(1, 1, 1);
 const _dmg = new THREE.Color(0.3, 0.27, 0.24);
@@ -712,7 +713,7 @@ export class Game {
 
 
 
-  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null, oneshot = false, round = 1 } = {}) {
+  startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null, oneshot = false, round = 1, gauntlet = false } = {}) {
     if (keep) this.knockedTotal += this.knocked;
     // Abandoning a campaign level after firing counts as a miss for the win streak.
     if (this.mode === 'campaign' && (this.state === 'playing' || this.state === 'paused') && this.shotsFired > 0 && this.save.winStreak) {
@@ -739,7 +740,13 @@ export class Game {
       genLevel = Math.min(55, 8 + round * 3);
       only = ONE_SHOT_KINDS[Math.floor(Math.random() * ONE_SHOT_KINDS.length)];
     }
+    if (gauntlet) {
+      // Weekly Gauntlet: five fixed levels for the week, one shared pool of shots.
+      seed = hashString(`gauntlet-${weekKey()}-${round}`);
+      genLevel = 10 + round * 7;
+    }
     const L = generateLevel(genLevel, { seed, daily, only });
+    if (gauntlet) L.themeIdx = (hashString(weekKey()) + round) % THEMES.length;
     if (oneshot) {
       L.themeIdx = (round - 1) % THEMES.length;
       L.target = Math.min(0.6, 0.3 + (round - 1) * 0.025);
@@ -747,7 +754,8 @@ export class Game {
     }
     if (rampage) L.themeIdx = (wave - 1) % THEMES.length;
     if (sandbox) L.themeIdx = themeIdx ?? Math.floor(Math.random() * THEMES.length);
-    this.mode = rampage ? 'rampage' : sandbox ? 'sandbox' : oneshot ? 'oneshot' : daily ? 'daily' : 'campaign';
+    this.mode = rampage ? 'rampage' : sandbox ? 'sandbox' : oneshot ? 'oneshot' : gauntlet ? 'gauntlet' : daily ? 'daily' : 'campaign';
+    if (gauntlet && round === 1) this.gauntletShots = GAUNTLET_SHOTS;
     this.round = round;
     this.sandboxKind = sandbox;
     this.wave = wave;
@@ -831,8 +839,8 @@ export class Game {
     // Player loadout
     const up = this.save.upgrades;
     const endless = rampage || sandbox;
-    this.shotsLeft = endless ? Infinity : oneshot ? 1 : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
-    if (L.modifier === 'giant' && !endless) this.shotsLeft = Math.max(3, this.shotsLeft);
+    this.shotsLeft = endless ? Infinity : oneshot ? 1 : gauntlet ? this.gauntletShots : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
+    if (L.modifier === 'giant' && !endless && !gauntlet) this.shotsLeft = Math.max(3, this.shotsLeft);
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
@@ -2452,6 +2460,7 @@ export class Game {
     this.controls.autoRotateSpeed = 0.6;
     if (this.mode === 'rampage') return this.finishRampage();
     if (this.mode === 'oneshot') return this.finishOneShot(pct);
+    if (this.mode === 'gauntlet') return this.finishGauntlet(pct);
     const passed = pct >= L.target;
     let stars = 0;
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
@@ -2646,6 +2655,57 @@ export class Game {
     s.stats.coinsEarned += coins;
     if (up) this.audio.coin();
     return { gained, before, now, up, coins };
+  }
+
+  // Gauntlet round over: clear it to carry the leftover shots (+2) into the next of five levels.
+  finishGauntlet(pct) {
+    const L = this.levelData;
+    const s = this.save;
+    const passed = pct >= L.target;
+    if (passed) {
+      const bonus = 1000 * this.round + (pct >= L.stars[2] ? 1500 : pct >= L.stars[1] ? 500 : 0);
+      this.score += bonus;
+      this.gauntletShots = this.shotsLeft + GAUNTLET_REFILL;
+    }
+    if (passed && this.round < GAUNTLET_ROUNDS) {
+      this.ui?.banner(`LEVEL ${this.round} OF ${GAUNTLET_ROUNDS} CLEARED! +${GAUNTLET_REFILL} SHOTS`);
+      this.audio.win(2);
+      this.state = 'roundclear';
+      const next = this.round + 1;
+      setTimeout(() => { if (this.state === 'roundclear') this.startLevel(0, { gauntlet: true, round: next, keep: true }); }, 1800);
+      return;
+    }
+    const st = s.stats;
+    const rounds = this.round - (passed ? 0 : 1);
+    const won = passed;
+    const week = weekKey();
+    const G = s.gauntlet = s.gauntlet || { week: '', best: 0, bestRounds: 0, cleared: false };
+    if (G.week !== week) Object.assign(G, { week, best: 0, bestRounds: 0, cleared: false });
+    const newBest = this.score > G.best;
+    G.best = Math.max(G.best, this.score);
+    G.bestRounds = Math.max(G.bestRounds, rounds);
+    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
+    let coins = Math.round((this.score / 8) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    // First full clear of the week pays a star chest on top.
+    const chest = won && !G.cleared;
+    if (won) G.cleared = true;
+    if (chest) { s.chest.ready++; coins += 1500; }
+    st.blocks += this.knockedTotal + this.knocked;
+    st.tnt += this.tntHit;
+    st.gold += this.goldHit;
+    st.glass += this.glassHit;
+    st.maxCombo = Math.max(st.maxCombo, this.bestCombo);
+    if (won) st.gauntlets = (st.gauntlets || 0) + 1;
+    s.coins += coins;
+    st.coinsEarned += coins;
+    const career = this.careerUpdate(this.knockedTotal + this.knocked);
+    const ach = this.checkAchievements();
+    writeSave(s);
+    if (won) this.audio.win(3); else this.audio.lose();
+    this.ui?.showResult({
+      gauntlet: true, passed: won, stars: 0, pct, target: L.target, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
+      bestCombo: this.bestCombo, rounds, chest, achievements: ach, career,
+    });
   }
 
   checkAchievements() {

@@ -4,7 +4,7 @@ import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STA
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
-import { writeSave, resetSave, todayKey, exportSave, importSave } from './save.js';
+import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from './save.js';
 import { iconize } from './icons.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -115,7 +115,7 @@ export class UI {
     q('.sandbox-bar').classList.toggle('hidden', !sb);
     q('.sandbox-bar [data-act="sb-slow"]').classList.toggle('on', !!game.sandboxSlow);
     const os = game.mode === 'oneshot';
-    q('.lvl').textContent = os ? `ONE SHOT · ROUND ${game.round}` : sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
+    q('.lvl').textContent = game.mode === 'gauntlet' ? `GAUNTLET ${game.round}/5` : os ? `ONE SHOT · ROUND ${game.round}` : sb ? 'SANDBOX · ' + (SANDBOX_KINDS.find(k => k.id === game.sandboxKind)?.name || '').toUpperCase() : ramp ? `RAMPAGE · WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : (L.boss ? `BOSS · LEVEL ${game.levelNum}` : `LEVEL ${game.levelNum}`);
     const mod = MODIFIERS.find(m => m.id === L.modifier);
     q('.wind').classList.toggle('hidden', !game.wind);
     if (game.wind) q('.w-val').textContent = `${Math.round(Math.hypot(game.wind.x, game.wind.z) * 6)} km/h`;
@@ -134,7 +134,9 @@ export class UI {
       this.banner(mod.name);
       this.toast(`<b>${mod.name}</b><br><small>${mod.desc}</small>`);
     }
+    else if (game.mode === 'gauntlet') this.banner(`LEVEL ${game.round}/5 · ${game.shotsLeft} SHOTS`);
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
+    if (game.mode === 'gauntlet' && game.round === 1) this.toast('<b>Weekly Gauntlet</b><br><small>Five levels, one pool of 20 shots. Each clear adds 4 more, so finish early to save ammo.</small>');
     if (ramp && game.wave === 1) this.toast('<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>');
     const ws = this.save.winStreak || 0;
     if (game.mode === 'campaign' && !game.daily && !game.preview && ws >= 2) this.toast(`🔥 <b>Win streak ${ws}</b><br><small>Clear this level for +${Math.min(5, ws) * 10}% coins. Miss and the streak resets.</small>`);
@@ -160,11 +162,18 @@ export class UI {
     game.levelData.stars.forEach((s, i) => marks[i].classList.toggle('on', pct >= s));
     // Shots
     const shots = q('.shots');
-    if (Number.isFinite(game.shotsTotal) && shots.childElementCount !== game.shotsTotal) {
-      shots.innerHTML = '';
-      for (let i = 0; i < game.shotsTotal; i++) shots.appendChild(h('<i></i>'));
+    // A big pool (the Gauntlet) reads as a counter; a normal level as one pip per shot.
+    const many = game.shotsTotal > 14;
+    shots.classList.toggle('count', many);
+    if (many) {
+      shots.innerHTML = `<i></i><b>${game.shotsLeft}</b><small>shots left</small>`;
+    } else {
+      if (Number.isFinite(game.shotsTotal) && (shots.childElementCount !== game.shotsTotal || shots.querySelector('b'))) {
+        shots.innerHTML = '';
+        for (let i = 0; i < game.shotsTotal; i++) shots.appendChild(h('<i></i>'));
+      }
+      [...shots.children].forEach((el, i) => el.classList.toggle('used', i >= game.shotsLeft));
     }
-    [...shots.children].forEach((el, i) => el.classList.toggle('used', i >= game.shotsLeft));
     // Arsenal
     const ars = q('.arsenal');
     ars.innerHTML = '';
@@ -182,7 +191,7 @@ export class UI {
     q('.combo .x').textContent = 'x' + game.combo;
     const fin = q('.finish-btn');
     fin.classList.toggle('hidden', !(game.mode !== 'rampage' && game.mode !== 'sandbox' && game.state === 'playing' && pct >= game.levelData.target && game.shotsLeft > 0));
-    if (!fin.classList.contains('hidden')) fin.textContent = `Finish level · +${game.shotsLeft} shot bonus ▶`;
+    if (!fin.classList.contains('hidden')) fin.textContent = game.mode === 'gauntlet' ? `Next level · keep ${game.shotsLeft} shot${game.shotsLeft === 1 ? '' : 's'} ▶` : `Finish level · +${game.shotsLeft} shot bonus ▶`;
   }
 
   tick(dt) {
@@ -324,9 +333,10 @@ export class UI {
     switch (act) {
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
       case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
-      case 'retry': this.closeModal(); g.mode === 'oneshot' ? g.startLevel(0, { oneshot: true, round: 1 }) : g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
+      case 'retry': this.closeModal(); g.mode === 'gauntlet' ? g.startLevel(0, { gauntlet: true, round: 1 }) : g.mode === 'oneshot' ? g.startLevel(0, { oneshot: true, round: 1 }) : g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
       case 'rampage': this.closeModal(); g.startLevel(0, { rampage: true, wave: 1 }); break;
       case 'oneshot': this.closeModal(); g.startLevel(0, { oneshot: true, round: 1 }); break;
+      case 'gauntlet': this.closeModal(); g.startLevel(0, { gauntlet: true, round: 1 }); break;
       case 'daily': this.closeModal(); g.startLevel(0, { daily: true }); break;
       case 'sandbox': this.showSandbox(); break;
       case 'missions': this.showMissions(); break;
@@ -439,7 +449,7 @@ export class UI {
 
   // A one-time "what's new" card for returning players after an update.
   maybeShowNews() {
-    const NEWS = 'career-1';
+    const NEWS = 'gauntlet-1';
     const s = this.save;
     if (s.newsSeen === NEWS) return;
     const returning = s.seenTutorial && (s.level > 1 || s.stats.shots > 0);
@@ -449,6 +459,7 @@ export class UI {
     this.openModal(`
       <h2>What's new</h2>
       <div class="news">
+        <div>🏁 <b>Weekly Gauntlet</b>: five levels on one pool of shots, the same for everyone, new every Monday.</div>
         <div>⭐ <b>Career level</b>: every block you knock off earns XP, new titles and coins.</div>
         <div>🎡 <b>Daily spin</b>: a free prize wheel every day, with a jackpot.</div>
         <div>🔥 <b>Win streaks</b>: clear levels in a row for up to +50% coins.</div>
@@ -458,7 +469,6 @@ export class UI {
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
         <div>🎯 <b>One Shot mode</b>: one cannonball per round. Clear it and the next one gets harder. How long can your streak go?</div>
         <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
-        <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
       </div>
       <button class="btn primary" data-act="menu">Let's go</button>
     `);
@@ -494,6 +504,9 @@ export class UI {
       ${s.level >= 4
         ? `<button class="btn oneshot" data-act="oneshot">🎯 ONE SHOT <small>${s.oneshotMode?.best ? `best streak ${s.oneshotMode.best}` : 'one cannonball per round, how far can you go?'}</small></button>`
         : `<button class="btn oneshot" disabled>🔒 ONE SHOT <small>unlocks at level 4</small></button>`}
+      ${s.level >= 8
+        ? `<button class="btn gauntlet" data-act="gauntlet">🏁 WEEKLY GAUNTLET <small>${this.gauntletLine()}</small></button>`
+        : `<button class="btn gauntlet" disabled>🔒 WEEKLY GAUNTLET <small>unlocks at level 8</small></button>`}
       ${s.level >= 3
         ? `<button class="btn sandbox" data-act="sandbox">🧪 SANDBOX <small>infinite ammo, pick what to wreck</small></button>`
         : `<button class="btn sandbox" disabled>🔒 SANDBOX <small>unlocks at level 3</small></button>`}
@@ -534,7 +547,7 @@ export class UI {
     x.font = '800 20px Inter, system-ui, sans-serif';
     x.textAlign = 'right';
     x.fillStyle = '#fff';
-    const right = r.rampage ? `Wave ${r.wave} · ${fmt(r.score)}` : r.oneshot ? `One Shot · streak ${r.streak}` : `${r.daily ? 'Daily' : `Level ${this.game.levelNum}`} · ${r.stars ? '★'.repeat(r.stars) + ' ' : ''}${fmt(r.finalScore)}`;
+    const right = r.rampage ? `Wave ${r.wave} · ${fmt(r.score)}` : r.gauntlet ? `Gauntlet ${r.rounds}/5 · ${fmt(r.score)}` : r.oneshot ? `One Shot · streak ${r.streak}` : `${r.daily ? 'Daily' : `Level ${this.game.levelNum}`} · ${r.stars ? '★'.repeat(r.stars) + ' ' : ''}${fmt(r.finalScore)}`;
     x.fillText(right, w - 16, y);
     return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
   }
@@ -552,6 +565,8 @@ export class UI {
     };
     const text = r.rampage
       ? `I reached wave ${r.wave} in Physics Mayhem Rampage with ${fmt(r.score)} points. Can you beat it?`
+      : r.gauntlet
+        ? `🏁 ${r.rounds}/5 levels in this week's Physics Mayhem Gauntlet with ${fmt(r.score)} points. Same five levels for everyone until Monday. Can you beat it?`
       : r.oneshot
         ? `🎯 ${r.streak} round${r.streak === 1 ? '' : 's'} in a row in Physics Mayhem One Shot, one cannonball each. Can you beat my streak?`
       : r.daily
@@ -823,6 +838,40 @@ export class UI {
     return `<div class="star-nudge ${short <= 8 ? 'close' : ''}">${ord} star at ${Math.round(need * 100)}%: ${short <= 8 ? `only ${short}% short!` : `${short}% to go`}</div>`;
   }
 
+  gauntletLine() {
+    const G = this.save.gauntlet;
+    if (!G || G.week !== weekKey() || !G.bestRounds && !G.best) return '5 levels, one pool of shots, new every Monday';
+    return G.cleared ? `cleared this week · best ${fmt(G.best)}` : `best this week: ${G.bestRounds}/5 levels`;
+  }
+
+  showGauntletResult(r) {
+    const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
+    const G = this.save.gauntlet;
+    this.openModal(`
+      <h2 class="${r.passed ? 'win' : 'lose'}">${r.passed ? 'GAUNTLET CLEARED!' : 'GAUNTLET OVER'}</h2>
+      <div class="big-wave">${r.rounds} / 5 LEVELS</div>
+      ${r.passed ? '' : `<div class="star-nudge ${r.target - r.pct <= 0.08 ? 'close' : ''}">Needed ${Math.round(r.target * 100)}%, you got ${Math.floor(r.pct * 100)}%</div>`}
+      ${this.momentHtml()}
+      <div class="result-rows">
+        <div class="total"><span>Score ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.score)}</b></div>
+        <div><span>Best this week</span><b>${fmt(G.best)} · ${G.bestRounds}/5</b></div>
+        <div class="coins-row"><span>Coins earned${r.chest ? ' (incl. 1,500 clear bonus)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
+        ${r.chest ? '<div class="coins-row"><span>Weekly clear reward</span><b>🎁 Star chest</b></div>' : ''}
+      </div>
+      ${ach}
+      ${this.careerStrip(r.career)}
+      <button class="btn primary huge" data-act="gauntlet">${r.passed ? 'Run it again 🏁' : 'Try again 🏁'}</button>
+      <div class="row">
+        ${this.save.chest.ready ? '<button class="btn chest-btn" data-act="chest" data-back="menu">🎁 Open chest</button>' : '<button class="btn" data-act="shop" data-back="result">🛒 Shop</button>'}
+        <button class="btn" data-act="share">📣 Share</button>
+        <button class="btn ghost" data-act="menu">Menu</button>
+      </div>
+    `, 'result');
+    if (!r.toasted && r.passed) this.confetti(120);
+    r.toasted = true;
+    this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
   showOneShotResult(r) {
     const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
     const best = this.save.oneshotMode || { best: 0, bestScore: 0 };
@@ -855,6 +904,7 @@ export class UI {
     this.cardBlob = this.momentCard(r).catch(() => null);
     if (r.rampage) return this.showRampageResult(r);
     if (r.oneshot) return this.showOneShotResult(r);
+    if (r.gauntlet) return this.showGauntletResult(r);
     const starsHtml = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
     const ach = r.achievements.length ? `<div class="ach-list">${r.achievements.map(a => `<div class="ach-got"><span>🏆 ${a.name}</span><b>+${fmt(a.reward)}🪙</b></div>`).join('')}</div>` : '';
     const nextBtn = r.daily

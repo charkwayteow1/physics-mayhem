@@ -137,12 +137,13 @@ html, body { background: #0c0c0d; }
 .streak { color: var(--accent2); letter-spacing: .04em; }
 
 /* Mode buttons: same language as everything else, told apart by an accent stripe, not a gradient */
-.btn.rampage, .btn.sandbox, .btn.oneshot { display: flex; background: rgba(255,255,255,.04); border: 1px solid var(--line2); color: #e6e4dc; box-shadow: inset 3px 0 0 var(--accent2);
+.btn.rampage, .btn.sandbox, .btn.oneshot, .btn.gauntlet { display: flex; background: rgba(255,255,255,.04); border: 1px solid var(--line2); color: #e6e4dc; box-shadow: inset 3px 0 0 var(--accent2);
   font-weight: 700; flex-direction: column; gap: 1px; }
 .btn.sandbox { box-shadow: inset 3px 0 0 var(--good); }
 .btn.oneshot { box-shadow: inset 3px 0 0 #4fb6ff; }
-.btn.rampage:hover, .btn.sandbox:hover, .btn.oneshot:hover { background: rgba(255,255,255,.09); }
-.btn.rampage small, .btn.sandbox small, .btn.oneshot small { font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: .01em; font-weight: 500; color: var(--muted); opacity: 1; font-size: 12px; }
+.btn.gauntlet { box-shadow: inset 3px 0 0 #c77dff; }
+.btn.rampage:hover, .btn.sandbox:hover, .btn.oneshot:hover, .btn.gauntlet:hover { background: rgba(255,255,255,.09); }
+.btn.rampage small, .btn.sandbox small, .btn.oneshot small, .btn.gauntlet small { font-family: 'Barlow', sans-serif; text-transform: none; letter-spacing: .01em; font-weight: 500; color: var(--muted); opacity: 1; font-size: 12px; }
 .sandbox-bar .btn { background: var(--bg); }
 .sandbox-bar .btn.on { background: var(--good); color: #0f1a09; }
 
@@ -205,12 +206,9 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .shop-sub { font: 700 13px/1 "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 2px 6px; }
 .holiday-strip { text-align: center; font-size: 12.5px; color: #f3e6c8; background: linear-gradient(90deg, rgba(196,30,42,.22), rgba(31,122,58,.22)); border: 1px solid rgba(242,194,48,.35); padding: 7px 10px; margin: 2px 0 8px; }
 /* Modes sit side by side on wider screens so the menu fits a laptop without scrolling */
-.mode-grid { display: flex; flex-direction: column; gap: 8px; }
-@media (min-width: 700px) {
-  .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); }
-  .mode-grid .btn { padding: 10px 6px; }
-  .mode-grid .btn small { font-size: 11px; line-height: 1.25; }
-}
+.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-grid .btn { padding: 10px 6px; margin: 0; }
+.mode-grid .btn small { font-size: 11px; line-height: 1.25; }
 .mode-grid .btn[disabled] { opacity: .5; box-shadow: none; }
 
 /* Career level */
@@ -252,3 +250,6 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .reward-row .btn { margin: 0; }
 /* Welcome-back gift, shown once on the menu */
 .welcome-strip { border: 1px solid rgba(70, 224, 138, .45); background: rgba(70, 224, 138, .08); padding: 8px 12px; font-size: 13px; }
+.shots.count { align-items: center; gap: 7px; }
+.shots.count b { font-size: 15px; font-variant-numeric: tabular-nums; color: #fff; }
+.shots.count small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
