@@ -714,6 +714,11 @@ export class Game {
 
   startLevel(levelNum, { daily = false, preview = false, rampage = false, wave = 1, keep = false, sandbox = null, themeIdx = null, oneshot = false, round = 1 } = {}) {
     if (keep) this.knockedTotal += this.knocked;
+    // Abandoning a campaign level after firing counts as a miss for the win streak.
+    if (this.mode === 'campaign' && (this.state === 'playing' || this.state === 'paused') && this.shotsFired > 0 && this.save.winStreak) {
+      this.save.winStreak = 0;
+      writeSave(this.save);
+    }
     if (this.chase) this.endChase(true);
     if (this.photo) this.setPhoto(false);
     this.clearLevel();
@@ -2458,6 +2463,7 @@ export class Game {
 
     const s = this.save;
     const st = s.stats;
+    const lostStreak = !passed && !this.daily ? s.winStreak || 0 : 0;
     st.blocks += this.knocked;
     st.tnt += this.tntHit;
     st.gold += this.goldHit;
@@ -2477,6 +2483,7 @@ export class Game {
     let newBest = false;
     let dailyBonus = 0;
     let chestGain = 0;
+    let streakBonus = 0;
 
     if (this.daily) {
       const today = todayKey();
@@ -2495,6 +2502,13 @@ export class Game {
       }
     } else {
       const n = this.levelNum;
+      // Win streak: clears in a row pay up to +50% coins; a miss resets it.
+      s.winStreak = passed ? (s.winStreak || 0) + 1 : 0;
+      st.bestStreak = Math.max(st.bestStreak || 0, s.winStreak);
+      if (s.winStreak >= 2) {
+        streakBonus = Math.round(coins * 0.1 * Math.min(5, s.winStreak - 1));
+        coins += streakBonus;
+      }
       if (passed) {
         st.levelsCleared++;
         chestGain = Math.max(0, stars - (s.stars[n] || 0));
@@ -2516,7 +2530,7 @@ export class Game {
     if (passed) this.audio.win(stars); else this.audio.lose();
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
-      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career,
+      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career, streak: s.winStreak || 0, streakBonus, lostStreak,
     });
   }
 

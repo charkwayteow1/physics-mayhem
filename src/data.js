@@ -73,6 +73,7 @@ export const ACHIEVEMENTS = [
   { id: 'bombsaway', name: 'Bombs Away', desc: 'Call in 5 airstrikes', reward: 1500, prog: s => [s.stats.airstrikes || 0, 5], check: s => (s.stats.airstrikes || 0) >= 5 },
   { id: 'career10', name: 'Making a Name', desc: 'Reach career level 10', reward: 800, prog: s => [careerOf(s.stats.blocks || 0).lvl, 10], check: s => careerOf(s.stats.blocks || 0).lvl >= 10 },
   { id: 'career25', name: 'Living Legend', desc: 'Reach career level 25', reward: 4000, prog: s => [careerOf(s.stats.blocks || 0).lvl, 25], check: s => careerOf(s.stats.blocks || 0).lvl >= 25 },
+  { id: 'hotstreak', name: 'On Fire', desc: 'Clear 10 campaign levels in a row without a miss', reward: 1500, prog: s => [Math.min(s.stats.bestStreak || 0, 10), 10], check: s => (s.stats.bestStreak || 0) >= 10 },
   { id: 'warped', name: 'Warped Reality', desc: 'Clear a Rubber Rounds or Bullet Time level', reward: 700, prog: s => [s.stats.newTwists || 0, 1], check: s => (s.stats.newTwists || 0) >= 1 },
   { id: 'storm', name: 'Storm Chaser', desc: 'Clear a level in the Storm Front', reward: 600, prog: s => [s.stats.storms || 0, 1], check: s => (s.stats.storms || 0) >= 1 },
   { id: 'chests', name: 'Treasure Hunter', desc: 'Open 10 star chests', reward: 1500, prog: s => [s.chest?.opened || 0, 10], check: s => (s.chest?.opened || 0) >= 10 },

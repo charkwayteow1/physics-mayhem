@@ -136,6 +136,8 @@ export class UI {
     }
     else this.banner(ramp ? `WAVE ${game.wave}` : game.daily ? 'DAILY CHALLENGE' : L.boss ? 'BOSS FORTRESS' : `LEVEL ${game.levelNum}`);
     if (ramp && game.wave === 1) this.toast('<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>');
+    const ws = this.save.winStreak || 0;
+    if (game.mode === 'campaign' && !game.daily && !game.preview && ws >= 2) this.toast(`🔥 <b>Win streak ${ws}</b><br><small>Clear this level for +${Math.min(5, ws) * 10}% coins. Miss and the streak resets.</small>`);
     if (L.boss && game.core && !game.preview) this.toast('<b>Reactor core</b><br><small>Knock the glowing core off the fortress for a huge bonus.</small>');
   }
 
@@ -780,6 +782,8 @@ export class UI {
         <div><span>Best combo</span><b>x${r.bestCombo}</b></div>
         <div class="total"><span>Total ${r.newBest ? '<em>NEW BEST</em>' : ''}</span><b>${fmt(r.finalScore)}</b></div>
         <div class="coins-row"><span>Coins earned${r.boss ? ' (boss x2)' : ''}</span><b>+${fmt(r.coins)} 🪙</b></div>
+        ${r.streakBonus ? `<div class="coins-row"><span>🔥 Win streak x${r.streak} (+${Math.min(5, r.streak - 1) * 10}%)</span><b>incl. ${fmt(r.streakBonus)} 🪙</b></div>` : ''}
+        ${r.lostStreak >= 2 ? `<div class="streak-lost"><span>Win streak of ${r.lostStreak} lost</span></div>` : ''}
         ${r.dailyBonus ? `<div class="coins-row"><span>Daily streak bonus</span><b>incl. ${fmt(r.dailyBonus)} 🪙</b></div>` : ''}
       </div>
       ${ach}
