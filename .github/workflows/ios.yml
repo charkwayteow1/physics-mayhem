@@ -113,15 +113,21 @@ jobs:
           id=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           runtimes = json.load(sys.stdin)['devices']
-          print([d['udid'] for r in sorted(runtimes) if '.iOS-' in r for d in runtimes[r] if d['name'].startswith('iPhone')][-1])")
+          phones = {r.split('.iOS-')[1]: [d['udid'] for d in runtimes[r] if d['name'].startswith('iPhone')] for r in sorted(runtimes) if '.iOS-' in r}
+          phones = {v: p for v, p in phones.items() if p}
+          print('iOS versions here:', *phones, file=sys.stderr)
+          # Apple's test store does not answer on iOS 26.5 and can hang on 26.4 (FB22500243): use an older one.
+          good = [v for v in phones if v not in ('26-4', '26-5')]
+          print('testing on', (good or list(phones))[0], file=sys.stderr)
+          print(phones[(good or list(phones))[0]][-1])" 2> >(tee store.env >&2))
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b | tail -1
           xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme StoreTests -destination "id=$id" \
-            -derivedDataPath build -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO > store.log 2>&1
+            -derivedDataPath build -collect-test-diagnostics never CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= > store.log 2>&1
       - name: Summarise
         if: always()
         run: |
-          grep -hE "error:|^store:|Test Case.*(passed|failed)|TEST (SUCCEEDED|FAILED)|Testing failed" store.log | sort -u | tail -30 > summary.txt || true
+          grep -hE "error:|^store:|Test Case.*(passed|failed)|TEST (SUCCEEDED|FAILED)|Testing failed" store.log | sort -u | tail -30 | cat store.env - > summary.txt || true
           [ -s summary.txt ] || tail -30 store.log > summary.txt || true
           { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Store result::$(sed 's/%/%25/g' summary.txt | cut -c1-1500 | awk '{printf "%s%%0A", $0}')"
