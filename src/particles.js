@@ -186,19 +186,21 @@ export class Particles {
     }
   }
 
-  explosion(p, radius) {
+  explosion(p, radius, lite = false) {
+    // Big overlapping puffs are the costliest thing to draw: phones get fewer, slightly denser ones.
+    const k0 = lite ? 0.6 : 1, dense = lite ? 1.35 : 1;
     // Fireball core
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20 * k0; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize();
       const sp = radius * (1.2 + Math.random() * 2.2);
       this.emit('fire', {
         x: p.x, y: p.y, z: p.z, vx: d.x * sp, vy: d.y * sp + 1, vz: d.z * sp,
         size: radius * (0.5 + Math.random() * 0.5), grow: 1.2, life: 0.3 + Math.random() * 0.3,
-        alpha: 0.17, r: 1, g: 0.6, b: 0.22, r2: 0.55, g2: 0.08, b2: 0.0, drag: 4.5, lift: 2, fadeIn: 0.02,
+        alpha: 0.17 * dense, r: 1, g: 0.6, b: 0.22, r2: 0.55, g2: 0.08, b2: 0.0, drag: 4.5, lift: 2, fadeIn: 0.02,
       });
     }
     // Sparks
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 30 * k0; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize();
       const sp = radius * (3 + Math.random() * 5);
       this.emit('fire', {
@@ -208,14 +210,14 @@ export class Particles {
       });
     }
     // Rolling smoke
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 22 * k0; i++) {
       const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).normalize();
       const sp = radius * (0.5 + Math.random() * 1.4);
       const k = 0.06 + Math.random() * 0.08;
       this.emit('smoke', {
         x: p.x + d.x, y: p.y + d.y, z: p.z + d.z, vx: d.x * sp, vy: d.y * sp + 1.2, vz: d.z * sp,
         size: radius * (0.6 + Math.random() * 0.6), grow: 2.4, life: 2.5 + Math.random() * 2.5,
-        alpha: 0.8, r: k * 1.1, g: k, b: k * 0.9, r2: 0.24, g2: 0.22, b2: 0.2, drag: 1.6, lift: 1.4, fadeIn: 0.25,
+        alpha: Math.min(1, 0.8 * dense), r: k * 1.1, g: k, b: k * 0.9, r2: 0.24, g2: 0.22, b2: 0.2, drag: 1.6, lift: 1.4, fadeIn: 0.25,
       });
     }
   }

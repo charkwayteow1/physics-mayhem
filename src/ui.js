@@ -186,14 +186,18 @@ export class UI {
     }
     // Arsenal
     const ars = q('.arsenal');
-    ars.innerHTML = '';
-    PROJECTILES.forEach((p, i) => {
-      if (!this.save.unlocked[p.id]) return;
-      const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
-      const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
-        <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
-      ars.appendChild(b);
-    });
+    const state = JSON.stringify([game.selected, PROJECTILES.map(p => this.save.unlocked[p.id] && [p.id, String(game.charges[p.id])])]);
+    if (ars.dataset.state !== state) {
+      ars.dataset.state = state;
+      ars.innerHTML = '';
+      PROJECTILES.forEach((p, i) => {
+        if (!this.save.unlocked[p.id]) return;
+        const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
+        const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
+          <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
+        ars.appendChild(b);
+      });
+    }
     // Combo
     const combo = q('.combo');
     combo.classList.toggle('on', game.combo >= 3);

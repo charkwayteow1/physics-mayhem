@@ -43,7 +43,9 @@ const STEP = 1 / 60;
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
 const CLOUD_TOP = -30; // height of the upper cloud-sea layer
-const MAX_FRAGMENTS = 360;
+const MAX_FRAGMENTS = 360, MAX_FRAGMENTS_TOUCH = 220;
+const SHARD_GROUPS = 0x0002fffd; // member of group 2, collides with everything except group 2
+const FRACTURE_MS = 5; // time per physics step for breaking blocks; the rest wait for the next step
 const SHARD_VERTS = 144; // slot size in the shard batches; nearly every Voronoi shard fits (p99 ~108)
 
 // How each material breaks apart.
@@ -91,6 +93,8 @@ export class Game {
     this.fpsSamples = [];
     this.lowQuality = save.settings.quality === 'low';
     this.isTouch = window.matchMedia?.('(pointer: coarse)').matches;
+    this.maxFragments = this.isTouch ? MAX_FRAGMENTS_TOUCH : MAX_FRAGMENTS;
+    this.breaking = [];
   }
 
   async init(onProgress = () => {}) {
@@ -223,8 +227,8 @@ export class Game {
       if (this.levelData && this.state !== 'menu') {
         for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
         for (const f of this.fragments) if (f.mesh) f.mesh.material = this.fragMats[f.mat];
-        for (const [mat, fb] of Object.entries(this.fragBatches)) fb.bm.material = this.fragMats[mat];
       }
+      for (const [mat, fb] of Object.entries(this.fragBatches)) fb.bm.material = this.fragMats[mat];
     }
   }
 
@@ -707,8 +711,12 @@ export class Game {
       this.scene.remove(f.mesh);
       f.mesh.geometry.dispose();
     }
-    for (const fb of Object.values(this.fragBatches)) { this.scene.remove(fb.bm); fb.bm.dispose(); }
-    this.fragBatches = {};
+    // The shard pools stay for the next level: allocating them mid-explosion causes a visible hitch.
+    for (const fb of Object.values(this.fragBatches)) {
+      fb.free = [];
+      for (let i = 0; i < fb.n; i++) { fb.bm.setVisibleAt(i, false); fb.free.push(i); }
+    }
+    this.breaking = [];
     if (this.island) {
       this.scene.remove(this.island);
       this.island.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.isShaderMaterial) o.material.dispose(); } });
@@ -1562,7 +1570,7 @@ export class Game {
     }
     const [lo, hi] = F.pieces;
     let count = Math.round(lo + Math.random() * (hi - lo) * Math.min(1, vol / 0.6 + 0.3));
-    const budget = (this.lowQuality ? 180 : MAX_FRAGMENTS) - this.fragments.length;
+    const budget = (this.lowQuality ? 180 : this.maxFragments) - this.fragments.length;
     if (budget < count) this.trimFragments(count - budget);
     // Splinters along the longest axis for wood
     const stretch = new THREE.Vector3(1, 1, 1);
@@ -1583,6 +1591,9 @@ export class Game {
       const cd = RAPIER.ColliderDesc.convexHull(flat);
       if (!cd) continue;
       cd.setDensity(m.density).setFriction(m.friction).setRestitution(0.08);
+      // Shards hitting shards is most of the physics cost of an explosion: on phones they only
+      // collide with blocks, shots and the ground.
+      if (this.isTouch) cd.setCollisionGroups(SHARD_GROUPS);
       const off = c.centroid.clone().applyQuaternion(quat);
       const wp = pos.clone().add(off);
       // inherit rigid motion + burst away from the impact
@@ -1629,6 +1640,23 @@ export class Game {
     }
   }
 
+  // Breaking a block takes a few milliseconds, and one blast can break dozens. Queue them and
+  // work through as many per step as the time allows; the fireball hides the short wait.
+  queueFracture(b, hit = null, push = null) {
+    if (b.breaking) return;
+    b.breaking = true;
+    this.breaking.push([b, hit && new THREE.Vector3(hit.x, hit.y, hit.z), push]);
+  }
+
+  breakQueued() {
+    const t0 = performance.now();
+    while (this.breaking.length) {
+      const [b, hit, push] = this.breaking.shift();
+      if (b.alive) this.fractureBlock(b, hit, push);
+      if (performance.now() - t0 > FRACTURE_MS) break;
+    }
+  }
+
   trimFragments(n) {
     // Remove the oldest shards first
     const sorted = this.fragments.slice().sort((a, b) => b.age - a.age);
@@ -1654,11 +1682,12 @@ export class Game {
   allocShard(mat, geo) {
     let fb = this.fragBatches[mat];
     if (!fb) {
-      const cap = MAX_FRAGMENTS + 8;
+      const cap = this.maxFragments + 8;
       const bm = new THREE.BatchedMesh(cap, cap * SHARD_VERTS, 0, this.fragMats[mat]);
       bm.castShadow = true;
       bm.receiveShadow = true;
       bm.sortObjects = false;
+      bm.frustumCulled = false; // shards fly everywhere; each one is still culled on its own
       this.scene.add(bm);
       fb = this.fragBatches[mat] = { bm, free: [], n: 0, cap };
     }
@@ -1692,14 +1721,13 @@ export class Game {
     }
     this.fx.explosion(pos, radius);
     this.startShockwave(pos, radius);
-    this.particles.explosion(pos, radius * 0.7);
+    this.particles.explosion(pos, radius * 0.7, this.isTouch);
     this.scorch(pos, radius);
     this.audio.explosion(Math.min(1.5, radius / 4));
     this.shake = Math.max(this.shake, Math.min(1.2, radius * 0.12));
     const r2 = radius * radius;
-    const toFracture = [];
     for (const b of this.blocks) {
-      if (!b.alive) continue;
+      if (!b.alive || b.breaking) continue;
       const t = b.body.translation();
       const dx = t.x - pos.x, dy = t.y - pos.y, dz = t.z - pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
@@ -1715,7 +1743,7 @@ export class Game {
       const nx = dx / d, ny = dy / d + 0.35, nz = dz / d;
       const dv = power * fall / (0.7 + 0.3 * m.density);
       if (FRACTURE[b.mat] && fall > (m.shatter ? 0.3 : 0.55)) {
-        toFracture.push([b, new THREE.Vector3(nx * dv, ny * dv, nz * dv)]);
+        this.queueFracture(b, pos, new THREE.Vector3(nx * dv, ny * dv, nz * dv).multiplyScalar(0.6).clampLength(0, 12));
         continue;
       }
       const mass = b.body.mass();
@@ -1724,7 +1752,6 @@ export class Game {
       // TNT blasts can leave nearby timber smouldering
       if (source === 'tnt' && b.mat === 'wood' && fall > 0.25 && Math.random() < 0.3) this.setOnFire(b, 0.5);
     }
-    for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.6).clampLength(0, 12));
     const pushBody = (body, scale) => {
       const t = body.translation();
       const d = Math.hypot(t.x - pos.x, t.y - pos.y, t.z - pos.z);
@@ -1738,10 +1765,7 @@ export class Game {
     if (radius > 5) { this.slowmo(0.45, 0.5); this.buzz(40); }
   }
 
-  scorch(pos, radius) {
-    if (pos.y > 2.5 || !this.levelData) return;
-    const on = this.levelData.islands.some(is => Math.hypot(pos.x - is.x, pos.z - is.z) < is.r - 0.3);
-    if (!on) return;
+  scorchMaterial() {
     if (!this.scorchTex) {
       const c = document.createElement('canvas');
       c.width = c.height = 128;
@@ -1757,9 +1781,16 @@ export class Game {
       }
       this.scorchTex = new THREE.CanvasTexture(c);
     }
+    return new THREE.MeshStandardMaterial({ map: this.scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+  }
+
+  scorch(pos, radius) {
+    if (pos.y > 2.5 || !this.levelData) return;
+    const on = this.levelData.islands.some(is => Math.hypot(pos.x - is.x, pos.z - is.z) < is.r - 0.3);
+    if (!on) return;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ map: this.scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+      this.scorchMaterial(),
     );
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = Math.random() * 6.28;
@@ -1842,12 +1873,11 @@ export class Game {
         this.audio.win(1);
       } else this.ui?.banner(`x${this.combo} COMBO!`);
     }
-    this.ui?.updateHUD(this);
+    this.hudDirty = true;
     const pct = this.knocked / this.totalBlocks;
     if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing' && this.mode !== 'rampage' && this.mode !== 'sandbox') {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
-      this.ui?.updateHUD(this);
     }
   }
 
@@ -1879,11 +1909,12 @@ export class Game {
 
   updateFireLight(dt) {
     const L = this.fireLight;
-    const n = this.burning?.length || 0;
+    const lit = (this.burning ?? []).filter(b => b.alive); // a broken block has no body to read
+    const n = lit.length;
     let target = 0;
     if (n) {
       let x = 0, y = 0, z = 0;
-      for (const b of this.burning) { const t = b.body.translation(); x += t.x; y += t.y; z += t.z; }
+      for (const b of lit) { const t = b.body.translation(); x += t.x; y += t.y; z += t.z; }
       L.position.set(x / n, y / n + 0.6, z / n);
       L.distance = 6 + Math.min(10, Math.sqrt(n) * 2);
       target = Math.min(40, 6 + n * 2.5) * (0.75 + Math.random() * 0.25 + Math.sin(this.time * 23) * 0.08);
@@ -2126,7 +2157,6 @@ export class Game {
     w.step(this.eventQueue);
 
     // Block impacts: detect sudden velocity change
-    const toFracture = [];
     for (const b of this.blocks) {
       if (!b.alive) continue;
       const body = b.body;
@@ -2148,7 +2178,7 @@ export class Game {
       if (dv > 1.6) {
         const F = FRACTURE[b.mat];
         if (F && dv > F.dv && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
-          toFracture.push([b, this.nearestProjectile(t, 1.5)]);
+          this.queueFracture(b, this.nearestProjectile(t, 1.5));
           continue;
         }
         // Hard knocks that don't break a block still weaken it: it darkens and cracks sooner next time.
@@ -2156,7 +2186,7 @@ export class Game {
           b.damage = (b.damage || 0) + (dv / F.dv) * 0.45;
           this.anyDamage = true;
           if (b.damage >= 1 && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
-            toFracture.push([b, this.nearestProjectile(t, 1.5)]);
+            this.queueFracture(b, this.nearestProjectile(t, 1.5));
             continue;
           }
         }
@@ -2182,7 +2212,7 @@ export class Game {
         this.world.removeRigidBody(body);
       }
     }
-    for (const [b, hit] of toFracture) this.fractureBlock(b, hit);
+    this.breakQueued();
 
     // Fragments: age out, fall away
     for (const f of this.fragments) {
@@ -2859,14 +2889,43 @@ export class Game {
     const jobs = [
       ...Object.values(this.blockMats).map(m => () => batch(m, true)),
       ...Object.values(this.projModels).map(m => () => m),
-      ...Object.values(this.fragMats).map(m => () => batch(m, false)),
+      () => new THREE.Mesh(geo, this.scorchMaterial()),
     ];
+    // Drawing something once, far below the clouds, makes the phone finish preparing it: the
+    // graphics chip leaves part of that work until the first real draw.
+    const drawOnce = async o => {
+      try { await this.compileFor(o); } catch (e) { /* it compiles on first use instead */ }
+      const meshes = [];
+      o.traverse(m => { if (m.isMesh) meshes.push([m, m.frustumCulled]); m.frustumCulled = false; if (m.isBatchedMesh) m.perObjectFrustumCulled = false; });
+      o.position.y -= 5000;
+      this.scene.add(o);
+      await new Promise(r => setTimeout(r, 60));
+      this.scene.remove(o);
+      o.position.y += 5000;
+      for (const [m, culled] of meshes) m.frustumCulled = culled;
+    };
     for (const job of jobs) {
       const o = job();
-      try { await this.compileFor(o); } catch (e) { /* it compiles on first use instead */ }
+      await drawOnce(o);
       if (o.isBatchedMesh) o.dispose();
-      await new Promise(r => setTimeout(r, 60));
     }
+    // The shard pools are a few megabytes each: allocate and upload them now, not in a fireball.
+    const shard = geo.toNonIndexed();
+    shard.setAttribute('color', new THREE.BufferAttribute(new Float32Array(shard.attributes.position.count * 3).fill(1), 3));
+    for (const mat of Object.keys(this.fragMats)) {
+      if (this.fragBatches[mat]) continue;
+      const slot = this.allocShard(mat, shard), { bm, free } = this.fragBatches[mat];
+      bm.setMatrixAt(slot, _m.makeTranslation(0, -5000, 0));
+      bm.perObjectFrustumCulled = false;
+      await new Promise(r => setTimeout(r, 60));
+      bm.perObjectFrustumCulled = true;
+      if (!free.includes(slot)) { bm.setVisibleAt(slot, false); free.push(slot); } // unless a new level already took it back
+    }
+    // Smoke, fire and debris likewise.
+    const deep = new THREE.Vector3(0, -50, 0);
+    for (const layer of ['smoke', 'fire']) this.particles.emit(layer, { x: 0, y: -5000, z: 0, size: 0.01, life: 0.3 });
+    this.fx.debris(deep, 0xffffff, 1, 0, 0.001);
+    shard.dispose();
     geo.dispose();
   }
 
@@ -2884,6 +2943,8 @@ export class Game {
   }
 
   frame() {
+    // Nothing moves behind a paused level: half the frames keeps a phone cooler.
+    if (this.isTouch && this.state === 'paused' && (this.skipFrame = !this.skipFrame)) return;
     const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
     const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : this.levelData?.modifier === 'bullet' ? 0.5 : 1;
@@ -2901,12 +2962,14 @@ export class Game {
       if (this.state === 'playing') this.time += sdt;
       this.accum += sdt;
       let steps = 0;
-      while (this.accum >= STEP && steps < 4) {
+      // When a phone can't keep up, a moment of slow motion beats piling on more physics per frame.
+      const maxSteps = this.isTouch ? 2 : 4;
+      while (this.accum >= STEP && steps < maxSteps) {
         this.physicsStep();
         this.accum -= STEP;
         steps++;
       }
-      if (steps === 4) this.accum = 0;
+      if (steps === maxSteps) this.accum = Math.min(this.accum, STEP * 0.99);
       this.syncVisuals(sdt);
       if (this.frenzyT > 0) {
         this.frenzyT -= dt;
@@ -2978,6 +3041,7 @@ export class Game {
     this.captureMoment();
     cam.position.copy(saved);
 
+    if (this.hudDirty) { this.hudDirty = false; if (this.levelData) this.ui?.updateHUD(this); } // once a frame, however many blocks broke
     this.ui?.tick(dt);
     this.autoQuality(dt);
   }
@@ -2997,6 +3061,10 @@ export class Game {
     } else if (this.qualityStep <= 2 && this.renderer.getPixelRatio() > 1.25) {
       this.renderer.setPixelRatio(1.25);
       this.composer.setPixelRatio(1.25);
+      this.resize();
+    } else if (this.isTouch && this.qualityStep <= 3 && this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.composer.setPixelRatio(1);
       this.resize();
     } else {
       this.setQuality(true);
