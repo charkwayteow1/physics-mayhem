@@ -66,7 +66,7 @@ small { font-size: 13px; color: var(--soft); line-height: 1.3; }
 
 /* Panels */
 .veil { position: absolute; inset: 0; background: rgba(16, 27, 36, .48); pointer-events: auto; }
-.panel { position: absolute; inset: 0; margin: auto; width: 100%; max-width: 480px; height: 100%; max-height: 900px; background: var(--paper); pointer-events: auto; display: flex; flex-direction: column; padding: var(--top) var(--side) var(--bottom); animation: rise .22s ease-out; }
+.panel { position: absolute; inset: 0; margin: auto; width: 100%; max-width: 480px; height: 100%; background: var(--paper); pointer-events: auto; display: flex; flex-direction: column; padding: var(--top) var(--side) var(--bottom); animation: rise .22s ease-out; }
 .panel.still { animation: none; }
 .panel > header { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; min-height: 48px; }
 .panel h2 { font-size: 22px; font-weight: 820; font-stretch: 112%; letter-spacing: -.01em; }
@@ -279,6 +279,7 @@ small { font-size: 13px; color: var(--soft); line-height: 1.3; }
 /* Short phones: tighten, never scroll */
 @media (max-width: 350px) { .modes b { font-size: 13px; } .modes button { padding: 8px 7px; } .panel h2 { font-size: 17px; } }
 @media (max-height: 700px) {
+  .tip { max-width: calc(100vw - 24px); font-size: 15px; padding: 8px 14px; }
   .shop-upgrades .rows, .rows.store { grid-auto-rows: auto; }
   .store .buy { min-width: 74px; padding: 0 9px; font-size: 14px; }
   .card { grid-template-columns: 1fr !important; position: relative; align-content: center; }
@@ -325,7 +326,7 @@ small { font-size: 13px; color: var(--soft); line-height: 1.3; }
   .today .block .row { min-height: 46px; }
   .level .body { gap: 12px; }
 }
-@media (min-width: 560px) and (min-height: 920px) { .panel:not(.small):not(.result):not(.sheet) { border-radius: 24px; padding-top: 16px; padding-bottom: 16px; } }
+@media (min-width: 560px) and (min-height: 920px) { .panel:not(.small):not(.result):not(.sheet) { max-height: 900px; border-radius: 24px; padding-top: 16px; padding-bottom: 16px; } }
 /* Landscape and desktop */
 @media (min-aspect-ratio: 1/1) {
   .home { max-width: 460px; padding-left: max(5vw, var(--side)); box-sizing: content-box; }
@@ -361,3 +362,11 @@ small { font-size: 13px; color: var(--soft); line-height: 1.3; }
   .banner { top: calc(var(--top) + 72px); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+/* Upright tablets are held further away, so everything grows. The call keeps its size in screen pixels because the game places it. */
+@media (min-width: 740px) and (min-height: 1100px) {
+  .home, .panel, .hud > :not(.call), .reward > :not(.rays) { zoom: 1.3; }
+  .tip { max-width: 480px; }
+  .call { font-size: 40px; }
+  .call.hot { font-size: 50px; }
+  .call.steady, .call.loose { font-size: 32px; }
+}

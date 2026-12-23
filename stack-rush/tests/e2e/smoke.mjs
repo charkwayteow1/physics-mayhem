@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { misfits, open, start, stop } from './page.mjs';
 
-const SIZES = { small: [320, 568], se: [375, 667], iphone: [402, 874, { top: 62, bottom: 34, left: 0, right: 0 }], max: [440, 956, { top: 62, bottom: 34, left: 0, right: 0 }], ipad: [1024, 1366], wide: [1366, 1024], land: [844, 390] };
+const SIZES = { small: [320, 568], se: [375, 667], iphone: [402, 874, { top: 62, bottom: 34, left: 0, right: 0 }], max: [440, 956, { top: 62, bottom: 34, left: 0, right: 0 }], ipad: [1024, 1366], mini: [744, 1133], wide: [1366, 1024], land: [844, 390] };
 const only = process.argv[2], SHOTS = process.argv[3];
 const RICH = { coins: 23400, floors: ['concrete', 'timber', 'brick'], loadout: ['concrete', 'timber'], stars: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [i, 7])), stats: { best: 1132, metres: 90000 }, streak: { n: 12, day: '', freezes: 1 }, seen: { drop: true, brace: true } };
 
