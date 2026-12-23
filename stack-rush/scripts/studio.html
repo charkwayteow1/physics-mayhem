@@ -1,0 +1,67 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Stack Rush studio</title>
+<script type="module">
+// Photographs the real floor models for the shop, and builds the app icon scene. Driven by render-art.mjs.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { loadTextures } from '/src/view.js';
+import { Floors, night } from '/src/floors.js';
+import { MATERIALS, UNIT } from '/src/materials.js';
+
+const textures = await loadTextures();
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+document.body.append(renderer.domElement);
+const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
+
+function stage(yaw) {
+  const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffe0b8, 3.4);
+  scene.environment = env;
+  scene.environmentIntensity = 0.75;
+  sun.position.set(-4, 7, 6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun);
+  scene.userData.yaw = yaw;
+  return scene;
+}
+function shoot(scene, size, { dist, y, fov = 24, pitch = 0.42 }) {
+  const cam = new THREE.PerspectiveCamera(fov, 1, 0.1, 100), yaw = scene.userData.yaw;
+  cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist);
+  cam.lookAt(0, y, 0);
+  renderer.setSize(size, size, false);
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+}
+window.floor = kind => {
+  const scene = stage(0.62), floors = new Floors(scene, textures.sets), h = MATERIALS[kind].h * UNIT;
+  night.value = 0.25;
+  floors.begin(); floors.add(kind, new THREE.Matrix4(), 1); floors.end();
+  return shoot(scene, 264, { dist: 9.6, y: h / 2 });
+};
+// The icon: a floor swinging in over a leaning tower, on the evening sky colour.
+window.icon = size => {
+  const scene = stage(0.5), floors = new Floors(scene, textures.sets), m = new THREE.Matrix4(), z = new THREE.Vector3(0, 0, 1);
+  night.value = 0.35;
+  scene.background = null;
+  floors.begin();
+  let x = -0.35, y = -2.4, a = 0;
+  for (const kind of ['steel', 'concrete', 'timber', 'brick']) {
+    m.makeRotationAxis(z, -a).setPosition(x, y, 0);
+    floors.add(kind, m, 0.8);
+    const h = MATERIALS[kind].h * UNIT;
+    x += Math.sin(a) * h + 0.09; y += Math.cos(a) * h; a += 0.045;
+  }
+  m.makeRotationAxis(z, 0.16).setPosition(x - 0.55, y + 0.75, 0);
+  floors.add('glass', m, 1);
+  floors.end();
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6), new THREE.MeshStandardMaterial({ color: 0x1c262e, roughness: 0.5 }));
+  cable.rotation.z = 0.16; cable.position.set(x - 1.2, y + 4.8, 0);
+  scene.add(cable);
+  return shoot(scene, size, { dist: 15.4, y: 0.55, fov: 27, pitch: 0.16 });
+};
+window.ready = true;
+</script>
