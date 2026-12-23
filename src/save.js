@@ -2,6 +2,20 @@
 
 const KEY = 'physics-mayhem-save-v1';
 
+// The iOS app keeps a second copy of the save in native storage (see native.js).
+let mirror = null;
+export function setSaveMirror(fn) { mirror = fn; }
+
+function store(json) {
+  localStorage.setItem(KEY, json);
+  mirror?.(json);
+}
+
+// Put a backed-up save back if localStorage has lost its copy.
+export function restoreSave(json) {
+  if (json && !localStorage.getItem(KEY)) localStorage.setItem(KEY, json);
+}
+
 function defaults() {
   return {
     coins: 0,
@@ -54,7 +68,7 @@ export function loadSave() {
 
 export function writeSave(save) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    store(JSON.stringify(save));
   } catch (e) {
     /* storage full or blocked: progress just won't persist */
   }
@@ -70,11 +84,12 @@ export function importSave(code) {
   if (!raw.startsWith('PM1.')) throw new Error('Not a Physics Mayhem save code');
   const data = JSON.parse(decodeURIComponent(escape(atob(raw.slice(4)))));
   if (!data || typeof data !== 'object' || typeof data.level !== 'number') throw new Error('Save code is damaged');
-  localStorage.setItem(KEY, JSON.stringify(merge(defaults(), data)));
+  store(JSON.stringify(merge(defaults(), data)));
 }
 
 export function resetSave() {
   localStorage.removeItem(KEY);
+  mirror?.(null);
 }
 
 // Monday of this week, as a date key: the Weekly Gauntlet changes every Monday.

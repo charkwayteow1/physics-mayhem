@@ -1,0 +1,63 @@
+name: iOS app
+
+# Builds the iPhone app on a Mac and plays it on a simulated iPhone. No Apple account needed.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ios:sync
+      - name: Build the app
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -40
+      - name: Play it on a simulated iPhone
+        run: |
+          set -o pipefail
+          brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in sorted(d) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone') and 'Pro' in x['name']][-1])")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/App.app
+          # A level 9 player whose web storage is gone: the app has to restore this native backup.
+          xcrun simctl spawn "$id" defaults write com.charkwayteow1.physicsmayhem CapacitorStorage.save \
+            '{"level":9,"coins":500,"seenTutorial":true,"newsSeen":"gauntlet-1","stats":{"shots":50,"blocks":900}}'
+          (cd ios/UITests && xcodegen generate)
+          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
+            -resultBundlePath results.xcresult 2>&1 | tee test.log | tail -60
+      - name: Summarise
+        if: always()
+        run: |
+          grep -hE "error:|Test Case.*(passed|failed)|XCTAssert|BUILD (SUCCEEDED|FAILED)" build.log test.log 2>/dev/null | sort -u | tail -40 > summary.txt || true
+          { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=iOS result::$(sed 's/%/%25/g' summary.txt | awk '{printf "%s%%0A", $0}')"
+          [ -d results.xcresult ] && xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-results
+          path: |
+            screenshots
+            build.log
+            test.log
+          if-no-files-found: ignore

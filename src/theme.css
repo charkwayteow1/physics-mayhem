@@ -271,3 +271,19 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .modal.result .result-rows { gap: 3px; padding: 8px 12px; }
   .modal.result .spin-nudge { display: none; }
 }
+
+/* Notches, rounded corners and the home indicator (the page draws edge to edge: viewport-fit=cover) */
+.hud-top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+.hud-bottom { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+.hud .combo { right: calc(16px + env(safe-area-inset-right)); margin-top: env(safe-area-inset-top); }
+.toast-layer { margin-top: env(safe-area-inset-top); }
+.photo-bar { bottom: calc(18px + env(safe-area-inset-bottom)); }
+.modal-bg { border: solid transparent; border-width: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background-clip: border-box; background-origin: border-box; }
+
+/* iOS app: optional rewarded ads, always labelled as ads */
+.btn.ad-offer { background: rgba(143, 207, 106, .1); border-color: rgba(143, 207, 106, .5); color: #cfe9bd; }
+.btn.ad-offer > i { font: 800 11px/1 'Barlow', sans-serif; letter-spacing: .06em; padding: 3px 5px; border-radius: 3px; background: #cfe9bd; color: #14200c; }
+.native, .native body { -webkit-touch-callout: none; overscroll-behavior: none; }
+.native .fs-btn { display: none; }
+/* Phones in landscape: the results card scrolls, but its main button stays on screen */
+@media (max-height: 480px) { .modal.result .btn.huge { position: sticky; bottom: -6px; z-index: 1; } }

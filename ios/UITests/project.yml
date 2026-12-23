@@ -1,0 +1,18 @@
+# UI tests that drive the installed app from outside. CI turns this into an Xcode project with
+# XcodeGen, so the app's own project stays exactly as Capacitor generates it.
+name: UITests
+options:
+  bundleIdPrefix: com.charkwayteow1.physicsmayhem
+targets:
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [AppTests.swift]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+schemes:
+  UITests:
+    build: { targets: { UITests: [test] } }
+    test: { targets: [UITests] }

@@ -23,6 +23,7 @@ import { loadRealTextures } from './realtex.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
 import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
 import { writeSave, todayKey, weekKey } from './save.js';
+import { native, vibrate } from './platform.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
 import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
@@ -1103,7 +1104,7 @@ export class Game {
     if (!aim) return;
     this.shotsLeft--;
     this.shotsFired++;
-    if (navigator.vibrate && this.isTouch) navigator.vibrate(25);
+    this.buzz(25);
     if (type.charges != null) {
       this.charges[type.id]--;
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
@@ -1446,6 +1447,13 @@ export class Game {
 
   savePhoto() {
     this.composer.render(0);
+    this.audio.click();
+    if (native) { // downloads don't exist in the app: the share sheet offers "Save Image"
+      this.renderer.domElement.toBlob(blob => {
+        native.share({ blob, name: `physics-mayhem-${Date.now()}.jpg` }).catch(() => this.ui?.toast('Could not share the photo'));
+      }, 'image/jpeg', 0.92);
+      return;
+    }
     const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
     const a = document.createElement('a');
     a.href = url;
@@ -1453,7 +1461,6 @@ export class Game {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    this.audio.click();
     this.ui?.toast('Photo saved', 'good');
   }
 
@@ -2050,7 +2057,7 @@ export class Game {
 
   // Phone haptics for the big moments; follows the screen-shake setting.
   buzz(pattern) {
-    if (this.isTouch && navigator.vibrate && this.save.settings.shake) navigator.vibrate(pattern);
+    if (this.isTouch && this.save.settings.shake) vibrate(pattern);
   }
 
   slowmo(scale, dur) {
@@ -2218,7 +2225,7 @@ export class Game {
             const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 6);
             this.particles.emit('fire', { x: t.x, y: t.y, z: t.z, vx: d.x, vy: d.y, vz: d.z, size: 0.08, grow: 0, life: 0.3 + Math.random() * 0.3, r: 1, g: 0.8, b: 0.5, r2: 1, g2: 0.4, b2: 0.1, drag: 1, lift: -10, fadeIn: 0.01 });
           }
-          if (navigator.vibrate && this.isTouch) navigator.vibrate(15);
+          this.buzz(15);
         }
         if (p.type.id === 'meteor') {
           this.explode(new THREE.Vector3(t.x, t.y, t.z), p.type.explosive.radius, p.type.explosive.power, 'proj');
@@ -2441,6 +2448,11 @@ export class Game {
     if (this.save.coins < cost) return false;
     this.save.coins -= cost;
     writeSave(this.save);
+    this.grantRescue();
+    return true;
+  }
+
+  grantRescue() {
     this.shotsLeft += 2;
     this.shotsTotal += 2;
     this.endTimer = 0;
@@ -2448,7 +2460,6 @@ export class Game {
     this.state = 'playing';
     this.ui?.updateHUD(this);
     this.ui?.banner('+2 SHOTS');
-    return true;
   }
 
   finishLevel() {
@@ -2456,8 +2467,8 @@ export class Game {
     this.evalTrick();
     const L = this.levelData;
     const pct = this.knocked / this.totalBlocks;
-    // Narrow miss: offer two more shots for coins once per attempt.
-    if (this.mode === 'campaign' && !this.offeredRescue && pct < L.target && pct >= L.target - 0.18 && this.save.coins >= this.rescueCost()) {
+    // Narrow miss: offer two more shots once per attempt, for coins or (in the iOS app) an ad.
+    if (this.mode === 'campaign' && !this.offeredRescue && pct < L.target && pct >= L.target - 0.18 && (this.save.coins >= this.rescueCost() || native?.ads.canReward())) {
       this.offeredRescue = true;
       this.state = 'paused';
       this.ui?.showRescue(pct, L.target, this.rescueCost());

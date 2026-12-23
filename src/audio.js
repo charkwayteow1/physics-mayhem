@@ -35,6 +35,12 @@ export class Audio {
     this.music.start();
   }
 
+  // Everything off while a full-screen ad plays, then back as it was.
+  silence(on) {
+    if (on) this.ctx?.suspend();
+    else this.ctx?.resume();
+  }
+
   // Soft looping wind bed for atmosphere.
   startAmbience() {
     if (!this.ctx || this.wind) return;

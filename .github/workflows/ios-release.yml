@@ -1,0 +1,72 @@
+name: Upload to App Store Connect
+
+# Run by hand: Actions tab, this workflow, "Run workflow". Builds the signed app and sends it to
+# TestFlight / App Store Connect. It does NOT submit the app for review; you do that on Apple's site.
+# Needs four repository secrets, see docs/app-store/launch-guide.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 45
+    # Only from main, so a branch can't get at the Apple key.
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the Apple secrets
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for v in TEAM KEY_ID ISSUER KEY; do
+            [ -n "${!v}" ] || { echo "::error::A secret is missing ($v). See docs/app-store/launch-guide.md"; exit 1; }
+          done
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/asc.p8"
+      - run: npm ci
+      - run: npm test
+      - run: npm run ios:sync
+      - name: Warn about test ads
+        run: |
+          if ! grep -q '"appId": "ca-app-pub' app.config.json; then
+            echo "::warning::This build uses Google's TEST ads. Fine for TestFlight, but fill in app.config.json before submitting for review."
+          fi
+      - name: Archive
+        run: |
+          set -o pipefail
+          # Unsigned here; the export step below signs with Apple's cloud-managed certificate.
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO | tail -40
+      - name: Sign and upload
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tail -40
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

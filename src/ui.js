@@ -6,6 +6,7 @@ import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from './save.js';
 import { iconize } from './icons.js';
+import { native, WEB_URL } from './platform.js';
 
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const h = (html) => {
@@ -334,9 +335,78 @@ export class UI {
     }
   }
 
-  handle(act, data) {
+  // iOS app: between runs is the one place an interstitial can appear (see ads.js for the limits).
+  // The results card stays up until the ad is closed, then the button does its job.
+  async handle(act, data) {
+    if (this.adBusy) return;
+    if (native && this.game.state === 'result' && ['next', 'retry', 'rampage', 'oneshot', 'gauntlet'].includes(act)) {
+      this.adBusy = true;
+      try { await native.ads.maybeInterstitial(this.save.level); } finally { this.adBusy = false; }
+    }
+    this.act(act, data);
+  }
+
+  // Asks for ad consent and preloads, but not in a new player's first minutes: they get to play first.
+  startAds() {
+    if (!native || this.save.level < 2) return;
+    native.ads.onChange = () => this.refreshAdOffers();
+    native.ads.start();
+  }
+
+  // An optional ad the player taps for a reward. Hidden until an ad is loaded, and always in the browser.
+  adOffer(act, label, data = '') {
+    if (!native) return '';
+    return `<button class="btn ad-offer ${native.ads.canReward() ? '' : 'hidden'}" data-act="${act}" ${data}><i>AD</i> ${label}</button>`;
+  }
+
+  refreshAdOffers() {
+    const on = native.ads.canReward();
+    this.modal?.querySelectorAll('.ad-offer').forEach(b => b.classList.toggle('hidden', !on));
+  }
+
+  // Plays a rewarded ad, then runs `grant` if it was watched to the end.
+  async watchAd(grant) {
+    if (this.adBusy) return;
+    this.adBusy = true;
+    const modal = this.modal;
+    const earned = await native.ads.reward();
+    this.adBusy = false;
+    if (earned) grant();
+    else {
+      this.toast('No reward this time: the ad was closed early or did not load');
+      if (this.modal === modal) this.refreshAdOffers();
+    }
+  }
+
+  doubleOffer(r) {
+    return r.coins > 0 && !r.doubled ? this.adOffer('ad-double', `Double your coins: +${fmt(r.coins)} 🪙`) : '';
+  }
+
+  act(act, data) {
     const g = this.game;
     switch (act) {
+      case 'ad-double': {
+        const r = this.lastResult;
+        if (!r || r.doubled) break;
+        this.watchAd(() => {
+          r.doubled = true;
+          this.save.coins += r.coins;
+          this.save.stats.coinsEarned += r.coins;
+          writeSave(this.save);
+          g.audio.coin();
+          this.showResult(r);
+          this.toast(`+${fmt(r.coins)} 🪙`, 'good');
+        });
+        break;
+      }
+      case 'ad-rescue': this.watchAd(() => { this.closeModal(); g.grantRescue(); }); break;
+      case 'ad-spin': this.watchAd(() => {
+        this.save.spin = { ...this.save.spin, extra: todayKey(), bonus: true };
+        writeSave(this.save);
+        this.showSpin();
+      }); break;
+      case 'ad-privacy': native.ads.showPrivacyOptions().catch(() => this.toast('Privacy choices could not open. Check your connection.')); break;
+      case 'link': window.open(WEB_URL + data.page, '_blank'); break;
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
       case 'next': this.closeModal(); g.startLevel(g.levelNum + 1); break;
       case 'retry': this.closeModal(); g.mode === 'gauntlet' ? g.startLevel(0, { gauntlet: true, round: 1 }) : g.mode === 'oneshot' ? g.startLevel(0, { oneshot: true, round: 1 }) : g.mode === 'sandbox' ? g.sandboxRebuild() : g.mode === 'rampage' ? g.startLevel(0, { rampage: true, wave: 1 }) : g.daily ? g.startLevel(0, { daily: true }) : g.startLevel(g.levelNum); break;
@@ -562,7 +632,7 @@ export class UI {
   async share() {
     const r = this.lastResult;
     if (!r) return;
-    const url = location.href.split('#')[0];
+    const url = native ? WEB_URL : location.href.split('#')[0];
     // Daily results share as a compact, spoiler-free emoji card (like a word-game grid).
     const dailyCard = () => {
       const pct = Math.floor(r.pct * 100), n = Math.round(r.pct * 10);
@@ -579,6 +649,10 @@ export class UI {
       : r.daily
         ? dailyCard()
         : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem ${'⭐'.repeat(r.stars)} ${fmt(r.finalScore)} points.`;
+    if (native) {
+      try { await native.share({ text: `${text}\n${url}`, blob: await this.cardBlob }); } catch (e) { this.toast('Sharing is not available here'); }
+      return;
+    }
     try {
       const blob = navigator.canShare ? await this.cardBlob : null;
       const files = blob ? [new File([blob], 'physics-mayhem.jpg', { type: 'image/jpeg' })] : null;
@@ -619,7 +693,7 @@ export class UI {
   // Daily prize wheel: one free spin a day once the player reaches level 2.
   spinStrip() {
     const s = this.save;
-    if (s.level < 2 || s.spin?.date === todayKey()) return '';
+    if (s.level < 2 || (s.spin?.date === todayKey() && !s.spin.bonus)) return '';
     return `<button class="btn spin-strip pulse" data-act="spin-open">🎡 Free spin</button>`;
   }
 
@@ -637,7 +711,7 @@ export class UI {
     this.openModal(`
       <h2>Daily spin</h2>
       <div class="wheel-wrap"><div class="wheel-pin"></div><div class="wheel">${labels}</div></div>
-      <div class="spin-msg">One free spin every day. Jackpot pays ${fmt(P[7][1])} coins.</div>
+      <div class="spin-msg">${this.save.spin?.bonus ? 'Bonus spin!' : 'One free spin every day.'} Jackpot pays ${fmt(P[7][1])} coins.</div>
       <button class="btn primary huge" data-act="spin-go">SPIN</button>
       <button class="btn ghost" data-act="menu">Back</button>
     `, 'spin');
@@ -645,13 +719,13 @@ export class UI {
 
   spinWheel() {
     const s = this.save;
-    if (s.spin?.date === todayKey() || this.spinning) return;
+    if ((s.spin?.date === todayKey() && !s.spin.bonus) || this.spinning) return;
     const P = this.spinPrizes();
     let r = Math.random() * P.reduce((a, p) => a + p[3], 0), idx = 0;
     while (r >= P[idx][3]) r -= P[idx++][3];
     const prize = P[idx];
     // Pay out and save first, so closing the page mid-spin still counts.
-    s.spin = { date: todayKey() };
+    s.spin = { ...s.spin, date: todayKey(), bonus: false };
     s.coins += prize[1];
     s.stats.coinsEarned += prize[1];
     if (prize[2]) this.game.addChestStars(prize[2]);
@@ -673,7 +747,8 @@ export class UI {
       if (this.modal !== root) return;
       const won = prize[2] ? `${prize[2]} chest stars` : `${fmt(prize[1])} coins`;
       this.modal.querySelector('.spin-msg').innerHTML = `${idx === 7 ? '<b class="jackpot">JACKPOT!</b> ' : ''}You won <b>${won}</b>. Come back tomorrow for another spin.`;
-      btn.outerHTML = '<button class="btn primary huge" data-act="menu">Collect</button>';
+      const again = native && s.spin.extra !== todayKey() ? this.adOffer('ad-spin', 'One more spin') : '';
+      btn.outerHTML = `<button class="btn primary huge" data-act="menu">Collect</button>${again}`;
       this.game.audio.coin();
       this.confetti(idx === 7 ? 120 : 40);
     }, 4300);
@@ -729,7 +804,8 @@ export class UI {
       <h2 class="lose">SO CLOSE!</h2>
       <div class="rescue-pct"><b>${Math.floor(pct * 100)}%</b> of <b>${Math.round(target * 100)}%</b> needed</div>
       <div class="progress big"><div class="bar" style="width:${Math.min(100, (pct / target) * 100)}%"></div></div>
-      <button class="btn primary huge" data-act="rescue-yes">+2 shots · ${fmt(cost)} 🪙</button>
+      ${this.save.coins >= cost ? `<button class="btn primary huge" data-act="rescue-yes">+2 shots · ${fmt(cost)} 🪙</button>` : ''}
+      ${this.adOffer('ad-rescue', '+2 shots, free')}
       <button class="btn ghost" data-act="rescue-no">No thanks, show results</button>
     `);
   }
@@ -869,6 +945,7 @@ export class UI {
       </div>
       ${ach}
       ${this.careerStrip(r.career)}
+      ${this.doubleOffer(r)}
       <button class="btn primary huge" data-act="gauntlet">${r.passed ? 'Run it again 🏁' : 'Try again 🏁'}</button>
       <div class="row">
         ${this.save.chest.ready ? '<button class="btn chest-btn" data-act="chest" data-back="menu">🎁 Open chest</button>' : '<button class="btn" data-act="shop" data-back="result">🛒 Shop</button>'}
@@ -896,6 +973,7 @@ export class UI {
       </div>
       ${ach}
       ${this.careerStrip(r.career)}
+      ${this.doubleOffer(r)}
       <button class="btn primary huge" data-act="oneshot">One more go 🎯</button>
       <div class="row">
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
@@ -909,6 +987,11 @@ export class UI {
 
   showResult(r) {
     this.lastResult = r;
+    if (native && !r.counted) {
+      r.counted = true;
+      native.ads.runFinished();
+      this.startAds();
+    }
     // Build the share card now so tapping Share can call navigator.share straight away.
     this.cardBlob = this.momentCard(r).catch(() => null);
     if (r.rampage) return this.showRampageResult(r);
@@ -944,6 +1027,7 @@ export class UI {
       ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
       ${this.nextGoal()}
       ${this.save.level >= 2 && this.save.spin?.date !== todayKey() ? '<button class="btn small ghost spin-nudge" data-act="spin-open">🎡 Your free daily spin is waiting</button>' : ''}
+      ${this.doubleOffer(r)}
       ${nextBtn}
       <div class="row">
         ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
@@ -990,6 +1074,7 @@ export class UI {
       </div>
       ${ach}
       ${this.careerStrip(r.career)}
+      ${this.doubleOffer(r)}
       <button class="btn primary huge" data-act="rampage">Go again ⚡</button>
       <div class="row">
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
@@ -1178,9 +1263,11 @@ export class UI {
  <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam (C): ${s.shotCam ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
-      <button class="btn" data-act="fullscreen">Fullscreen</button>
+      ${native ? '' : '<button class="btn" data-act="fullscreen">Fullscreen</button>'}
       ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–9</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
       <div class="row"><button class="btn small" data-act="save-export">📋 Copy save code</button><button class="btn small" data-act="save-import">📥 Load save code</button></div>
+      ${native ? `<div class="row"><button class="btn small" data-act="link" data-page="privacy.html">Privacy policy</button><button class="btn small" data-act="link" data-page="support.html">Help · Report an ad</button></div>
+      ${native.ads.privacyOptions ? '<button class="btn small" data-act="ad-privacy">Ad privacy choices</button>' : ''}` : ''}
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `);
