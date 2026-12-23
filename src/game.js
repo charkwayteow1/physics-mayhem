@@ -746,7 +746,7 @@ export class Game {
       seed = hashString(`gauntlet-${weekKey()}-${round}`);
       genLevel = 10 + round * 7;
     }
-    const twist = gauntlet ? GAUNTLET_TWISTS[Math.floor(mulberry32(hashString('twist-' + weekKey()))() * GAUNTLET_TWISTS.length)] : null;
+    const twist = gauntlet ? this.gauntletTwist() : null;
     const L = generateLevel(genLevel, { seed, daily, only, twist });
     if (gauntlet) L.themeIdx = (hashString(weekKey()) + round) % THEMES.length;
     if (oneshot) {
@@ -2664,6 +2664,10 @@ export class Game {
     s.stats.coinsEarned += coins;
     if (up) this.audio.coin();
     return { gained, before, now, up, coins };
+  }
+
+  gauntletTwist() {
+    return GAUNTLET_TWISTS[Math.floor(mulberry32(hashString('twist-' + weekKey()))() * GAUNTLET_TWISTS.length)];
   }
 
   // Gauntlet round over: clear it to carry the leftover shots (+2) into the next of five levels.

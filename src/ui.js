@@ -846,7 +846,9 @@ export class UI {
 
   gauntletLine() {
     const G = this.save.gauntlet;
-    if (!G || G.week !== weekKey() || !G.bestRounds && !G.best) return '5 levels, one pool of shots, new every Monday';
+    const tw = MODIFIERS.find(m => m.id === this.game.gauntletTwist());
+    const twist = tw ? ` · ${tw.name.toLowerCase()}` : '';
+    if (!G || G.week !== weekKey() || !G.bestRounds && !G.best) return `5 levels, one pool of shots${twist}`;
     return G.cleared ? `cleared this week · best ${fmt(G.best)}` : `best this week: ${G.bestRounds}/5 levels`;
   }
 
