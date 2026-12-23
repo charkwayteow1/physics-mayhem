@@ -21,6 +21,10 @@ const TEMPLATES = [
 export function ensureMissions(save) {
   const today = todayKey();
   if (save.missions?.date === today) return save.missions;
+  // Finished but never claimed: pay it now rather than lose it with the old list.
+  const paid = (save.missions?.list || []).filter(m => m.progress >= m.n && !m.claimed).reduce((sum, m) => sum + m.reward, 0);
+  save.coins += paid;
+  save.stats.coinsEarned += paid;
   const rng = mulberry32(hashString('missions-' + today));
   const pool = TEMPLATES.filter(t => !t.needs || t.needs(save));
   const list = [];
@@ -31,7 +35,8 @@ export function ensureMissions(save) {
     const n = t.amounts[idx];
     list.push({ type: t.type, n, progress: 0, claimed: false, reward: Math.round((200 + idx * 200 + save.level * 15) * t.reward / 10) * 10 });
   }
-  save.missions = { date: today, list };
+  // `paid` stays until the player has seen it on the menu, even if the day changed mid-level.
+  save.missions = { date: today, list, paid: paid + (save.missions?.paid || 0) };
   writeSave(save);
   return save.missions;
 }

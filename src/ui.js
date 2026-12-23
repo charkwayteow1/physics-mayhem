@@ -517,6 +517,7 @@ export class UI {
 
   act(act, data) {
     const g = this.game;
+    if (this.modal?.querySelector('.pay-strip')) { this.save.missions.paid = 0; writeSave(this.save); }
     switch (act) {
       case 'ad-double': {
         const r = this.lastResult;
@@ -692,6 +693,7 @@ export class UI {
 
   showMenu() {
     const s = this.save;
+    ensureMissions(s); // first: a new day may pay out yesterday's missions
     this.hud.classList.add('hidden');
     this.game.showMenuScene();
     const daily = s.daily.date === todayKey();
@@ -704,6 +706,7 @@ export class UI {
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
+      ${this.missionPayStrip()}
       ${this.welcomeStrip()}
       <div class="reward-row">${this.spinStrip()}${this.supplyStrip()}</div>
       ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event to 6 Jan: gift balloons pay x2. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
@@ -901,6 +904,11 @@ export class UI {
     this.toast(`Supply drop: +${fmt(coins)} coins`, 'good');
     this.confetti(30);
     this.showMenu();
+  }
+
+  missionPayStrip() {
+    const c = this.save.missions.paid;
+    return c ? `<div class="welcome-strip pay-strip"><b>Missions paid out!</b> ${fmt(c)} coins for the ones you finished but didn't claim.</div>` : '';
   }
 
   missionStrip() {

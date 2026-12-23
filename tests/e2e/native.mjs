@@ -183,7 +183,7 @@ async function landscape() {
 }
 
 async function purchases() {
-  const t = await open({ width: 402, height: 874, insets: { top: 62, bottom: 34, left: 0, right: 0 }, save: { ...SAVE, level: 2 } });
+  const t = await open({ width: 402, height: 874, insets: { top: 62, bottom: 34, left: 0, right: 0 }, save: { ...SAVE, level: 2, missions: { date: '2020-01-01', list: [{ type: 'blocks', n: 10, progress: 10, claimed: false, reward: 300 }] } } });
   const { page, ev, shot, start, finish, count } = t;
   const buy = name => page.locator(`[data-act="store-buy"][data-id$=".${name}"]`);
   const row = name => page.locator('.shop-item', { hasText: name }).locator('button');
@@ -192,8 +192,14 @@ async function purchases() {
   assert.equal(await page.locator('[data-act="gauntlet"]').count(), 0, 'the gauntlet is locked at level 2');
   await shot('store-menu');
 
+  // Yesterday's finished mission was paid on opening. The menu says so until the first tap.
+  assert.equal(await ev(() => window.__game.save.coins), 305);
+  assert.match(await page.locator('.pay-strip').innerText(), /300 coins/);
+  assert.match(await page.locator('.menu-stats').innerText(), /305/);
+
   // Backing out of Apple's sheet buys nothing.
   await start('shop', { tab: 'store' });
+  assert.equal(await ev(() => window.__game.save.missions.paid), 0);
   await shot('store');
   await ev(() => { window.__fake.buyMode = 'cancel'; });
   await buy('weapons').click();
