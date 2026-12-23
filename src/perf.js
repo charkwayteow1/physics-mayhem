@@ -1,7 +1,7 @@
 // On-device speed test. Only in builds made with VITE_PERF=1 (see main.js), never in a release.
 // Prints lines starting with PERF to the console: where the load time went, then frame times for a
 // few heavy scenes with one effect switched off at a time, to show what the phone spends its time on.
-import { generatePBR } from './pbr.js';
+import { saving } from './save.js';
 
 const say = (what, data) => console.log(`PERF ${what} ${JSON.stringify(data)}`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -9,15 +9,14 @@ const round = x => Math.round(x * 10) / 10;
 
 export async function runPerf(game) {
   const g = game, r = g.renderer;
-  g.save.settings.quality = 'high'; // stop auto quality from changing things mid-test
+  saving.on = false; // never touch the player's progress
+  g.autoQuality = () => {}; // hold the quality still, or the scenes can't be compared
   say('boot', {
     ...g.bootTimes, untilReady: Math.round(performance.now()),
     dpr: devicePixelRatio, screen: [innerWidth, innerHeight], parallelCompile: !!r.getContext().getExtension('KHR_parallel_shader_compile'),
     programs: r.info.programs.length,
   });
-  let t0 = performance.now();
-  generatePBR('high');
-  say('oldTextureStep', { ms: Math.round(performance.now() - t0) });
+  let t0;
 
   // Frame interval is what the player sees; js is the main-thread part of it. A long interval with
   // little js means the graphics chip is the limit.
@@ -60,20 +59,28 @@ export async function runPerf(game) {
   };
 
   g.save.seenTutorial = true;
-  const quality = async (auto) => { g.save.settings.quality = auto ? 'auto' : 'high'; g.applyQuality(); await sleep(500); };
-  await quality(true); // as players get it: no ambient occlusion on phones
+  g.save.settings.quality = 'auto'; // what players get by default
+  g.setQuality(false);
+  g.applyQuality();
+  await sleep(5000); // let the background shader work finish
   await measure('menu');
   await start('level9', {}, 9);
   await measure('level9');
   await start('city', { sandbox: 'city', themeIdx: 0 });
   await measure('city');
+  const rebuildGlass = simple => {
+    g.wantsSimpleGlass = () => simple;
+    g.buildMaterials();
+    for (const [mat, bm] of Object.entries(g.instMeshes)) bm.material = g.blockMats[mat];
+  };
+  const samples = n => { for (const t of [g.composer.renderTarget1, g.composer.renderTarget2]) { t.samples = n; t.dispose(); } };
   for (const [name, off, on] of [
-    ['bloom', () => { g.bloom.enabled = false; }, () => { g.bloom.enabled = true; }],
-    ['shadows', () => { r.shadowMap.autoUpdate = false; }, () => { r.shadowMap.autoUpdate = true; }],
-    ['lens', () => { g.lens.enabled = false; }, () => { g.lens.enabled = true; }],
-    ['clouds', () => g.env.clouds.forEach(c => { c.visible = false; }), () => g.env.setLowQuality(g.lowQuality || g.isTouch)],
-    ['ratio1', () => { r.setPixelRatio(1); g.composer.setPixelRatio(1); g.resize(); }, () => g.applyQuality()],
-  ]) { off(); await measure(`city without ${name}`, 2000); on(); }
+    ['with refracting glass', () => rebuildGlass(false), () => rebuildGlass(true)],
+    ['with shadows every frame', () => { r.shadowMap.autoUpdate = true; }, () => { r.shadowMap.autoUpdate = false; }],
+    ['without edge smoothing', () => samples(0), () => samples(4)],
+    ['without bloom', () => { g.bloom.enabled = false; }, () => { g.bloom.enabled = true; }],
+    ['at ratio 1', () => { r.setPixelRatio(1); g.composer.setPixelRatio(1); g.resize(); }, () => g.applyQuality()],
+  ]) { off(); await sleep(700); await measure(`city ${name}`, 2000); on(); }
   fire('bomb'); await sleep(1200); fire('meteor');
   await measure('city exploding', 5000);
   await start('glass', { sandbox: 'skyscraper', themeIdx: 6 });

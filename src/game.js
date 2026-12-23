@@ -196,6 +196,9 @@ export class Game {
       this.env.sun.shadow.map?.dispose();
       this.env.sun.shadow.map = null;
     }
+    // Phones redraw the shadows only when needed: see updateShadows.
+    this.renderer.shadowMap.autoUpdate = !(low || this.isTouch);
+    this.renderer.shadowMap.needsUpdate = true;
     if (this.gtao) this.gtao.enabled = !low && !(this.isTouch && this.save.settings.quality === 'auto');
     if (this.bloom) this.bloom.enabled = !low;
     // the cloud sea is full-screen and drawn in layers: phones get the cheaper version
@@ -205,8 +208,14 @@ export class Game {
     this.resize?.();
   }
 
+  // Glass that bends the light behind it makes three.js draw the whole scene twice, which halves
+  // the frame rate on phones. They get plain see-through glass unless Graphics is set to HIGH.
+  wantsSimpleGlass(low = this.lowQuality) {
+    return low || (this.isTouch && this.save.settings.quality !== 'high');
+  }
+
   setQuality(low) {
-    if (low === this.lowQuality) return;
+    if (low === this.lowQuality && this.wantsSimpleGlass(low) === this.simpleGlass) return;
     this.lowQuality = low;
     this.applyQuality();
     if (this.blockMats) {
@@ -349,8 +358,9 @@ export class Game {
       };
       m.customProgramCacheKey = () => 'cracks';
     }
-    if (this.lowQuality) {
-      mats.glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, envMapIntensity: 2 });
+    this.simpleGlass = this.wantsSimpleGlass();
+    if (this.simpleGlass) {
+      mats.glass = new THREE.MeshStandardMaterial({ color: 0x86cfcc, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.5, envMapIntensity: 2 });
       mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
     } else {
       mats.glass = new THREE.MeshPhysicalMaterial({
@@ -930,7 +940,7 @@ export class Game {
       if (!m) continue;
       const glow = t.windows ?? (t.night ? 0.45 : 0);
       m.emissive.set(glow ? 0xffb35a : 0x000000);
-      m.emissiveIntensity = glow || 1;
+      m.emissiveIntensity = (glow || 1) / m.opacity; // see-through glass would dim its own glow
       if (!m.emissiveMap) { // stays bound by day too (black emissive hides it), so the shader never changes
         m.emissiveMap = this.windowTex ??= makeWindowTexture();
         m.needsUpdate = true;
@@ -2292,13 +2302,32 @@ export class Game {
     this.fx.implode(pos, 8);
   }
 
+  // Drawing the shadows costs nearly as much as drawing the scene. While things are moving, every
+  // other frame is enough; while only the clouds, balloons and floating rocks drift, every sixth.
+  updateShadows() {
+    const sm = this.renderer.shadowMap;
+    if (sm.autoUpdate) return;
+    const busy = this.moving || this.projectiles.length || this.singularities.length || this.airstrike.bomber || this.airstrike.drops.length;
+    this.shadowAge = (this.shadowAge ?? 0) + 1;
+    if (this.shadowAge >= (busy ? 2 : 6)) sm.needsUpdate = true;
+    if (sm.needsUpdate) this.shadowAge = 0;
+  }
+
   syncVisuals(dt) {
+    this.moving = false;
     for (const b of this.blocks) {
       const bm = b.bm;
       if (!b.alive) {
-        if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; }
+        if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; this.moving = true; }
         continue;
       }
+      // A block at rest is already drawn in the right place.
+      const asleep = b.body.isSleeping();
+      if (asleep && b.settled && b.shownDamage === b.damage) continue;
+      b.settled = asleep;
+      b.shownDamage = b.damage;
+      if (!asleep) this.moving = true;
+      bm.boundsDirty = true;
       const t = b.body.translation();
       const r = b.body.rotation();
       _v.set(t.x, t.y, t.z);
@@ -2307,7 +2336,7 @@ export class Game {
       if (this.anyDamage) bm.setColorAt(b.bid, (b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _c.copy(_white)).multiplyScalar(b.shade ?? 1));
       bm.setMatrixAt(b.bid, _m);
     }
-    for (const bm of Object.values(this.instMeshes)) bm.boundsDirty = true;
+    if (this.fragments.length) this.moving = true;
     for (const f of this.fragments) {
       if (f.alive === false) continue;
       const t = f.body.translation();
@@ -2944,6 +2973,7 @@ export class Game {
       this.lens.uniforms.time.value = (this.lens.uniforms.time.value + dt * 7.3) % 100;
       this.updateShockwave(sdt);
     }
+    this.updateShadows();
     this.composer.render(dt);
     this.captureMoment();
     cam.position.copy(saved);

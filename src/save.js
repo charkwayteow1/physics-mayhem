@@ -66,7 +66,11 @@ export function loadSave() {
   return defaults();
 }
 
+// The on-device speed test plays with every weapon; it turns this off to leave the real progress alone.
+export const saving = { on: true };
+
 export function writeSave(save) {
+  if (!saving.on) return;
   try {
     store(JSON.stringify(save));
   } catch (e) {
