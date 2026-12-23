@@ -109,7 +109,7 @@ final class AppTests: XCTestCase {
 
     func test2RewardedAdPaysOut() {
         waitFor("the menu", 180) { exactButton("Build").isHittable }
-        tap(button("Today"), until: "the daily gift", 60) { button("Collect 60").exists }
+        tap(exactButton("Today"), until: "the daily gift", 60) { button("Collect 60").exists }
         keep("today")
         tap(button("Collect 60"), until: "the gift", 60) { exactButton("Collect").exists }
         keep("gift")
