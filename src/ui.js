@@ -1069,7 +1069,9 @@ export class UI {
 
   showTrophies(back = '') {
     const s = this.save;
-    const list = ACHIEVEMENTS.map(a => {
+    // Nearest-to-done locked trophies first, then those without a progress bar, then the ones already won.
+    const rank = a => s.achievements[a.id] ? 2 : a.prog ? -Math.min(1, a.prog(s)[0] / a.prog(s)[1]) : 0;
+    const list = [...ACHIEVEMENTS].sort((a, b) => rank(a) - rank(b)).map(a => {
       const got = s.achievements[a.id];
       const pr = !got && a.prog ? a.prog(s) : null;
       const bar = pr ? `<div class="m-bar"><div style="width:${Math.min(100, (pr[0] / pr[1]) * 100)}%"></div></div><small>${fmt(Math.min(pr[0], pr[1]))} / ${fmt(pr[1])}</small>` : '';
