@@ -117,6 +117,21 @@ No special server headers are needed; the physics engine's WebAssembly is bundle
 
 Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (Facebook, X) only read absolute URLs, so once you know the final address, change it to the full URL, for example `https://yoursite.com/game/og-image.jpg`.
 
+## iPhone and iPad app
+
+`ios/` is a native project (Capacitor) with the whole game bundled inside, plus AdMob ads. The website has no ads.
+
+```bash
+npm run ios:sync     # build the game and copy it into the iOS project
+npm run ios:open     # the same, then open Xcode (on a Mac)
+npm run test:e2e:ios # check the ad flow in a browser with a fake iPhone
+```
+
+- `app.config.json` holds the app version and AdMob ids. With empty ids the app shows Google's test ads.
+- `src/ads.js` holds the rules for when an ad may appear.
+- The `iOS app` workflow plays every pull request on a simulated iPhone; `Upload to App Store Connect` sends a signed build to Apple.
+- [Launch guide](docs/app-store/launch-guide.md) and [store listing](docs/app-store/listing.md).
+
 ## Project layout
 
 | File | Purpose |
@@ -136,5 +151,6 @@ Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (F
 | `src/audio.js`, `src/music.js` | Synthesised sound effects and generative soundtrack |
 | `src/ui.js`, `src/icons.js`, `src/style.css`, `src/theme.css` | Menus, HUD, shop, trophies |
 | `src/data.js` | Materials, weapons, upgrades, achievements |
+| `src/platform.js`, `src/native.js`, `src/ads.js` | iOS app only: haptics, sharing, save backup, ads |
 | `src/save.js`, `src/missions.js` | Local save data and daily missions |
 | `tests/` | Unit, stability and browser smoke tests |
