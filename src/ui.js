@@ -8,6 +8,9 @@ import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from 
 import { iconize } from './icons.js';
 import { native, WEB_URL } from './platform.js';
 
+// Pictures of each weapon, drawn ahead of time by scripts/weapon-icons.mjs.
+const WEAPON_ICONS = import.meta.glob('./weapons/*.webp', { eager: true, query: '?url', import: 'default' });
+
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const h = (html) => {
   const t = document.createElement('template');
@@ -842,7 +845,7 @@ export class UI {
 
   // Rendered 3D weapon thumbnail, falling back to the glyph.
   projIcon(p) {
-    const src = this.game.projThumb?.(p.id);
+    const src = WEAPON_ICONS[`./weapons/${p.id}.webp`];
     return src ? `<img class="pthumb" src="${src}" alt="">` : p.icon;
   }
 

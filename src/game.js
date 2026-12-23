@@ -275,10 +275,10 @@ export class Game {
   }
 
   buildCannon() {
-    const { group, barrel, mat } = buildCannonModel(this.pbr);
+    const { group, barrel, mat, fill } = buildCannonModel(this.pbr);
     this.cannonMat = mat;
     this.camera.add(group);
-    this.cannon = { group, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
+    this.cannon = { group, barrel, fill, fillI: fill.intensity, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
     this.setCannonSkin(this.save.cannonSkin || 'iron');
   }
 
@@ -295,8 +295,12 @@ export class Game {
   updateCannon(dt) {
     const c = this.cannon;
     const show = this.state === 'playing' || this.state === 'paused';
-    c.group.visible = show && !this.intro && !this.chase && !this.photo;
-    if (!c.group.visible) return;
+    const visible = show && !this.intro && !this.chase && !this.photo;
+    // Dim the cannon's lamp rather than hiding it: a change in the number of lights makes three.js
+    // rebuild every shader in the scene, which freezes phones for a moment.
+    c.barrel.visible = visible;
+    c.fill.intensity = visible ? c.fillI : 0;
+    if (!visible) return;
     // aim: towards the hovered target, else the screen centre
     if (!this.hasHover) this.pointer.set(0, 0);
     if (this.lastAim) {
@@ -494,16 +498,8 @@ export class Game {
     return out;
   }
 
-  // Studio-lit 3D thumbnails of each weapon for the HUD and shop, rendered once with the real
-  // materials. Returns a data URL, or null if this device can't read back float render targets.
-  projThumb(id) {
-    if (this.projThumbs === undefined) {
-      this.projThumbs = null;
-      try { this.projThumbs = this.renderProjThumbs(); } catch (e) { console.warn('thumbs', e); }
-    }
-    return this.projThumbs?.[id] ?? null;
-  }
-
+  // Studio-lit 3D pictures of each weapon as data URLs. Slow (a dozen renders with their own shaders),
+  // so scripts/weapon-icons.mjs calls this ahead of time and the game ships the results.
   renderProjThumbs() {
     const S = 128, out = {};
     const scene = new THREE.Scene();
@@ -552,7 +548,7 @@ export class Game {
         }
       }
       g.putImageData(img, 0, 0);
-      out[p.id] = c.toDataURL('image/png');
+      out[p.id] = c.toDataURL('image/webp', 0.9);
     }
     r.setRenderTarget(prevRT);
     r.setClearColor(prevClear, prevAlpha);
@@ -935,8 +931,10 @@ export class Game {
       const glow = t.windows ?? (t.night ? 0.45 : 0);
       m.emissive.set(glow ? 0xffb35a : 0x000000);
       m.emissiveIntensity = glow || 1;
-      m.emissiveMap = glow ? (this.windowTex ??= makeWindowTexture()) : null;
-      m.needsUpdate = true;
+      if (!m.emissiveMap) { // stays bound by day too (black emissive hides it), so the shader never changes
+        m.emissiveMap = this.windowTex ??= makeWindowTexture();
+        m.needsUpdate = true;
+      }
     }
   }
 
@@ -2811,12 +2809,44 @@ export class Game {
     this.controls.autoRotateSpeed = 0.5;
   }
 
+  // Shaders depend on where they draw to, so point the renderer at the composer's buffer first.
+  // Compiling for the screen instead would build a second set that nothing ever uses.
+  compileFor(object) {
+    const r = this.renderer, prev = r.getRenderTarget();
+    r.setRenderTarget(this.composer.renderTarget1);
+    try { return r.compileAsync(object, this.camera, this.scene); } finally { r.setRenderTarget(prev); }
+  }
+
+  // Once the menu is up, quietly build the shaders for blocks, shards and weapons that aren't in
+  // view yet, one at a time, so they don't cause a hitch the first time they appear.
+  async prewarm() {
+    const geo = new THREE.BoxGeometry(), n = geo.attributes.position.count;
+    const batch = (mat, tinted) => {
+      const bm = new THREE.BatchedMesh(1, n, geo.index.count, mat);
+      bm.addInstance(bm.addGeometry(geo));
+      if (tinted) bm.setColorAt(0, new THREE.Color());
+      return bm;
+    };
+    const jobs = [
+      ...Object.values(this.blockMats).map(m => () => batch(m, true)),
+      ...Object.values(this.projModels).map(m => () => m),
+      ...Object.values(this.fragMats).map(m => () => batch(m, false)),
+    ];
+    for (const job of jobs) {
+      const o = job();
+      try { await this.compileFor(o); } catch (e) { /* it compiles on first use instead */ }
+      if (o.isBatchedMesh) o.dispose();
+      await new Promise(r => setTimeout(r, 60));
+    }
+    geo.dispose();
+  }
+
   // Compile the scene's shaders in the background while the loading screen is still up, so the
   // first frames don't stall. Gives up after a few seconds rather than holding the game back.
   async warmup() {
     const t0 = performance.now();
     try {
-      await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise(r => setTimeout(r, 4000))]);
+      await Promise.race([this.compileFor(this.scene), new Promise(r => setTimeout(r, 4000))]);
     } catch (e) { /* compiling on first draw is fine too */ }
     // One full frame uploads textures and builds the shadow, AO and post shaders too.
     await new Promise(r => setTimeout(r, 0));

@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/e2e/smoke.mjs",
+    "icons": "node scripts/weapon-icons.mjs",
     "ios:sync": "vite build && node scripts/ios-config.mjs && cap sync ios",
     "ios:open": "npm run ios:sync && cap open ios",
     "test:e2e:ios": "node tests/e2e/native.mjs"
