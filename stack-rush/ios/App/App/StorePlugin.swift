@@ -69,8 +69,8 @@ class StorePlugin: CAPPlugin, CAPBridgedPlugin {
                 case .success(.verified(let transaction)):
                     await transaction.finish()
                     status = "bought"
-                case .success(.unverified):
-                    return call.reject("Apple's signature did not check out")
+                case .success(.unverified(_, let why)):
+                    return call.reject("Apple's signature did not check out: \(why.localizedDescription)")
                 case .pending:
                     status = "pending"
                 default:
