@@ -495,7 +495,7 @@ export class UI {
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
       ${this.welcomeStrip()}
       <div class="reward-row">${this.spinStrip()}${this.supplyStrip()}</div>
-      ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event until 6 January: gift balloons pay double coins. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Pop 10 for the Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
+      ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event to 6 Jan: gift balloons pay x2. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
