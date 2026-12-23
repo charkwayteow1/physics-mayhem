@@ -52,6 +52,7 @@ export function applyCannonFinish(mat, id, tex) {
     chrome: { color: 0xc4c9d0, metalness: 1, roughness: 0.14 },
     camo: { color: 0xffffff, metalness: 0.1, roughness: 0.75, map: tex.camo },
     gold: { color: 0xffc860, metalness: 1, roughness: 0.22, map: tex.gold },
+    candy: { color: 0xffffff, metalness: 0.05, roughness: 0.28, map: tex.candy },
     magma: { color: 0x2a201c, metalness: 0.3, roughness: 0.8, emissive: 0xff5a14, emissiveIntensity: 3, emissiveMap: tex.cracks },
   }[id] ?? {};
   mat.color.set(F.color ?? 0x4f4a45);

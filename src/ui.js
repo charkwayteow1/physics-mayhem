@@ -448,7 +448,7 @@ export class UI {
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
       ${this.supplyStrip()}
-      ${isHoliday() ? '<div class="holiday-strip">🎄 Holiday event: balloons carry gifts worth double coins, until 6 January</div>' : ''}
+      ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event until 6 January: gift balloons pay double coins. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Pop 10 for the Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
         <button class="btn ${daily ? '' : 'pulse'}" data-act="daily">📅 Daily ${daily ? `· best ${fmt(s.daily.best)}` : '· NEW'}</button>
@@ -925,7 +925,7 @@ export class UI {
     } else if (tab === 'cannons') {
       const fresh = this.newSkins();
       if (fresh.length) { s.skinsSeen = [...(s.skinsSeen || []), ...fresh.map(k => k.id)]; writeSave(s); }
-      body = CANNON_SKINS.map(k => {
+      body = CANNON_SKINS.filter(k => !k.event || isHoliday() || skinUnlocked(this.save, k)).map(k => {
         const [have, want] = k.need(s);
         const open = have >= want;
         const on = (s.cannonSkin || 'iron') === k.id;

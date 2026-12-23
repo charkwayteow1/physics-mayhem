@@ -57,6 +57,27 @@ export function makeCamoTexture() {
   return t;
 }
 
+// Candy-cane stripes: diagonal bands that tile, so they spiral around the barrel.
+export function makeCandyTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f7f1e6';
+  x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#c8161e';
+  for (let k = -4; k < 8; k++) {
+    const o = k * 64;
+    x.beginPath();
+    x.moveTo(o, 0); x.lineTo(o + 26, 0); x.lineTo(o + 26 - 256, 256); x.lineTo(o - 256, 256);
+    x.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 3);
+  return t;
+}
+
 // Night windows: mullioned panes, some lit warm, some dim, a few dark.
 export function makeWindowTexture() {
   const c = document.createElement('canvas');

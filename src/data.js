@@ -101,6 +101,7 @@ export const CANNON_SKINS = [
   { id: 'chrome', name: 'Chrome', desc: 'Earn 60 stars.', swatch: 'radial-gradient(circle at 35% 30%, #ffffff, #9aa3ad 45%, #3b4048 80%)', need: s => [Math.min(totalStars(s), 60), 60] },
   { id: 'camo', name: 'Jungle Camo', desc: 'Reach wave 5 in Rampage.', swatch: 'conic-gradient(#4b5a2e 0 25%, #2f3a1c 0 50%, #6d6a3a 0 75%, #3a4a26 0)', need: s => [Math.min(s.rampage?.bestWave || 0, 5), 5] },
   { id: 'gold', name: 'Gilded', desc: 'Get 3 stars on 15 levels.', swatch: 'radial-gradient(circle at 35% 30%, #fff2b0, #e0a826 45%, #7a5208 80%)', need: s => [Math.min(threeStars(s), 15), 15] },
+  { id: 'candy', name: 'Candy Cane', desc: 'Holiday event: pop 10 gift balloons before 6 January.', event: true, swatch: 'repeating-linear-gradient(45deg, #d8232a 0 6px, #fbf6ee 6px 12px)', need: s => [Math.min(s.stats.gifts || 0, 10), 10] },
   { id: 'magma', name: 'Magma', desc: 'Unlock 20 trophies.', swatch: 'radial-gradient(circle at 50% 50%, #ffb347, #ff4a10 30%, #2a1a14 60%)', need: s => [Math.min(Object.keys(s.achievements || {}).length, 20), 20] },
 ];
 // Cosmetic shot trails, bought with coins. Shown on ordinary shots (specials keep their own effects).

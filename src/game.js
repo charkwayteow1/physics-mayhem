@@ -25,7 +25,7 @@ import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fractur
 import { writeSave, todayKey } from './save.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
-import { makeCrackTexture, makeCamoTexture, makeWindowTexture, dotTexture } from './proctex.js';
+import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
 const _fwd = new THREE.Vector3(0, 0, -1);
@@ -281,7 +281,7 @@ export class Game {
   }
 
   setCannonSkin(id) {
-    if (this.cannonMat) applyCannonFinish(this.cannonMat, id, { camo: this.camoTex ??= makeCamoTexture(), cracks: this.crackTex ??= makeCrackTexture(), gold: this.pbr.gold?.map });
+    if (this.cannonMat) applyCannonFinish(this.cannonMat, id, { camo: this.camoTex ??= makeCamoTexture(), candy: this.candyTex ??= makeCandyTexture(), cracks: this.crackTex ??= makeCrackTexture(), gold: this.pbr.gold?.map });
   }
 
   muzzleWorld() {
@@ -1919,6 +1919,7 @@ export class Game {
     this.save.coins += coins;
     this.save.stats.coinsEarned += coins;
     this.save.stats.balloons = (this.save.stats.balloons || 0) + 1;
+    if (gift) this.save.stats.gifts = (this.save.stats.gifts || 0) + 1;
     this.score += 300;
     if (this.mode === 'rampage') {
       // In Rampage a balloon is a time pickup as well.
