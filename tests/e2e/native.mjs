@@ -110,8 +110,26 @@ async function portrait() {
   // Double coins, once per result.
   await start('play', { level: 3 });
   await shot('hud');
+  // The score adds up from 0, then the stars and coins land; the main button works all along.
+  await ev(() => {
+    window.__seen = [];
+    const watch = () => { const b = document.querySelector('.rs-score b'); if (b) window.__seen.push([b.textContent, document.querySelectorAll('.star.on').length, document.querySelector('.rs-coins .n').textContent]); if (window.__seen.length < 900) requestAnimationFrame(watch); };
+    watch();
+  });
   await finish(1);
+  assert.ok(await page.locator('[data-act="next"]').isVisible());
+  const total = await ev(() => window.__game.ui.lastResult);
+  const n = x => x.toLocaleString('en-US');
+  await page.waitForFunction(() => document.querySelectorAll('.star.on').length === 3 && !document.querySelector('.later'), null, { timeout: 20000 });
+  const seen = await ev(() => window.__seen);
+  assert.deepEqual(seen[0], ['0', 0, '+0'], 'nothing is given away at the start');
+  const scores = seen.map(x => Number(x[0].replaceAll(',', '')));
+  assert.ok(new Set(scores).size > 5 && scores.every((v, i) => !i || v >= scores[i - 1]), 'the score climbs');
+  assert.deepEqual(seen.at(-1), [n(total.finalScore), 3, `+${n(total.coins)}`], 'and ends on the real numbers');
   await shot('result');
+  await start('shop', { back: 'result' });
+  await start('back', { back: 'result' });
+  assert.equal(await page.locator('.rs-score b').innerText(), n(total.finalScore), 'coming back does not count again');
   const before = await coins();
   const won = await ev(() => window.__game.ui.lastResult.coins);
   await offer('ad-double').click();
@@ -122,6 +140,13 @@ async function portrait() {
   await shot('reward-coins');
   await start('reward-double');
   assert.equal(await page.locator('[data-act="ad-double"]').count(), 0, 'the offer is gone once used');
+
+  // A tap on the card finishes the count at once.
+  await start('retry');
+  await finish(1);
+  await page.locator('.rs-score').click();
+  await page.waitForFunction(() => document.querySelectorAll('.star.on').length === 3 && !document.querySelector('.later'), null, { timeout: 2500 });
+  assert.equal(await page.locator('.rs-score b').innerText(), n(await ev(() => window.__game.ui.lastResult.finalScore)));
 
   // Rescue with an ad when the player can't afford it.
   await start('retry');
@@ -255,6 +280,7 @@ async function purchases() {
   await ev(() => { window.__toasts = []; const ui = window.__game.ui, toast = ui.toast; ui.toast = function (t, c) { window.__toasts.push(t); toast.call(this, t, c); }; });
   await page.locator('[data-act="store-restore"]').click();
   await page.waitForFunction(() => window.__toasts.includes('Purchases restored'));
+  assert.equal(await ev(() => { window.__game.ui.toast('Seen?'); return getComputedStyle(document.querySelector('.toast-layer').lastChild).visibility; }), 'visible', 'messages show above an open screen');
 
   // A refund puts it all back.
   await ev(() => window.__fake.refund());

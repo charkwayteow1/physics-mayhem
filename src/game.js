@@ -1835,6 +1835,7 @@ export class Game {
     if (b.shape === 'wedge' && this.mode !== 'sandbox') this.save.stats.curved = (this.save.stats.curved || 0) + 1;
     if (how === 'shattered') { this.glassHit++; this.mission('glass'); }
     if (this.combo > 1 && this.combo % 3 === 0) this.audio.combo(this.combo);
+    if (this.combo % 5 === 0) this.buzz(this.combo >= 20 ? 30 : 12);
     // Big collapse: many blocks lost in a short window gets a dramatic slow-motion beat
     const now = performance.now();
     this.recentKills = (this.recentKills || []).filter(t => now - t < 600);
@@ -1847,6 +1848,7 @@ export class Game {
       this.ui?.banner('COLLAPSE!');
       this.buzz([30, 40, 60]);
       this.score += 200;
+      this.ui?.floatText(b.pos, 'COLLAPSE +200', 'big');
       this.save.stats.collapses = (this.save.stats.collapses || 0) + 1;
       this.mission('collapse');
     }
@@ -2610,7 +2612,7 @@ export class Game {
     const unlockedAch = this.checkAchievements();
     writeSave(s);
 
-    if (passed) this.audio.win(stars); else this.audio.lose();
+    if (passed) this.audio.win(0); else this.audio.lose(); // the stars bring their own notes (ui.tallyUp)
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, shotsLeft: this.shotsLeft, finalScore, coins, newBest, bestCombo: this.bestCombo,
       level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career, streak: s.winStreak || 0, streakBonus, lostStreak,
@@ -2727,7 +2729,6 @@ export class Game {
     s.career.lvl = Math.max(s.career.lvl, now.lvl);
     s.coins += coins;
     s.stats.coinsEarned += coins;
-    if (up) this.audio.coin();
     return { gained, before, now, up, coins };
   }
 

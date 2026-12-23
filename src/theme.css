@@ -151,7 +151,9 @@ html, body { background: #0c0c0d; }
 .ach-got { justify-content: space-between; text-align: left; padding: 6px 10px; font-size: 13px; }
 .goal { border: 1px solid var(--line); background: var(--panel2); justify-content: flex-start; text-align: left; }
 .goal.can { border-color: rgba(240,160,50,.55); background: rgba(240,160,50,.07); }
-body:has(.modal-bg.in) .toast-layer { visibility: hidden; }
+.toast-layer { pointer-events: none; }
+body:has(.modal-bg.in) .toast-layer { visibility: hidden; z-index: 60; }
+.toast.over { visibility: visible; }
 .stars { font-size: 42px; }
 .modal { gap: 8px; }
 .ach-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -383,3 +385,19 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .store-link b { color: var(--accent); margin-left: 4px; }
 .store-note { margin: 4px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
 .modal-bg.busy .modal { pointer-events: none; opacity: .6; }
+
+/* Pay-offs (juice.js and the results tally) */
+.fx-layer { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+.fx-layer > * { position: absolute; }
+.fx-spark { width: 14px; height: 4px; margin: -2px 0 0 -7px; border-radius: 2px; }
+.fx-ring { width: 32px; height: 32px; margin: -16px; border-radius: 50%; border: 3px solid var(--accent); }
+.fx-rise { font: 800 30px/1 'Barlow Condensed', sans-serif; color: var(--accent); text-shadow: 0 2px 0 rgba(0, 0, 0, .6); white-space: nowrap; }
+.modal.result .star { transform: none; animation: none; transition: none; }
+.modal.result .star.land { animation: star-land .38s cubic-bezier(.2, 1.3, .4, 1); }
+.later { opacity: 0; }
+.career.later .career-bar div { width: var(--from); animation: none; }
+.land { animation: pay-land .32s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes star-land { from { transform: scale(2.8) rotate(-25deg); opacity: 0; } 60% { opacity: 1; } }
+@keyframes pay-land { from { transform: scale(1.12); opacity: 0; } }
+.coin-n, .hud .score { font-variant-numeric: tabular-nums; }
+.shop-item .pips i { transition: none; }

@@ -6,6 +6,7 @@ import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from './save.js';
 import { icon, iconize } from './icons.js';
+import { bump, burst, parseCount, Reveal, rise, showCount } from './juice.js';
 import { native, WEB_URL } from './platform.js';
 import { hasWeapon, modeOpen, perks, topLevel } from './perks.js';
 import { PRODUCTS } from './store.js';
@@ -168,10 +169,19 @@ export class UI {
     q('.bar').style.width = Math.min(100, pct * 100) + '%';
     q('.bar').classList.toggle('reached', pct >= game.levelData.target);
     q('.pct').textContent = Math.floor(pct * 100) + '%';
-    q('.score').textContent = fmt(game.score);
+    if (game.score < (this.hudScore || 0)) this.hudScore = game.score; // new level: no counting down
     q('.coins span').textContent = fmt(this.save.coins);
     const marks = this.hud.querySelectorAll('.mark');
-    game.levelData.stars.forEach((s, i) => marks[i].classList.toggle('on', pct >= s));
+    const starred = game.mode === 'campaign' || game.mode === 'daily'; // other modes don't award stars
+    game.levelData.stars.forEach((s, i) => {
+      const on = pct >= s;
+      if (on && starred && game.state === 'playing' && !marks[i].classList.contains('on')) {
+        game.audio.star(i);
+        game.buzz(30);
+        burst(marks[i], { n: 8, size: 46 });
+      }
+      marks[i].classList.toggle('on', on);
+    });
     // Shots
     const shots = q('.shots');
     // A big pool (the Gauntlet) reads as a counter; a normal level as one pip per shot.
@@ -207,6 +217,8 @@ export class UI {
     combo.classList.toggle('on', game.combo >= 3);
     combo.classList.toggle('hot', game.combo >= 20);
     q('.combo .x').textContent = 'x' + game.combo;
+    if (game.combo > (this.hudCombo || 0) && game.combo >= 3) bump(q('.combo .x'), game.combo >= 20 ? 1.4 : 1.22);
+    this.hudCombo = game.combo;
     // Target reached with shots to spare: say what each choice gets you.
     const fin = q('.finish'), left = game.shotsLeft;
     const canFinish = game.mode !== 'rampage' && game.mode !== 'sandbox' && game.state === 'playing' && pct >= game.levelData.target && left > 0;
@@ -214,7 +226,6 @@ export class UI {
     if (canFinish) {
       const shots = `${left} unused shot${left === 1 ? '' : 's'}`;
       const nextStar = game.levelData.stars.find(s => pct < s);
-      const starred = game.mode === 'campaign' || game.mode === 'daily'; // other modes don't award stars
       q('.finish p').textContent = starred && nextStar ? `Target reached. Finish now, or keep firing: next star at ${Math.round(nextStar * 100)}%.` : 'Target reached. Finish now, or keep firing for more points.';
       q('.finish b').textContent = game.mode === 'gauntlet' ? 'Next level' : 'Finish level';
       q('.finish small').textContent = game.mode === 'gauntlet' ? `Your ${shots} carr${left === 1 ? 'ies' : 'y'} over`
@@ -225,6 +236,13 @@ export class UI {
   tick(dt) {
     const g = this.game;
     if (this.hud) {
+      // The score rolls up to its new value instead of jumping.
+      const from = this.hudScore || 0;
+      if (from !== g.score || !this.scoreEl) {
+        this.scoreEl ??= this.hud.querySelector('.score');
+        this.hudScore = g.score - from < 2 ? g.score : from + (g.score - from) * Math.min(1, dt * 9);
+        this.scoreEl.textContent = fmt(this.hudScore);
+      }
       const fr = g.state === 'playing' && g.frenzyT > 0;
       if (this.hud.classList.contains('frenzy') !== fr) this.hud.classList.toggle('frenzy', fr);
     }
@@ -325,7 +343,8 @@ export class UI {
   }
 
   toast(html, cls = '') {
-    const t = h(`<div class="toast ${cls}">${html}</div>`);
+    // A toast about the open screen shows above it; leftovers from play stay hidden behind it.
+    const t = h(`<div class="toast ${cls} ${this.modal ? 'over' : ''}">${html}</div>`);
     this.toastLayer.appendChild(t);
     setTimeout(() => t.classList.add('out'), 3200);
     setTimeout(() => t.remove(), 3800);
@@ -339,6 +358,7 @@ export class UI {
     this.root.appendChild(m);
     this.modal = m;
     requestAnimationFrame(() => m.classList.add('in'));
+    this.rollCoins();
     m.addEventListener('click', e => {
       const a = e.target.closest('[data-act]');
       if (a) {
@@ -348,6 +368,21 @@ export class UI {
       }
     });
     return m;
+  }
+
+  // Coin totals count from what the player last saw to what they have now.
+  rollCoins() {
+    const el = this.modal.querySelector('.coin-n');
+    if (!el) return;
+    const root = this.modal, now = this.save.coins, was = this.shownCoins ?? now;
+    this.shownCoins = now;
+    if (was === now) return;
+    const gain = now > was;
+    let last = 0;
+    new Reveal(() => this.modal === root).run(gain ? 800 : 350, k => {
+      el.textContent = fmt(was + (now - was) * (1 - (1 - k) ** 3));
+      if (gain && k - last > 0.09) { last = k; this.game.audio.tally(k); }
+    }).then(ok => { if (ok && gain) { bump(el, 1.3); this.game.buzz(15); } });
   }
 
   closeModal() {
@@ -481,15 +516,23 @@ export class UI {
     }
   }
 
+  // A small win in place: sparks, a chime, a tap and the amount floating up.
+  cheer(el, coins = 0) {
+    burst(el, { n: 14 });
+    if (coins) rise(el, `+${fmt(coins)}`);
+    this.game.audio.claim();
+    this.game.buzz(40);
+  }
+
   // The pay-off after a rewarded ad: the prize lands with light, sound and a tap you can feel.
   // Whatever it shows is already saved, so closing the app here loses nothing.
-  showReward({ art, title, sub = '', from = 0, to = 0, unit = '', button, act, back = '', cls = '' }) {
+  showReward({ art, title, sub = '', from = 0, to = 0, unit = '', button, act, back = '', tab = '', cls = '' }) {
     const count = to ? `<div class="rw-count"><b>${fmt(from)}</b> ${unit}</div>` : '';
     this.openModal(`
       <div class="rw-stage"><div class="rw-rays"></div><div class="rw-art">${art}</div></div>
       <h2 class="win">${title}</h2>
       ${count}${sub ? `<p class="rw-sub">${sub}</p>` : ''}
-      <button class="btn primary huge" data-act="${act}" data-back="${back}">${button}</button>
+      <button class="btn primary huge" data-act="${act}" data-tab="${tab}" data-back="${back}">${button}</button>
     `, `reward ${cls}`);
     const root = this.modal, g = this.game;
     g.audio.reward();
@@ -569,10 +612,11 @@ export class UI {
           this.save.coins += m.reward;
           this.save.stats.coinsEarned += m.reward;
           writeSave(this.save);
-          g.audio.coin();
-          this.toast(`+${fmt(m.reward)} 🪙`, 'good');
-        }
-        this.showMissions();
+          this.showMissions();
+          const row = this.modal.querySelectorAll('.mission')[Number(data.i)];
+          this.cheer(row.querySelector('.m-done'), m.reward);
+          if (this.save.missions.list.every(x => x.claimed)) this.confetti(90, 0.2);
+        } else this.showMissions();
         break;
       }
       case 'sb-theme': this.sandboxTheme = data.theme === '' ? null : Number(data.theme); this.showSandbox(); break;
@@ -584,12 +628,23 @@ export class UI {
       case 'menu': this.showMenu(); break;
       case 'resume': this.closeModal(); g.state = 'playing'; break;
       case 'back': data.back === 'result' ? this.showResult(this.lastResult) : data.back === 'pause' ? this.showPause() : this.showMenu(); break;
-      case 'buy-up': if (g.buyUpgrade(data.id)) this.showShop('upgrades', data.back); else this.toast('Not enough coins'); break;
+      case 'buy-up': if (g.buyUpgrade(data.id)) {
+        this.showShop('upgrades', data.back);
+        const lvl = this.save.upgrades[data.id];
+        const pip = this.modal.querySelectorAll('.shop-item')[UPGRADES.findIndex(u => u.id === data.id)].querySelectorAll('.pips i')[lvl - 1];
+        burst(pip, { n: 12, size: 60 });
+        bump(pip, 2.4);
+        g.audio.upgrade(lvl);
+        g.buzz(40);
+      } else this.toast('Not enough coins'); break;
       case 'skin': if (CANNON_SKINS.find(k => k.id === data.id && skinUnlocked(this.save, k))) { this.save.cannonSkin = data.id; writeSave(this.save); g.setCannonSkin(data.id); this.showShop('cannons', data.back); } break;
       case 'trail': if (g.buyTrail(data.id)) { this.showShop('cannons', data.back); g.audio.coin(); } else this.toast('Not enough coins'); break;
       case 'store-buy': this.buyProduct(data.id, data.back); break;
       case 'store-restore': this.restorePurchases(data.back); break;
-      case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
+      case 'buy-proj': if (g.buyProjectile(data.id)) {
+        const p = PROJECTILES.find(x => x.id === data.id);
+        this.showReward({ art: this.projIcon(p), title: `${p.name} unlocked!`, sub: p.desc, button: 'Load it up', act: 'shop', tab: 'arsenal', back: data.back });
+      } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
         if (data.key === 'sound') { s.sound = !s.sound; g.audio.setEnabled(s.sound); }
@@ -701,7 +756,7 @@ export class UI {
       || PROJECTILES.some(p => !hasWeapon(s, p.id) && s.level >= p.unlockLevel && s.coins >= p.cost);
     this.openModal(`
       <div class="logo big">PHYSICS<span>MAYHEM</span></div>
-      <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
+      <div class="menu-stats">🪙 <span class="coin-n">${fmt(s.coins)}</span> · ⭐ ${totalStars(s)} · Level ${s.level}</div>
       ${this.careerBadge()}
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
@@ -877,17 +932,21 @@ export class UI {
     wheel.style.transform = `rotate(${turn}deg)`;
     // Ticks that slow down with the wheel.
     let t = 0;
-    const tick = () => { if (t > 4000 || this.modal !== root) return; this.game.audio.click(); const gap = 40 + 260 * Math.pow(t / 4000, 2); t += gap; setTimeout(tick, gap); };
+    const tick = () => { if (t > 4000 || this.modal !== root) return; this.game.audio.click(); this.game.buzz(8); const gap = 40 + 260 * Math.pow(t / 4000, 2); t += gap; setTimeout(tick, gap); };
     tick();
     setTimeout(() => {
       this.spinning = false;
       if (this.modal !== root) return;
       const won = prize[2] ? `${prize[2]} chest stars` : `${fmt(prize[1])} coins`;
-      this.modal.querySelector('.spin-msg').innerHTML = `${idx === 7 ? '<b class="jackpot">JACKPOT!</b> ' : ''}You won <b>${won}</b>. Come back tomorrow for another spin.`;
+      this.modal.querySelector('.spin-msg').innerHTML = `${idx === 7 ? '<b class="jackpot">JACKPOT!</b> ' : ''}You won <b class="won">${won}</b>. Come back tomorrow for another spin.`;
       const again = native && s.spin.extra !== todayKey() ? this.adOffer('ad-spin', 'One more spin') : '';
       btn.outerHTML = `<button class="btn primary huge" data-act="menu">Collect</button>${again}`;
-      this.game.audio.coin();
-      this.confetti(idx === 7 ? 120 : 40);
+      const wonEl = root.querySelector('.spin-msg .won'), c = parseCount(won);
+      new Reveal(() => this.modal === root).run(700, k => { wonEl.textContent = showCount(c, c.n * (1 - (1 - k) ** 3)); });
+      burst(root.querySelector('.wheel-pin'), { n: 18, size: 110 });
+      this.game.audio.reward();
+      this.game.buzz(idx === 7 ? [60, 40, 90] : 60);
+      this.confetti(idx === 7 ? 140 : 40, 0.1);
     }, 4300);
   }
 
@@ -900,10 +959,9 @@ export class UI {
     s.stats.coinsEarned += coins;
     s.supply.next = Date.now() + 4 * 3600000;
     writeSave(s);
-    this.game.audio.coin();
-    this.toast(`Supply drop: +${fmt(coins)} coins`, 'good');
-    this.confetti(30);
     this.showMenu();
+    this.cheer(this.modal.querySelector('.coin-n'), coins);
+    this.confetti(30, 0.1);
   }
 
   missionPayStrip() {
@@ -934,6 +992,7 @@ export class UI {
     }).join('');
     this.openModal(`
       <h2>Daily missions</h2>
+      <div class="wallet">🪙 <span class="coin-n">${fmt(this.save.coins)}</span></div>
       <p class="sub">New missions in ${hrs}h ${mins}m. Campaign, Daily and Rampage all count.</p>
       ${rows}
       <button class="btn primary" data-act="play" data-level="${this.save.level}">Play level ${this.save.level}</button>
@@ -1029,13 +1088,31 @@ export class UI {
         <div class="crate">🎁</div>
         <div class="burst"></div>
         <h2 class="win">${r.jackpot ? 'JACKPOT!' : 'STAR CHEST'}</h2>
-        <div class="loot">+${fmt(r.coins)} 🪙</div>
+        <div class="loot"><span class="n">+0</span> 🪙</div>
         ${r.unlock ? `<div class="loot weapon"><span class="gi">${this.projIcon(r.unlock)}</span> ${r.unlock.name} unlocked!</div>` : ''}
         ${more ? `<button class="btn primary" data-act="chest" data-back="${back}">Open next (${more})</button>` : ''}
         <button class="btn ${more ? 'ghost' : 'primary'}" data-act="back" data-back="${back === 'result' ? 'result' : ''}">Collect</button>
       </div>
     `);
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+    // Rattles, bursts open, then the coins count up.
+    const root = this.modal, g = this.game, show = new Reveal(() => this.modal === root);
+    let knocks = 0;
+    (async () => {
+      if (!await show.run(750, k => { if (k * 4 > knocks) { knocks++; g.audio.rattle(k); g.buzz(15); } })) return;
+      g.audio.reward();
+      g.buzz(r.jackpot ? [60, 40, 90] : 60);
+      burst(root.querySelector('.crate'), { n: 20, size: 130 });
+      if (r.jackpot || r.unlock) this.confetti(r.jackpot ? 140 : 60, 0);
+      const n = root.querySelector('.loot .n');
+      let last = 0;
+      if (!await show.run(900, k => {
+        n.textContent = `+${fmt(r.coins * (1 - (1 - k) ** 3))}`;
+        if (k - last > 0.08) { last = k; g.audio.tally(k); }
+      })) return;
+      bump(n, 1.3);
+      g.audio.coin();
+    })();
   }
 
   // Paper confetti over the result card, timed to land with the third star.
@@ -1073,11 +1150,13 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
 
   // Every mode's results: one fixed screen, laid out like the rest of the game, that never scrolls.
   // One headline, up to four figures, one suggestion, then the buttons in the same place each time.
-  resultScreen(r, { title, win, hero, note = '', close = false, score, stats, coinNote = '', suggestion = '', main, replay = false }) {
+  resultScreen(r, { title, win, hero, note = '', close = false, score, stats, coinNote = '', suggestion = '', main, replay = false, confetti = 0 }) {
     const icons = [
       replay && ['retry', 'retry', 'Replay'], ['shop', 'cart', 'Shop'], ['share', 'share', 'Share'], ['menu', 'home', 'Menu'],
     ].filter(Boolean).map(([act, ic, label]) => `<button class="rs-icon" data-act="${act}" data-back="result">${icon(ic)}<span>${label}</span></button>`).join('');
     const won = r.achievements.length;
+    const skins = r.skins ??= this.takeNewSkins();
+    if (skins.length) suggestion = `<button class="rs-line" data-act="shop" data-tab="cannons" data-back="result">🎨 <span>New cannon finish: ${skins[0].name}</span><b>Equip</b></button>`;
     const trophies = won ? `<button class="rs-line" data-act="trophies" data-back="result">🏆 <span>${won === 1 ? r.achievements[0].name : `${won} trophies earned`}</span><b>+${fmt(r.achievements.reduce((n, a) => n + a.reward, 0))} 🪙</b></button>` : '';
     this.openModal(`
       <div class="rs-top">
@@ -1088,7 +1167,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
         <div class="rs-stats">${stats.filter(Boolean).map(([label, value]) => `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>
       </div>
       <div class="rs-bottom">
-        <div class="rs-coins"><b>+${fmt(r.doubled ? r.coins * 2 : r.coins)} 🪙</b>${coinNote ? `<small>${coinNote}</small>` : ''}</div>
+        <div class="rs-coins"><b><span class="n">+${fmt(r.doubled ? r.coins * 2 : r.coins)}</span> 🪙</b>${coinNote ? `<small>${coinNote}</small>` : ''}</div>
         ${this.careerStrip(r.career)}
         ${trophies}
         ${suggestion}
@@ -1097,14 +1176,92 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
         <div class="rs-icons">${icons}</div>
       </div>
     `, 'result');
-    if (!r.toasted) {
-      r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
-      this.announceSkins();
-    }
+    if (!r.toasted) this.tallyUp(r, score, confetti);
+    r.toasted = true; // coming back from the shop shows the final numbers straight away
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
   }
 
   // The one most useful thing to do next, if there is one.
+  // Adds the result up in front of the player: the score climbs from 0, unused shots pour in on top,
+  // the stars land one by one, then the coins and everything else earned. Every button works
+  // throughout, and a tap anywhere else finishes it at once.
+  async tallyUp(r, score, confetti) {
+    const root = this.modal, g = this.game, a = g.audio;
+    const q = sel => root.querySelector(sel);
+    const show = new Reveal(() => this.modal === root);
+    root.addEventListener('click', e => { if (!e.target.closest('[data-act]')) show.skip(); });
+
+    const scoreEl = q('.rs-score b'), best = q('.rs-score em'), coinEl = q('.rs-coins b .n'), hero = q('.big-wave');
+    const stats = [...root.querySelectorAll('.rs-stats > div')].map(box => ({ box, el: box.querySelector('b'), c: parseCount(box.querySelector('b').textContent) }));
+    const bonus = r.shotBonus ? stats.find(s => s.box.textContent.includes('unused')) : null;
+    const counted = stats.filter(s => s.c && s !== bonus);
+    const stars = [...root.querySelectorAll('.star.on')];
+    const later = [best, hero, bonus?.box, q('.star-nudge'), q('.career'), q('[data-act="trophies"].rs-line'), ...root.querySelectorAll('.goal, .chest-strip, .rs-line')].filter(Boolean);
+    later.forEach(el => el.classList.add('later'));
+    stars.forEach(el => el.classList.remove('on'));
+    const land = el => { if (el) { el.classList.remove('later'); if (!show.skipped) el.classList.add('land'); } };
+    const sound = f => { if (!show.skipped) f(); };
+    // Counting with a climbing tick; `from` and `to` are where in the climb this part sits.
+    const count = (ms, from, to, set) => {
+      let tick = 0, tap = 0;
+      return show.run(ms, k => {
+        set(1 - (1 - k) ** 2.2);
+        const t = k * ms;
+        if (k < 1 && t - tick > 55) { tick = t; a.tally(from + (to - from) * k); }
+        if (k < 1 && t - tap > 130) { tap = t; g.buzz(8); }
+      });
+    };
+
+    const base = score - (r.shotBonus || 0);
+    scoreEl.textContent = '0';
+    coinEl.textContent = '+0';
+    counted.forEach(s => { s.el.textContent = showCount(s.c, 0); });
+    if (!await show.run(280)) return;
+
+    if (!await count(Math.min(1300, 500 + base / 8), 0, 0.6, k => {
+      scoreEl.textContent = fmt(base * k);
+      counted.forEach(s => { s.el.textContent = showCount(s.c, s.c.n * k); });
+    })) return;
+    if (r.shotBonus) {
+      land(bonus?.box);
+      sound(() => { a.land(); g.buzz(30); burst(bonus?.box, { n: 8, size: 50 }); });
+      if (!await show.run(220)) return;
+      if (!await count(650, 0.6, 1, k => { scoreEl.textContent = fmt(base + r.shotBonus * k); })) return;
+    }
+    sound(() => { a.land(); g.buzz(40); bump(scoreEl, 1.18); });
+    if (hero) { land(hero); sound(() => a.star(1)); }
+    if (best) { land(best); sound(() => burst(best, { n: 10, size: 70 })); }
+
+    for (const [i, el] of stars.entries()) {
+      if (!await show.run(i ? 330 : 260)) return;
+      el.classList.add('on');
+      sound(() => {
+        el.classList.add('land');
+        a.star(i);
+        g.buzz([25, 40, 70][i]);
+        burst(el, { n: 10 + i * 5, size: 70 + i * 22 });
+      });
+    }
+    land(q('.star-nudge.later'));
+    if (stars.length === 3) sound(() => a.fanfare());
+    if (confetti) this.confetti(confetti, 0);
+
+    if (!await show.run(300)) return;
+    const coins = r.coins;
+    if (coins && !await count(600, 0.3, 1, k => { coinEl.textContent = `+${fmt(coins * k)}`; })) return;
+    coinEl.textContent = `+${fmt(coins)}`;
+    sound(() => { if (coins) { a.coin(); g.buzz(25); bump(coinEl, 1.25); burst(coinEl, { n: 10, size: 60 }); } });
+
+    for (const el of root.querySelectorAll('.later')) {
+      if (!await show.run(170)) return;
+      land(el);
+      if (el.matches('.career.up')) sound(() => { a.levelUp(); g.buzz([40, 40, 70]); burst(el, { n: 18, size: 150 }); });
+      else if (el.matches('[data-act="trophies"]')) sound(() => { a.claim(); g.buzz(30); burst(el, { n: 12, size: 110 }); });
+    }
+    // Skipped: one chord stands in for everything that was cut short.
+    if (show.skipped && r.passed) { a.star(Math.max(0, stars.length - 1)); g.buzz(40); }
+  }
+
   suggestion(r) {
     const s = this.save;
     if (!r.daily && (s.chest.ready || r.chestGain)) return this.chestStrip(r.chestGain);
@@ -1124,10 +1281,9 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       stats: [['Best this week', fmt(G.best)], ['Best run', `${G.bestRounds}/5`]],
       coinNote: r.chest ? 'with 1,500 clear bonus and a star chest' : '',
       suggestion: this.save.chest.ready ? this.chestStrip() : '',
+      confetti: r.passed ? 120 : 0,
       main: `<button class="btn primary huge" data-act="gauntlet">${r.passed ? 'Run it again' : 'Try again'}</button>`,
     });
-    if (!r.toasted && r.passed) this.confetti(120);
-    r.toasted = true;
   }
 
   shortfall(r) {
@@ -1142,7 +1298,6 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       stats: [['Best streak', this.save.oneshotMode?.best || 0], ['Best combo', `x${r.bestCombo}`]],
       main: '<button class="btn primary huge" data-act="oneshot">One more go</button>',
     });
-    r.toasted = true;
   }
 
   showResult(r) {
@@ -1157,7 +1312,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
     if (r.rampage) return this.showRampageResult(r);
     if (r.oneshot) return this.showOneShotResult(r);
     if (r.gauntlet) return this.showGauntletResult(r);
-    const stars = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}" style="animation-delay:${0.25 + i * 0.25}s">★</span>`).join('');
+    const stars = [0, 1, 2].map(i => `<span class="star ${i < r.stars ? 'on' : ''}">★</span>`).join('');
     const extras = [
       r.boss && 'boss x2', r.streakBonus && `win streak x${r.streak}`, r.dailyBonus && 'daily streak bonus',
       r.lostStreak >= 2 && `win streak of ${r.lostStreak} lost`,
@@ -1173,13 +1328,11 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       ],
       coinNote: extras && `${extras[0].toUpperCase()}${extras.slice(1)}`,
       suggestion: this.suggestion(r), replay: r.passed,
+      confetti: !r.passed ? 0 : r.stars === 3 ? 110 : r.newBest ? 40 : 0,
       main: r.daily ? '<button class="btn primary huge" data-act="menu">Main menu</button>'
         : r.passed ? '<button class="btn primary huge" data-act="next">Next level</button>'
           : '<button class="btn primary huge" data-act="retry">Try again</button>',
     });
-    if (!r.toasted && r.career?.up) this.toast(`⬆️ <b>Career level ${r.career.now.lvl}</b> · ${r.career.now.title}<br><small>+${fmt(r.career.coins)} coins</small>`, 'good');
-    if (!r.toasted && r.passed && (r.stars === 3 || r.newBest)) this.confetti(r.stars === 3 ? 90 : 40);
-    r.toasted = true;
   }
 
   // Career XP gained this run, with the bar sliding from where it was to where it is now.
@@ -1206,7 +1359,6 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       stats: [['Best combo', `x${r.bestCombo}`], ['Personal best', fmt(best.best)], ['Best wave', best.bestWave]],
       main: '<button class="btn primary huge" data-act="rampage">Go again</button>',
     });
-    r.toasted = true;
   }
 
   // Cannon finishes earned since we last said so.
@@ -1215,12 +1367,13 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
     return CANNON_SKINS.filter(k => !seen.includes(k.id) && skinUnlocked(this.save, k));
   }
 
-  announceSkins() {
+  takeNewSkins() {
     const fresh = this.newSkins();
-    if (!fresh.length) return;
-    this.save.skinsSeen = [...(this.save.skinsSeen || []), ...fresh.map(k => k.id)];
-    writeSave(this.save);
-    fresh.forEach(k => this.toast(`🎨 New cannon finish: <b>${k.name}</b>! Equip it in the Shop.`, 'good'));
+    if (fresh.length) {
+      this.save.skinsSeen = [...(this.save.skinsSeen || []), ...fresh.map(k => k.id)];
+      writeSave(this.save);
+    }
+    return fresh;
   }
 
   nextGoal() {
@@ -1326,7 +1479,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
     }
     this.openModal(`
       <h2>Shop</h2>
-      <div class="wallet">🪙 ${fmt(s.coins)}</div>
+      <div class="wallet">🪙 <span class="coin-n">${fmt(s.coins)}</span></div>
       <div class="tabs">
         <button class="tab ${tab === 'upgrades' ? 'on' : ''}" data-act="shop" data-tab="upgrades" data-back="${back}">Upgrades</button>
         <button class="tab ${tab === 'arsenal' ? 'on' : ''}" data-act="shop" data-tab="arsenal" data-back="${back}">Arsenal</button>
