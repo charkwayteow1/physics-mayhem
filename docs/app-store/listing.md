@@ -32,7 +32,7 @@ Load the cannon. Pick your spot. Bring the whole thing down.
 Physics Mayhem is a destruction game where everything really breaks. Wood splinters, stone cracks into chunks, glass shatters and TNT sets off chain reactions. Knock castles, pagodas, skyscrapers and lighthouses off their floating islands, then spend your coins on bigger ways to do it again.
 
 TEN WEAPONS
-Cannonballs, wrecking balls, bombs, cluster shots, firebombs that spread, anti-gravity, a black hole, airstrikes and a meteor.
+Cannonballs, wrecking balls, bombs, cluster shots, firebombs that spread, anti-gravity, a black hole, airstrikes and a meteor. Pick five to bring.
 
 ENDLESS LEVELS
 Every level is different, with a boss fortress every ten levels and twist levels with moon gravity, gale-force wind and solid gold.
