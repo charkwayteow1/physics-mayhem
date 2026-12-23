@@ -852,13 +852,18 @@ export class Game {
     const h = L.height;
     // Fit the whole layout horizontally, which matters most on portrait phones.
     const halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
-    const dist = Math.max(11, L.islandRadius * Math.max(1.65, 1.05 / halfH) + h * 0.5);
+    const portrait = this.camera.aspect < 1;
+    // Portrait: let the outermost island edges crop a little and look down more steeply, so the
+    // layout spreads over the tall screen instead of shrinking into a thin band.
+    const dist = Math.max(11, L.islandRadius * Math.max(1.65, (portrait ? 0.82 : 1.05) / halfH) + h * 0.5);
     // Keep the sun off to the side or behind the camera: facing straight into a low sun washes out the view.
     const sd = this.env.sunDir;
     const sunAng = Math.atan2(sd.z, sd.x);
     const ang = sunAng + (Math.random() < 0.5 ? -1 : 1) * (Math.PI * (0.3 + Math.random() * 0.35));
     this.controls.target.set(0, Math.min(h * 0.4, 6), 0);
-    this.camera.position.set(Math.cos(ang) * dist, h * 0.45 + dist * 0.32, Math.sin(ang) * dist);
+    const lift = portrait ? 0.5 : 0.32;
+    const flat = portrait ? 0.9 : 1;
+    this.camera.position.set(Math.cos(ang) * dist * flat, h * 0.45 + dist * lift, Math.sin(ang) * dist * flat);
     this.controls.maxDistance = Math.max(40, dist * 2);
     this.controls.enabled = true;
     this.controls.autoRotate = false;
