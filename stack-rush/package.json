@@ -8,7 +8,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e/smoke.mjs",
+    "art": "node scripts/render-art.mjs",
+    "ios:sync": "vite build && node scripts/ios-config.mjs && cap sync ios",
+    "ios:open": "npm run ios:sync && cap open ios",
+    "test:e2e:ios": "node tests/e2e/native.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.2.1",

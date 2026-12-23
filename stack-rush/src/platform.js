@@ -2,8 +2,6 @@
 // here loads; inside the app, initNative() pulls in the Capacitor side as a separate chunk.
 export const isNative = !!globalThis.Capacitor?.isNativePlatform?.();
 
-// Where shared links point: inside the app, location.href is a private capacitor:// address.
-export const WEB_URL = 'https://charkwayteow1.github.io/stack-rush/';
 
 export let native = null;
 

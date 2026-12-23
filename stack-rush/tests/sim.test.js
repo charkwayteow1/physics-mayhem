@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Sim, STEP } from '../src/sim.js';
+import { CHALLENGES, starsFor } from '../src/challenges.js';
+import { MATERIALS } from '../src/materials.js';
+import { play } from './bot.js';
+
+// Lets go of the floor when it is `off` (share of the width) from the middle.
+function place(sim, off = 0) {
+  for (let i = 0; i < 2000 && sim.block?.state !== 'hanging'; i++) sim.step();
+  if (sim.over) return sim.drain();
+  const b = sim.block, n = sim.blocks.length, misses = sim.misses;
+  b.x = sim.topX + off * sim.w;
+  b.state = 'falling';
+  b.v = 0;
+  b.a = 0;
+  for (let i = 0; i < 2000 && sim.blocks.length === n && sim.misses === misses && !sim.over; i++) sim.step();
+  return sim.drain();
+}
+const calm = { wind: 0, gifts: false };
+
+test('the same seed and the same taps always give the same tower', () => {
+  const a = play({}, { error: 0.04, seed: 7, seconds: 60 }), b = play({}, { error: 0.04, seed: 7, seconds: 60 });
+  assert.ok(a.blocks.length > 5);
+  assert.deepEqual(a.blocks, b.blocks);
+  assert.equal(a.metres, b.metres);
+});
+
+test('a Perfect snaps flush, and five in a row weld the tower', () => {
+  const sim = new Sim(calm);
+  place(sim);
+  const e = place(sim, 0.03).find(x => x.type === 'land');
+  assert.equal(e.grade, 'perfect');
+  assert.ok(Math.abs(e.block.off || 0) < 1e-9);
+  for (let i = 0; i < 2; i++) place(sim);
+  assert.equal(sim.welds, 0);
+  assert.ok(place(sim).some(x => x.type === 'weld'));
+  assert.equal(sim.weld, sim.blocks.length - 1);
+});
+
+test('missing costs a heart and the run ends with the last one', () => {
+  const sim = new Sim(calm);
+  place(sim);
+  for (const left of [2, 1, 0]) { place(sim, 0.9); assert.equal(sim.hearts, left); }
+  assert.equal(sim.over, true);
+});
+
+test('piling floors to one side brings the tower down, and straight ones do not', () => {
+  const side = new Sim(calm), straight = new Sim(calm);
+  for (let i = 0; i < 14 && !side.over; i++) place(side, i ? 0.2 : 0);
+  for (let i = 0; i < 14; i++) place(straight, i % 2 ? 0.08 : -0.08);
+  assert.equal(side.over, true);
+  assert.equal(straight.over, false);
+});
+
+test('a brace stands the tower back up without swinging, once', () => {
+  const sim = new Sim(calm);
+  for (let i = 0; i < 6; i++) place(sim, i ? 0.12 : 0);
+  assert.equal(sim.useBrace(), true);
+  assert.equal(sim.useBrace(), false);
+  let lean = Math.abs(sim.theta);
+  for (let i = 0; i < 1 / STEP; i++) { sim.step(); assert.ok(Math.abs(sim.theta) <= lean); lean = Math.abs(sim.theta); }
+});
+
+test('after a fall the player can build on, straight and with hearts', () => {
+  const sim = new Sim(calm);
+  for (let i = 0; i < 20 && !sim.over; i++) place(sim, i ? 0.2 : 0);
+  const m = sim.metres;
+  sim.revive();
+  assert.equal(sim.over, false);
+  assert.ok(sim.hearts >= 2 && sim.metres > 0 && sim.metres <= m);
+  place(sim);
+  assert.equal(sim.over, false);
+});
+
+test('zen never ends', () => {
+  const sim = new Sim({ zen: true, wind: 0 });
+  for (let i = 0; i < 30; i++) place(sim, i % 3 ? 0.3 : 0.9);
+  assert.equal(sim.over, false);
+});
+
+test('metres are the sum of the floors, whatever they are made of', () => {
+  const sim = new Sim({ ...calm, loadout: Object.keys(MATERIALS).filter(k => k !== 'gold') });
+  for (let i = 0; i < 12; i++) place(sim);
+  assert.equal(sim.metres, sim.blocks.reduce((n, b) => n + MATERIALS[b.mat].h, 0));
+});
+
+test('an ordinary run lasts long enough to be fun and short enough to want another', () => {
+  const runs = Array.from({ length: 30 }, (_, i) => play({}, { error: 0.05, seed: i * 31 + 1 }).time).sort((a, b) => a - b);
+  assert.ok(runs[15] > 20 && runs[15] < 100, `median ${runs[15].toFixed(0)} s`);
+});
+
+test('every challenge can be won, and with all three stars', () => {
+  for (const c of CHALLENGES) {
+    let best = 0;
+    for (let seed = 1; seed < 60 && best !== 7; seed++) {
+      const sim = play(c.options, { error: 0.012, seed, until: s => s.blocks.length - (c.options.start || 0) >= c.floors });
+      if (!sim.over) best |= starsFor(c, sim);
+    }
+    assert.equal(best, 7, c.name);
+  }
+});

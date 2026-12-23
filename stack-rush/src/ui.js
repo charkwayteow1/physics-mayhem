@@ -24,15 +24,18 @@ export class UI {
   constructor(game) {
     this.game = game;
     this.root = document.getElementById('ui');
+    this.lock = 0;
     this.stack = []; // open panels, so "back" always goes where the player came from
     this.pages = { trophies: 0, chapter: null, shop: 'floors' };
     this.root.addEventListener('click', e => {
       const el = e.target.closest('[data-do]');
-      if (!el || el.disabled) return;
+      if (!el || el.disabled || performance.now() < this.lock) return; // the second half of a double tap
       const [act, arg] = el.dataset.do.split(':');
       if (act !== 'none') game.audio.tap();
       (this[act] || game[act])?.call(this[act] ? this : game, arg, el);
     });
+    // The brace answers the moment it is touched; everything else on release.
+    this.root.addEventListener('pointerdown', e => { if (e.target.closest('.braceb')) game.brace(); });
     // Sideways swipes turn pages, as on a home screen.
     let sx = null;
     this.root.addEventListener('pointerdown', e => { sx = e.target.closest('[data-swipe]') ? e.clientX : null; });
@@ -46,8 +49,12 @@ export class UI {
     this.root.innerHTML = html;
     this.root.className = cls;
     this.screen = {};
+    this.hold(260);
     return this.screen; // changes with every screen, so timed effects know when to stop
   }
+
+  // Ignore taps for a moment: a double tap must never press something on the screen that follows.
+  hold(ms) { this.lock = performance.now() + ms; }
 
   coinPill() { return `<button class="coins" data-do="shop:floors" aria-label="Coins">${icon('coin')}<span id="coins">${num(this.save.coins)}</span></button>`; }
 
@@ -68,7 +75,7 @@ export class UI {
     this.set(`
       <div class="home">
         <header><span></span>${this.coinPill()}</header>
-        <h1>Stack<br>Rush</h1>
+        <h1>Stack <br>Rush</h1>
         <p class="tag">${s.stats.best ? `Your best: <b>${num(s.stats.best)} m</b>` : 'How high can you build?'}</p>
         <div class="grow"></div>
         <button class="go" data-do="play:endless">Build</button>
@@ -102,7 +109,7 @@ export class UI {
     else this.game.closePanels();
   }
   // Draw the panel on top of the stack again, where it is.
-  redraw() { const t = this.stack.pop(); if (t) this[t[0]](t[1], null, true); }
+  redraw() { const t = this.stack.pop(); if (t) { this[t[0]](t[1], null, true); this.lock = 0; } }
 
   // --- shop
 
@@ -115,6 +122,10 @@ export class UI {
     const tabs = [['floors', 'Floors'], ['crane', 'Cranes'], ['upgrades', 'Upgrades'], ...(native ? [['store', 'Store']] : [])];
     const body = { floors: () => this.shopFloors(s), crane: () => this.shopCranes(s), upgrades: () => this.shopUpgrades(s), store: () => this.shopStore() }[tab]();
     this.panel('Shop', `<div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? 'on' : ''}" data-do="shop:${id}">${n}</button>`).join('')}</div>${body}`, { again, cls: `shop shop-${tab}` });
+    if (tab === 'store' && native && !Object.keys(native.store.prices).length) {
+      const scr = this.screen;
+      native.store.loadPrices().then(() => { if (this.screen === scr && !Object.keys(native.store.prices).length) this.note('Prices could not be loaded. Check your connection and open this tab again.'); });
+    }
   }
 
   shopFloors(s) {
@@ -146,14 +157,14 @@ export class UI {
     const store = native?.store;
     return `<div class="rows store">${PRODUCTS.map(p => {
       const has = store?.has(p), price = store?.prices[p.id];
-      return `<div class="row">${icon(p.icon, 'lead')}<span class="t"><b>${p.name}</b><small>${p.desc}</small></span>${has ? '<span class="state on">Owned</span>' : `<button class="buy can" ${price ? '' : 'disabled'} data-do="purchase:${p.id}">${price || 'Not available'}</button>`}</div>`;
-    }).join('')}</div><button class="plain" data-do="restore">Restore purchases</button><p class="hint" id="note">${Object.keys(store?.prices || {}).length ? 'One-time purchases. No subscriptions.' : 'Prices could not be loaded. Check your connection and open this tab again.'}</p>`;
+      return `<div class="row">${icon(p.icon, 'lead')}<span class="t"><b>${p.name}</b><small>${p.desc}</small></span>${has ? '<span class="state on">Owned</span>' : `<button class="buy can" ${price ? '' : 'disabled'} data-do="purchase:${p.id}">${price || 'Unavailable'}</button>`}</div>`;
+    }).join('')}</div><button class="plain" data-do="restore">Restore purchases</button><p class="hint" id="note">${Object.keys(store?.prices || {}).length ? 'One-time purchases. No subscriptions.' : 'Loading prices from the App Store.'}</p>`;
   }
 
   note(text) { const n = this.$('#note'); if (n) { n.textContent = text; bump(n, 1.05); } }
 
   // A purchase in the shop: the card pops, everything stays where it was.
-  bought(id) { this.redraw(); const el = this.$(`#${id}`); burst(el, 16, 90); bump(el, 1.06); }
+  bought(id) { this.redraw(); this.hold(450); const el = this.$(`#${id}`); burst(el, 16, 90); bump(el, 1.06); }
   refuse(el) { this.game.audio.no(); el?.animate([0, -7, 7, -4, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 260 }); }
 
   // --- today: gift, streak, missions
@@ -163,12 +174,12 @@ export class UI {
     const s = this.save, day = this.game.day(), ready = giftReady(s, day), at = ready ? s.gift.n % 7 : (s.gift.n - 1 + 7) % 7;
     this.panel('Today', `
       <div class="block"><h3>Daily gift</h3><div class="week">${GIFTS.map((g, i) => `<span class="${i < at || (i === at && !ready) ? 'done' : i === at ? 'now' : ''}"><small>Day ${i + 1}</small>${i < at || (i === at && !ready) ? icon('check') : icon(i === 6 ? 'gift' : 'coin')}<b>${g}</b></span>`).join('')}</div>
-        <button class="big ${ready ? '' : 'off'}" ${ready ? '' : 'disabled'} data-do="gift">${ready ? `Collect ${GIFTS[at]} coins` : 'Next gift tomorrow'}</button></div>
+        <button class="big ${ready ? '' : 'off'}" ${ready ? '' : 'disabled'} data-do="gift">${ready ? `Collect ${GIFTS[at]} coins` : 'Next gift tomorrow'}</button>${!ready && this.game.giftPaid && native?.ads.canReward() ? `<button class="big gold" data-do="doubleGift">${perks.noads ? '' : icon('video')}Double your gift</button>` : ''}</div>
       <div class="block"><h3>Missions <small>New ones every day</small></h3>${s.missions.list.map((m, i) => {
         const full = m.n >= m.goal;
         return `<div class="row mission" id="mission-${i}"><span class="t"><b>${mission(m.id).say(m.goal)}</b>${bar(m.n / m.goal)}<small>${num(Math.min(m.n, m.goal))} of ${num(m.goal)}</small></span>${m.done ? `<span class="state on">${icon('check')}Done</span>` : `<button class="buy ${full ? 'can' : ''}" ${full ? '' : 'disabled'} data-do="mission:${i}">${full ? 'Collect ' : ''}${coins(m.pay)}</button>`}</div>`;
       }).join('')}</div>
-      <div class="block streak">${icon('flame', 'lead')}<span class="t"><b>${s.streak.n ? `${s.streak.n}-day streak` : 'Start a streak'}</b><small>${s.streak.freezes ? `${s.streak.freezes} freeze saved: it covers a missed day.` : 'Play every day. Each 7 days earns a freeze that covers a missed day.'}</small></span></div>`, { again, cls: 'today' });
+      <div class="block streak">${icon('flame', 'lead')}<span class="t"><b>${s.streak.n ? `${s.streak.n}-day streak` : 'Start a streak'}</b><small>${s.streak.freezes ? `${s.streak.freezes} freeze saved: it covers a missed day.` : 'Play every day. Each 7 days earns a freeze that covers a missed day.'}</small></span></div>`, { again, cls: 'today sheet' });
   }
 
   // --- challenges
@@ -205,7 +216,7 @@ export class UI {
       <div class="load">${c.options.loadout.map(m => `<span>${pic(m)}<small>${MATERIALS[m].name}</small></span>`).join('')}</div>
       ${t.length ? `<p class="twist">${t.join(', ')}</p>` : ''}
       <div class="goals">${starLines(c).map((l, i) => `<p class="${bits & (1 << i) ? 'on' : ''}">${icon('star')}${l}</p>`).join('')}</div>
-      <button class="go" data-do="playLevel:${id}">Start</button>`, { cls: 'level' });
+      <button class="go" data-do="playLevel:${id}">Start</button>`, { cls: 'level sheet' });
   }
 
   // --- trophies and settings
@@ -231,7 +242,7 @@ export class UI {
     const s = this.save.settings, row = (id, name, line) => `<button class="row" role="switch" aria-checked="${s[id]}" data-do="toggle:${id}"><span class="t"><b>${name}</b>${line ? `<small>${line}</small>` : ''}</span><span class="switch ${s[id] ? 'on' : ''}"></span></button>`;
     this.panel('Settings', `<div class="rows">${row('sound', 'Sound')}${row('music', 'Music')}${row('haptics', 'Vibration')}${row('laser', 'Laser guide', 'Shows where the floor will land')}${row('shake', 'Camera shake')}</div>
       ${native ? '<button class="plain" data-do="restore">Restore purchases</button>' : ''}${native?.ads.privacyOptions ? '<button class="plain" data-do="privacy">Ad privacy choices</button>' : ''}
-      <button class="plain" data-do="askReset">Start over</button><p class="hint" id="note">Textures and skies by Poly Haven</p>`, { again });
+      <button class="plain" data-do="askReset">Start over</button><p class="hint" id="note">Textures and skies by Poly Haven</p>`, { again, cls: 'sheet' });
   }
 
   askReset() {
@@ -254,7 +265,7 @@ export class UI {
         <div class="banner" id="banner"></div>
         <p class="tip" id="tip"></p>
         <div class="gauge" id="gauge" aria-hidden="true"><i></i><u></u><u></u></div>
-        <button class="hit braceb" data-do="brace" id="brace"><span>${icon('brace')}<em></em></span><small>Brace</small></button>
+        <button class="hit braceb" data-do="none" id="brace"><span>${icon('brace')}<em></em></span><small>Brace</small></button>
       </div>`, `on-hud ${mode}`);
     this.el = Object.fromEntries(['metres', 'lives', 'sub', 'goal', 'call', 'banner', 'tip', 'gauge', 'brace'].map(k => [k, this.$(`#${k}`)]));
     this.el.bubble = this.el.gauge.querySelector('i');
@@ -319,7 +330,7 @@ export class UI {
     this.set(`<div class="veil"></div><section class="panel small offer"><header><span></span><h2>Keep building?</h2><span></span></header><div class="body">
       <p class="figure"><b>${num(metres)}</b> m</p><p class="ask">Your tower goes back up, straight and welded, with two hearts.</p>
       ${ad ? `<button class="go" data-do="keep:ad">${free ? '' : icon('video')}${free ? 'Rebuild for free' : 'Watch an ad'}</button>` : ''}
-      ${free ? '' : `<button class="big ${ad ? 'ghost' : ''}" ${canPay ? '' : 'disabled'} data-do="keep:coins">${coins(cost)}</button>`}
+      ${free ? '' : `<button class="big ${ad ? 'ghost' : ''}" ${canPay ? '' : 'disabled'} data-do="keep:coins">Pay ${coins(cost)}</button>`}
       <button class="plain" data-do="noThanks">No thanks</button></div></section>`, 'on-panel');
   }
 
@@ -332,7 +343,8 @@ export class UI {
     const s = this.save, won = r.mode === 'challenge' && r.stars, rank = rankAt(r.metresBefore);
     const title = r.mode === 'challenge' ? (won ? challenge.name : 'Not this time') : r.mode === 'zen' ? 'Nicely done' : r.isBest ? 'New best' : 'Tower down';
     const extra = [];
-    for (const m of r.missions) extra.push([icon('list'), `Mission done: ${mission(m.id).say(m.goal)}`, `+${num(m.pay)}`]);
+    if (r.streak?.n > 1) extra.push([icon('flame'), `${r.streak.n}-day streak${r.streak.frozen ? ', saved by a freeze' : ''}`, `+${num(r.streak.pay)}`]);
+    for (const m of r.missions) extra.push([icon('list'), `Mission done: ${mission(m.id).say(m.goal)}`, 'Collect in Today']);
     if (r.trophies.length) extra.push([icon('cup'), r.trophies.length > 1 ? `${r.trophies.length} trophies won` : `Trophy: ${r.trophies[0].name}`, `+${num(r.trophies.reduce((n, t) => n + t.pay, 0))}`]);
     const main = r.mode === 'challenge'
       ? (won ? (challenge.id < CHALLENGES.length - 1 ? ['nextLevel', 'Next level'] : ['challenges', 'All levels']) : ['restart', 'Try again'])
@@ -385,9 +397,9 @@ export class UI {
       fill.style.transform = `scaleX(${next ? (m - RANKS[i][0]) / (next[0] - RANKS[i][0]) : 1})`;
       label.textContent = next ? `${num(next[0] - m)} m to ${next[1]}` : `${num(m)} m built`;
     })) return;
-    for (const [ic, text, pay] of extra.slice(0, 2)) {
+    for (const [ic, text, pay] of extra.slice(0, innerHeight > 760 ? 3 : 2)) {
       const d = document.createElement('p');
-      d.innerHTML = `${ic}<span>${text}</span><b>${icon('coin')}${pay}</b>`;
+      d.innerHTML = `${ic}<span>${text}</span><b>${pay[0] === '+' ? icon('coin') : ''}${pay}</b>`;
       this.$('#extras').append(d);
       d.animate([{ opacity: 0, transform: 'translateX(-20px)' }, { opacity: 1, transform: 'none' }], 200);
       if (!quiet) { audio.coin(); this.game.haptic(15); }

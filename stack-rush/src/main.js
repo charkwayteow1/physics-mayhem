@@ -14,7 +14,7 @@ import * as save from './save.js';
 import * as prog from './progress.js';
 import { ownedFloors, perks } from './perks.js';
 import { PRODUCTS } from './store.js';
-import { WEB_URL, initNative, isNative, native, vibrate } from './platform.js';
+import { initNative, isNative, native, vibrate } from './platform.js';
 import { calm, num } from './juice.js';
 import { icon } from './icons.js';
 
@@ -171,10 +171,10 @@ class Game {
       if (e.grade === 'perfect') {
         audio.perfect(e.combo);
         this.haptic(30);
-        ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `Perfect x${e.combo}` : 'Perfect', e.combo >= 3 ? 'perfect hot' : 'perfect', at.x, at.y - 90);
+        ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `Perfect x${e.combo}` : 'Perfect', e.combo >= 3 ? 'perfect hot' : 'perfect', at.x, at.y + 64);
       } else {
         this.haptic(18);
-        if (e.grade === 'loose') ui.call('Off centre', 'loose', at.x, at.y - 90);
+        if (e.grade === 'loose') ui.call('Off centre', 'loose', at.x, at.y + 64);
       }
       this.teach(e);
       this.milestones();
@@ -191,11 +191,11 @@ class Game {
       this.haptic(60);
       view.shake = 0.35;
       const at = view.project(sim.topX, sim.topY);
-      ui.call(this.mode === 'zen' ? 'Missed' : e.hearts === 1 ? 'Last heart' : 'Missed', 'miss', at.x, at.y - 90);
+      ui.call(this.mode === 'zen' ? 'Missed' : e.hearts === 1 ? 'Last heart' : 'Missed', 'miss', at.x, at.y + 64);
     } else if (e.type === 'weld') {
       const n = Math.min(12, e.to - Math.max(0, e.from) + 1);
       for (let i = 0; i < n; i++) { const b = sim.blocks[e.to - i]; this.later(i * 0.045, () => view.fx.weld(b.x, b.y, sim.w)); }
-      if (play) { audio.weld(); this.haptic(50); ui.banner('Welded', 'Your tower is solid again'); }
+      if (play) { audio.weld(); this.haptic(50); if (sim.welds <= 2) ui.banner('Welded', 'Your tower is solid again'); }
     } else if (e.type === 'gust') { if (play && !this.gusty) { this.gusty = true; ui.banner('Wind', 'Gusts push the tower and the crane'); } }
     else if (e.type === 'brace') { audio.brace(); this.haptic(40); ui.tip(''); }
     else if (e.type === 'collapse') this.fall(e);
@@ -292,8 +292,8 @@ class Game {
 
   finish() {
     native?.ads.runFinished();
-    if (this.sim.blocks.length > (this.sim.o.start || 0)) prog.touchStreak(this.save, this.day());
-    this.result = prog.finishRun(this.save, this.sim, this.mode, { challenge: this.challenge, day: this.day() });
+    const streak = this.sim.blocks.length > (this.sim.o.start || 0) ? prog.touchStreak(this.save, this.day()) : null;
+    this.result = { ...prog.finishRun(this.save, this.sim, this.mode, { challenge: this.challenge, day: this.day() }), streak };
     this.store();
     this.state = 'results';
     this.showResults();
@@ -354,7 +354,19 @@ class Game {
     const n = prog.takeGift(this.save, this.day());
     if (!n) return;
     this.store();
+    this.giftPaid = n; // may be doubled once
     await this.ui.reward({ title: 'Daily gift', coins: n, art: icon('gift') });
+    this.ui.redraw();
+  }
+  async doubleGift(arg, el) {
+    const n = this.giftPaid;
+    if (!n || el.disabled) return;
+    el.disabled = true;
+    if (!await native.ads.reward()) { el.disabled = false; return; }
+    this.giftPaid = 0;
+    this.save.coins += n;
+    this.store();
+    await this.ui.reward({ title: 'Gift doubled', line: `${num(n)} became ${num(n * 2)}`, coins: n, art: icon('gift') });
     this.ui.redraw();
   }
   async mission(i) {
@@ -409,7 +421,7 @@ class Game {
     const file = blob && new File([blob], 'stack-rush.jpg', { type: 'image/jpeg' });
     try {
       if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ text, files: [file] });
-      else if (navigator.share) await navigator.share({ text, url: WEB_URL });
+      else if (navigator.share) await navigator.share({ text, url: location.href });
       else throw new Error('no share sheet');
     } catch (e) {
       if (e.name === 'AbortError') return;
