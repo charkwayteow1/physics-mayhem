@@ -544,6 +544,8 @@ export const MODIFIERS = [
   { id: 'gold', name: 'GOLD RUSH', desc: 'Gold bars everywhere. Knock them off for a fortune.' },
   { id: 'quake', name: 'TREMORS', desc: 'The islands shake every few seconds. Weaken it and let the quake finish the job.' },
   { id: 'giant', name: 'BIG GUNS', desc: 'Every shot is huge and heavy, but you get two fewer.' },
+  { id: 'rubber', name: 'RUBBER ROUNDS', desc: 'Shots bounce like crazy. Ricochet through everything.' },
+  { id: 'bullet', name: 'BULLET TIME', desc: 'The whole world moves in slow motion. Savour every collapse.' },
 ];
 
 export const SANDBOX_KINDS = [

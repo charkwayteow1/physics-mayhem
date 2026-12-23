@@ -1091,7 +1091,10 @@ export class Game {
       .setAngularDamping(0.3);
     const body = this.world.createRigidBody(bd);
     if (type.id === 'meteor' || type.id === 'drill') body.setGravityScale(type.id === 'drill' ? 0.25 : 0.6, true);
-    this.world.createCollider(RAPIER.ColliderDesc.ball(r).setDensity(type.density * massMul).setRestitution(0.2).setFriction(0.5), body);
+    const rubber = this.levelData?.modifier === 'rubber';
+    const pc = RAPIER.ColliderDesc.ball(r).setDensity(type.density * massMul).setRestitution(rubber ? 1.0 : 0.2).setFriction(rubber ? 0.2 : 0.5);
+    if (rubber) pc.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
+    this.world.createCollider(pc, body);
     if (this.wind) {
       const m = body.mass();
       body.addForce({ x: this.wind.x * m, y: 0, z: this.wind.z * m }, true);
@@ -2098,6 +2101,20 @@ export class Game {
       p.age += STEP;
       const v = p.body.linvel();
       const dv = Math.hypot(v.x - p.pv.x, v.y - p.pv.y - this.gravity * STEP * p.body.gravityScale(), v.z - p.pv.z);
+      // Rubber Rounds: a hit that eats most of the ball's speed gives some of it back, sending it
+      // ricocheting off in its new direction (with a hop) for a few bounces.
+      if (this.levelData?.modifier === 'rubber' && dv > 3 && (p.bounces || 0) < 4) {
+        const before = Math.hypot(p.pv.x, p.pv.y, p.pv.z), now = Math.hypot(v.x, v.y, v.z);
+        if (now < before * 0.6 && before > 5) {
+          p.bounces = (p.bounces || 0) + 1;
+          const dir = now > 0.5 ? new THREE.Vector3(v.x, v.y, v.z).normalize() : new THREE.Vector3(Math.random() - 0.5, 0, Math.random() - 0.5).normalize();
+          dir.y = Math.max(dir.y, 0.35);
+          dir.normalize().multiplyScalar(before * 0.7);
+          p.body.setLinvel(dir, true);
+          v.x = dir.x; v.y = dir.y; v.z = dir.z;
+          this.audio.click?.();
+        }
+      }
       p.pv = { x: v.x, y: v.y, z: v.z };
       const t = p.body.translation();
       if (!p.impacted && dv > 4) {
@@ -2147,7 +2164,7 @@ export class Game {
         this.removeProjectile(p);
         continue;
       }
-      if (t.y < -40 || p.age > 14) this.removeProjectile(p);
+      if (t.y < -40 || p.age > (this.levelData?.modifier === 'rubber' ? 7 : 14)) this.removeProjectile(p);
     }
     this.projectiles = this.projectiles.filter(p => p.alive);
 
@@ -2563,7 +2580,7 @@ export class Game {
   frame() {
     const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
-    const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : 1;
+    const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : this.levelData?.modifier === 'bullet' ? 0.5 : 1;
     if (this.slowmoT > 0) {
       this.slowmoT -= dt;
       if (this.slowmoT <= 0) this.timeScale = baseScale;

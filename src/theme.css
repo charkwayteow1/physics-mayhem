@@ -189,3 +189,6 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 /* Shot pips sit over the centred cannon: give them their own plate so they read as HUD */
 .shots:not(:empty) { background: #111214cc; padding: 5px 9px; border-radius: 999px; }
 .goal .gt { flex: 1; min-width: 0; }
+/* Upgrade pips shrink to fit so long tracks never push the price button off the card */
+.si-body { min-width: 0; flex: 1; }
+.pips i { flex: 0 1 14px; min-width: 3px; }

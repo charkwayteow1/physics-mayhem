@@ -402,7 +402,7 @@ export class UI {
 
   // A one-time "what's new" card for returning players after an update.
   maybeShowNews() {
-    const NEWS = 'overnight-2';
+    const NEWS = 'aurora-1';
     const s = this.save;
     if (s.newsSeen === NEWS) return;
     const returning = s.seenTutorial && (s.level > 1 || s.stats.shots > 0);
@@ -412,11 +412,10 @@ export class UI {
     this.openModal(`
       <h2>What's new</h2>
       <div class="news">
-        <div>🎨 <b>Cannon finishes</b>: earn Bronze, Chrome, Camo, Gilded and Magma. Find them in Shop › Cannons.</div>
-        <div>💥 <b>Big Guns</b>: a new twist with huge, heavy shots.</div>
-        <div>📸 <b>Best moment</b>: your biggest blast is saved on the results card. Tap it to share.</div>
-        <div>🌙 <b>Night lights</b>: glass glows like lit windows after dark, with bats and crickets.</div>
-        <div>⚡ <b>Smoother</b>: big explosions are far lighter on phones.</div>
+        <div>🎯 <b>Aim, then FIRE</b>: on phones, tap to see the flight path, then press FIRE.</div>
+        <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
+        <div>🗼 <b>New structures</b>: water towers and obelisks with a gold capstone.</div>
+        <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
       </div>
       <button class="btn primary" data-act="menu">Let's go</button>
     `);
