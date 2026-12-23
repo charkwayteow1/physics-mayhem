@@ -157,10 +157,13 @@ export class World {
       const part = (w, h, d, px, py, pz, col) => s.add(new THREE.BoxGeometry(w, h, d), { at: [x + px * c + pz * t, py, z - px * t + pz * c], rot: [0, a, 0], color: col });
       part(3.4, 1.15, 1.35, 0, 0.35, 0, color);
       part(3.46, 0.07, 1.41, 0, 0.94, 0, 0xe8e4da);
-      for (let i = 0; i < 12; i++) part(0.05, 1.0, 0.03, -1.6 + i * 0.29, 0.35, 0.69, color);
+      for (let i = 0; i < 12; i++) for (const side of [0.69, -0.69]) part(0.05, 1.0, 0.03, -1.6 + i * 0.29, 0.35, side, color);
+      for (let i = 0; i < 5; i++) for (const side of [1.71, -1.71]) part(0.03, 1.0, 0.05, side, 0.35, -0.52 + i * 0.26, color);
+      for (const side of [1.71, -1.71]) part(0.04, 0.34, 0.5, side, 0.5, 0, 0x1c262c);
+      part(3.42, 0.09, 1.37, 0, -0.2, 0, 0x54585c);
       part(0.5, 0.42, 0.04, -0.8, 0.45, 0.7, 0x1c262c); part(0.5, 0.42, 0.04, 0.1, 0.45, 0.7, 0x1c262c); part(0.42, 0.85, 0.04, 1.1, 0.25, 0.7, 0x54585c);
     };
-    cabin(-7, -7.5, 0, 0xc9c3b4); cabin(-7, -5.6, 0.04, 0x2f6d80); cabin(7.6, -6.4, Math.PI / 2 + 0.05, 0xb7502f); cabin(7.4, 3.6, -Math.PI / 2, 0xc9c3b4);
+    cabin(-7, -7.5, 0, 0xc9c3b4); cabin(-7, -5.6, 0.04, 0x2f6d80); cabin(7.6, -6.4, Math.PI / 2 + 0.05, 0xb7502f); cabin(7.4, 3.6, -Math.PI / 2, 0xd9a441);
     for (let i = 0; i < 10; i++) { // pipes and timber stacks
       s.add(new THREE.CylinderGeometry(0.16, 0.16, 3.2, 12, 1, true), { at: [-6.2 + (i % 4) * 0.34 + (i >= 4 ? 0.17 : 0) + (i >= 7 ? 0.17 : 0), -0.05 + (i >= 7 ? 0.56 : i >= 4 ? 0.28 : 0), 4.6], rot: [Math.PI / 2, 0, 0], color: 0x9da4a6 });
       s.box(2.6, 0.09, 0.3, 5.2 + r() * 0.1, -0.1 + Math.floor(i / 2) * 0.1, 7 + (i % 2) * 0.34, { color: 0xc49a63 });

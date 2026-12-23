@@ -49,8 +49,10 @@ async function firstRun() {
   assert.ok(await ev(() => game.sim.metres) >= 30);
   // Miss until the run is over; the results count up from nothing.
   await ev(() => { for (let i = 0; i < 9 && game.state === 'play'; i++) { run(3, { until: "game.sim.block?.state === 'hanging'" }); game.sim.block.x = 9; game.press(); run(1.5); } });
+  await ev(() => { window.seen = []; new MutationObserver(() => { const b = document.querySelector('#figure b'); if (b && game.state === 'results') window.seen.push(b.textContent); }).observe(document.getElementById('ui'), { childList: true, subtree: true, characterData: true }); });
   assert.equal(await run(8, { until: "game.state === 'results'" }), 'results');
-  const seen = await ev(() => new Promise(done => { const s = []; const id = setInterval(() => { s.push(document.querySelector('#figure b').textContent); if (s.length > 90) { clearInterval(id); done(s); } }, 20); }));
+  await page.waitForTimeout(2000);
+  const seen = await ev(() => window.seen);
   assert.equal(seen[0], '0');
   assert.ok(new Set(seen).size > 5);
   await page.locator('#figure').click(); // a tap skips the rest
