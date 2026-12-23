@@ -150,7 +150,7 @@ export class Audio {
   tap() { if (this.on) this.tone(620, 0.06, { type: 'triangle', gain: 0.12, to: 480 }); }
   no() { if (this.on) { this.tone(150, 0.12, { type: 'triangle', gain: 0.25 }); this.tone(130, 0.16, { type: 'triangle', gain: 0.25, at: 0.09 }); } }
   tick(k = 0) { if (this.on) this.tone(700 + k * 900, 0.04, { type: 'triangle', gain: 0.08 }); }
-  coin() { if (this.on) { this.tone(988, 0.08, { type: 'square', gain: 0.04 }); this.tone(1319, 0.3, { type: 'square', gain: 0.04, at: 0.07, wet: 0.2 }); } }
+  coin() { if (this.on) { this.tone(988, 0.08, { type: 'square', gain: 0.08 }); this.tone(1319, 0.3, { type: 'square', gain: 0.08, at: 0.07, wet: 0.2 }); } }
   star(i) { if (this.on) { this.tone(hz(12 + [0, 4, 7][i]), 0.8, { type: 'triangle', gain: 0.26, wet: 0.7 }); this.tone(hz(24 + [0, 4, 7][i]), 0.6, { gain: 0.1, wet: 0.7 }); this.tone(80, 0.15, { gain: 0.4, to: 45 }); } }
   fanfare() { if (this.on) [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => this.tone(hz(n + 12), i > 5 ? 1.3 : 0.35, { type: 'triangle', gain: 0.18, at: i * 0.085, wet: 0.7 })); }
 

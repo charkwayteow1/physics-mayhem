@@ -101,7 +101,7 @@ export class View {
   startFall(sim, from, dir) {
     const { blocks } = sim, falling = blocks.slice(from);
     const loose = Math.max(1, falling.length);
-    this.debris.setSolid(blocks.slice(Math.max(0, from - 12), from), sim.w, sim.topY < 14 ? 0 : null);
+    this.debris.setSolid(blocks.slice(Math.max(0, from - 12), from), sim.w, 0);
     falling.forEach((b, i) => {
       const k = (i + 1) / loose;
       this.debris.add({ ...b, tint: this.tint(b) }, sim.w, { vx: dir * (0.5 + k * 1.7), vy: 0, vz: (Math.random() - 0.35) * 0.5, spin: -dir * (0.25 + 0.35 * k), twist: (Math.random() - 0.5) * 0.35 });

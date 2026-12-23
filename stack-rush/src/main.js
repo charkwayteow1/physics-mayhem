@@ -183,7 +183,7 @@ class Game {
       const { block } = e, solid = sim.blocks.slice(-10);
       if (e.shatters) { view.fx.break(block.x, block.y + block.h / 2, 0, 'glass', 40); if (play) audio.shatter(); }
       else {
-        view.debris.setSolid(solid, sim.w, sim.topY < 14 ? 0 : null);
+        view.debris.setSolid(solid, sim.w, 0);
         view.debris.add(block, sim.w, { vy: -block.v * 0.6, vx: Math.sign(e.dx) * 0.6, spin: -Math.sign(e.dx) * 0.8 });
       }
       if (!play) return;
@@ -236,6 +236,7 @@ class Game {
     this.takeSnapshot = true;
     this.state = 'falling';
     this.fallTime = 0;
+    this.crashAt = Infinity;
     this.view.startFall(this.sim, e.from, e.dir);
     this.audio.collapse();
     this.audio.setWind(0);
@@ -245,6 +246,7 @@ class Game {
   }
 
   onHit(it, speed) {
+    if (this.state === 'falling' && it.y < 2.5 && speed > 5 && this.crashAt === Infinity) { this.crashAt = this.fallTime; this.view.shake = 0.6; this.haptic(100); }
     if (this.hits > 3 || this.state === 'menu') return;
     this.hits++;
     const { view } = this;
@@ -454,8 +456,9 @@ class Game {
     let slow = 1;
     if (this.state === 'falling') {
       this.fallTime += dt;
-      slow = this.fallTime < 1.1 ? 0.28 : Math.min(1, 0.28 + (this.fallTime - 1.1) * 1.1);
-      if (this.fallTime > 3.1) { this.afterFall(); }
+      slow = this.fallTime < 0.9 ? 0.32 : Math.min(1.25, 0.32 + (this.fallTime - 0.9) * 1.8);
+      // Wait for the crash itself, then a moment to enjoy it.
+      if (this.fallTime > Math.min(this.sim.topY > 26 ? 3.2 : 6, Math.max(2.4, this.crashAt + 1.7))) this.afterFall();
     }
     const running = this.state === 'play' || this.state === 'menu';
     if (running) {
