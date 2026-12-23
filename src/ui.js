@@ -419,7 +419,7 @@ export class UI {
       <div class="news">
         <div>🎯 <b>Aim, then FIRE</b>: on phones, tap to see the flight path, then press FIRE.</div>
         <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
-        <div>🗼 <b>New structures</b>: water towers and obelisks with a gold capstone.</div>
+        <div>🗼 <b>New structures</b>: water towers, obelisks, clock towers and barrel stacks.</div>
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
         <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
         <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>

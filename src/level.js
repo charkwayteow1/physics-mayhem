@@ -481,6 +481,62 @@ function obelisk(b, opts) {
   return (base + 1.2) * 0.75;
 }
 
+function barrelStack(b, opts) {
+  // Upright barrels in rows, planks laid across each row, fewer barrels on each tier.
+  const { rows } = opts;
+  const br = 0.36, bh = 0.85, gap = 0.04;
+  let y = 0;
+  for (let t = 0; t < rows; t++) {
+    const n = rows - t + 1;
+    const w = n * (br * 2 + gap);
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + br + gap / 2 + i * (br * 2 + gap);
+      for (const z of [-0.42, 0.42]) {
+        b.add(x, y, z, br * 2, bh, br * 2, b.rng() < 0.15 ? 'metal' : 'wood', 0, 'cyl');
+        b.blocks[b.blocks.length - 1].nogold = true;
+      }
+    }
+    y += bh + GAP;
+    b.add(0, y, 0, w, 0.14, 1.7, b.pick('wood'));
+    b.blocks[b.blocks.length - 1].nogold = true;
+    y += 0.14 + GAP;
+  }
+  b.add(0, y, 0, 0.6, 0.6, 0.6, 'tnt');
+  return (rows + 1) * 0.45 + 0.6;
+}
+
+function clockTower(b, opts) {
+  // Hollow masonry shaft laid in a brick bond, a glass clock stage, and a tall spire.
+  const { size, courses } = opts;
+  const t = 0.4, h = 0.6;
+  let y = 0;
+  for (let c = 0; c < courses; c++) {
+    const along = c % 2 === 0;
+    const L = size, S = size - 2 * t - 0.01;
+    // Long faces span the full width, short faces fit between them; swap every course.
+    if (along) {
+      b.add(0, y, size / 2 - t / 2, L, h, t, b.pick(opts.mat));
+      b.add(0, y, -size / 2 + t / 2, L, h, t, b.pick(opts.mat));
+      b.add(size / 2 - t / 2, y, 0, t, h, S, b.pick(opts.mat));
+      b.add(-size / 2 + t / 2, y, 0, t, h, S, b.pick(opts.mat));
+    } else {
+      b.add(size / 2 - t / 2, y, 0, t, h, L, b.pick(opts.mat));
+      b.add(-size / 2 + t / 2, y, 0, t, h, L, b.pick(opts.mat));
+      b.add(0, y, size / 2 - t / 2, S, h, t, b.pick(opts.mat));
+      b.add(0, y, -size / 2 + t / 2, S, h, t, b.pick(opts.mat));
+    }
+    y += h + GAP;
+  }
+  b.add(0, y, 0, size + 0.2, 0.2, size + 0.2, b.pick('wood'));
+  y += 0.2 + GAP;
+  b.add(0, y, 0, size * 0.8, 1.0, size * 0.8, 'glass');
+  y += 1.0 + GAP;
+  b.add(0, y, 0, size + 0.1, 0.18, size + 0.1, b.pick('metal'));
+  y += 0.18 + GAP;
+  b.add(0, y, 0, size * 0.95, 1.4 + size * 0.3, size * 0.95, b.pick('tile'), 0, 'roof');
+  return size * 0.8;
+}
+
 // ---- Level composition
 
 function paletteFor(level, rng) {
@@ -521,6 +577,8 @@ function buildStructure(type, rng, palette, difficulty) {
     case 'roundtower': radius = roundTower(b, { R: 1.8 + rng() * 0.6 + d * 0.5, N: ri(10, 13), layers: ri(4, 6 + Math.round(d * 6)), mat: rng() < 0.5 ? 'stone' : mat, floor: rng() < 0.5 ? 'wood' : null }); break;
     case 'aqueduct': radius = aqueduct(b, { R: 1.3 + rng() * 0.5, N: rng() < 0.5 ? 7 : 9, arches: ri(2, 3 + Math.round(d * 2)), pierH: 0.8 + rng() * 1.4 + d, mat: 'stone', pier: 'stone', deck: rng() < 0.5 ? 'wood' : 'stone' }); break;
     case 'cards': radius = houseOfCards(b, { base: ri(3, 3 + Math.round(d * 2)), deck: 'wood' }); break;
+    case 'barrels': radius = barrelStack(b, { rows: ri(3, 4 + Math.round(d * 2)) }); break;
+    case 'clocktower': radius = clockTower(b, { size: 2.0 + rng() * 0.6, courses: ri(5, 6 + Math.round(d * 4)), mat: rng() < 0.7 ? 'stone' : mat }); break;
     case 'watertower': radius = waterTower(b, { storeys: ri(2, 2 + Math.round(d * 2)), span: 2.0 + rng() * 0.5, leg: rng() < 0.6 ? 'wood' : 'metal', tank: ri(1, 2), tankMat: 'wood' }); break;
     case 'obelisk': radius = obelisk(b, { segs: ri(4, 5 + Math.round(d * 2)), base: 1.2 + rng() * 0.3, mat: 'stone', band: rng() < 0.5 ? 'stone' : 'tile' }); break;
     case 'bridge': radius = bridge(b, { span: ri(4, 6 + Math.round(d * 4)), height: ri(3, 4 + Math.round(d * 4)), mat }); break;
@@ -531,8 +589,8 @@ function buildStructure(type, rng, palette, difficulty) {
 
 const FIRST_LEVELS = { 1: 'lighthouse', 2: 'roundtower', 3: 'tower' };
 const EARLY = ['tower', 'pyramid', 'wall', 'jenga', 'lighthouse'];
-const MID = ['watertower', 'obelisk', 'cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
-const LATE = ['watertower', 'obelisk', 'cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const MID = ['barrels', 'clocktower', 'watertower', 'obelisk', 'cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
+const LATE = ['barrels', 'clocktower', 'watertower', 'obelisk', 'cards', 'pagoda', 'tower', 'pyramid', 'wall', 'jenga', 'temple', 'pile', 'bridge', 'dominoes', 'castle', 'stonehenge', 'skyscraper', 'lighthouse', 'roundtower', 'aqueduct'];
 
 const MAX_BLOCKS = 420;
 
@@ -568,6 +626,8 @@ export const SANDBOX_KINDS = [
   { id: 'cards', name: 'House of cards', icon: '🃏' },
   { id: 'watertower', name: 'Water tower', icon: '🛢️' },
   { id: 'obelisk', name: 'Obelisk', icon: '🗿' },
+  { id: 'clocktower', name: 'Clock tower', icon: '🕰️' },
+  { id: 'barrels', name: 'Barrel stack', icon: '🛢️' },
 ];
 
 export function generateLevel(level, { seed = null, daily = false, only = null } = {}) {
