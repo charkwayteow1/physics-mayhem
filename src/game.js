@@ -2663,6 +2663,7 @@ export class Game {
     const s = this.save;
     const passed = pct >= L.target;
     if (passed) {
+      this.mission('gauntlet', this.round);
       const bonus = 1000 * this.round + (pct >= L.stars[2] ? 1500 : pct >= L.stars[1] ? 500 : 0);
       this.score += bonus;
       this.gauntletShots = this.shotsLeft + GAUNTLET_REFILL;
