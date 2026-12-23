@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// Runs against the installed app, seeded by CI with a level 9 save in native storage.
@@ -108,5 +109,36 @@ final class AppTests: XCTestCase {
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'bonus spin'")).firstMatch.exists
         }
+    }
+
+    /// Buys, restores and refunds against Apple's local test store: no account, no money.
+    func test3BuyRestoreAndRefund() throws {
+        let config = try XCTUnwrap(Bundle(for: AppTests.self).url(forResource: "Purchases", withExtension: "storekit"))
+        app.terminate()
+        let session = try SKTestSession(contentsOf: config)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        app.launch()
+
+        waitFor("the store link with Apple's price", 180) { button("Remove ads").isHittable }
+        tap(button("Remove ads"), until: "the store", 60) { exactButton("Restore purchases").exists }
+        keep("store")
+        tap(exactButton("$3.98"), until: "the purchase", 90) { exactButton("Let's go").exists }
+        keep("bought")
+        let bought = try XCTUnwrap(session.allTransactions().first)
+        XCTAssertEqual(bought.productIdentifier, "com.charkwayteow1.physicsmayhem.everything")
+
+        tap(exactButton("Let's go"), until: "the menu", 60) { button("Shop").exists }
+        XCTAssertFalse(button("Remove ads").exists, "nothing left to sell on the menu")
+        tap(button("Shop"), until: "the shop", 60) { exactButton("Store").exists }
+        tap(exactButton("Store"), until: "the store tab", 60) { exactButton("Owned").exists }
+        tap(exactButton("Restore purchases"), until: "the restore", 90) {
+            app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Purchases restored'")).firstMatch.exists
+        }
+
+        try session.refundTransaction(identifier: bought.identifier)
+        waitFor("the refund to take it back", 90) { exactButton("$3.98").exists }
+        keep("refunded")
     }
 }

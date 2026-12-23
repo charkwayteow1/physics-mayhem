@@ -1,11 +1,13 @@
 // iOS app only (loaded by platform.js): save backup, haptics, share sheet, ads.
 import { AdMob, MaxAdContentRating, RewardAdPluginEvents as R, InterstitialAdPluginEvents as I } from '@capacitor-community/admob';
 import { App } from '@capacitor/app';
+import { registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
 import { Ads } from './ads.js';
+import { Store } from './store.js';
 import { restoreSave, setSaveMirror } from './save.js';
 import appConfig from '../app.config.json';
 
@@ -123,10 +125,23 @@ const adSdk = silence => ({
   show: kind => showAd(kind, silence),
 });
 
+// ios/App/App/StorePlugin.swift
+const StoreKit = registerPlugin('Store');
+const storeSdk = {
+  onOwned: cb => StoreKit.addListener('owned', r => cb(r.ids)),
+  owned: async () => (await StoreKit.owned()).ids,
+  products: async ids => (await StoreKit.products({ ids })).products,
+  buy: async id => { const r = await StoreKit.buy({ id }); return { status: r.status, owned: r.ids }; },
+  restore: async () => { const r = await StoreKit.restore(); return { status: r.status, owned: r.ids }; },
+};
+
 export async function createNative() {
   document.documentElement.classList.add('native');
   await backUpSaves();
   const n = { haptic, share, silence: () => {} }; // main.js sets `silence` once the audio engine exists
   n.ads = new Ads(adSdk(on => n.silence(on)));
+  n.store = new Store(storeSdk);
+  // Usually instant. If it isn't, the game opens anyway and purchases switch on when they arrive.
+  await Promise.race([n.store.start(), new Promise(r => setTimeout(r, 800))]);
   return n;
 }

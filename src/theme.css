@@ -376,3 +376,10 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .rs-coins small { display: inline; margin-left: 6px; }
   .rs-icon { min-height: 44px; }
 }
+
+/* iOS app: one-time purchases */
+.shop-item.best { border-color: var(--accent); background: rgba(242, 169, 59, .09); }
+.store-link { white-space: nowrap; }
+.store-link b { color: var(--accent); margin-left: 4px; }
+.store-note { margin: 4px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+.modal-bg.busy .modal { pointer-events: none; opacity: .6; }

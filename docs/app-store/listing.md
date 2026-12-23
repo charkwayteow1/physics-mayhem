@@ -47,10 +47,12 @@ MORE WAYS TO PLAY
 EIGHT SKIES
 Golden hour, snow, storms, moonlight, the northern lights and more.
 
-Plays offline. No account needed. Free, with ads: some are optional and pay a reward, and some appear between levels, never while you play.
+Plays offline. No account needed. Free, with ads: some are optional and pay a reward, and some appear between levels, never while you play. One-time purchases can remove the ads or unlock all weapons, all stages, or everything.
 ```
 
 **What's new (first version)**: `First release. Have fun breaking things.`
+
+**In-app purchases**: four, listed in [the launch guide](launch-guide.md).
 
 ## Age rating questions
 
@@ -79,6 +81,8 @@ The game itself collects nothing. These cover Google AdMob. Check them against
 | Performance data | Third-party advertising, analytics | Yes | No |
 | Crash data | Third-party advertising, analytics | No | No |
 
+Purchases are handled by Apple. The game only learns which ones are owned, on the device, so it collects no purchase data itself.
+
 ## Notes for App Review
 
 ```
@@ -87,6 +91,8 @@ Physics Mayhem is a complete game bundled in the app. It needs no login and work
 Tracking prompt: it appears on the main menu once the player has cleared level 1, or on the results card right after the first level. Ads load only after that.
 
 Ads: optional rewarded ads are marked "AD" (double coins on the results card, +2 shots on a near miss, one extra daily spin). Interstitials appear only between levels, from level 4.
+
+Purchases: four non-consumables under Shop, Store on the main menu, with Restore Purchases below them. "Everything" includes the other three. With ads removed, the ad bonuses are given without an ad.
 
 Reporting ads and the privacy policy: Settings in the main menu.
 ```

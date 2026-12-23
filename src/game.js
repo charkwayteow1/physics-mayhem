@@ -24,6 +24,7 @@ import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometr
 import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
 import { writeSave, todayKey, weekKey } from './save.js';
 import { native, vibrate } from './platform.js';
+import { hasWeapon } from './perks.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
 import { PathRibbon, AimMarker } from './aim.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
@@ -852,9 +853,9 @@ export class Game {
     this.shotsTotal = this.shotsLeft;
     this.charges = {};
     for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] && !oneshot ? (sandbox ? Infinity : rampage ? 1 : p.charges + (up.charges || 0)) : 0;
+      if (p.charges != null) this.charges[p.id] = hasWeapon(this.save, p.id) ? this.fullCharges(p) : 0;
     }
-    if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
+    if (!hasWeapon(this.save, this.selected) || this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
     this.anyDamage = this.blocks.some(b => b.shade !== 1); // shaded blocks need instance colours every frame
@@ -1034,8 +1035,19 @@ export class Game {
 
   // ---------------------------------------------------------------- shooting
 
+  // How many of a special weapon a run starts with.
+  fullCharges(p) {
+    return this.mode === 'oneshot' ? 0 : this.mode === 'sandbox' ? Infinity : this.mode === 'rampage' ? 1 : p.charges + (this.save.upgrades.charges || 0);
+  }
+
+  // Weapons bought in the middle of a level are ready to fire straight away.
+  loadBoughtWeapons() {
+    if (!this.charges) return;
+    for (const p of PROJECTILES) if (p.charges != null && !this.save.unlocked[p.id] && !this.charges[p.id]) this.charges[p.id] = this.fullCharges(p);
+  }
+
   selectProjectile(id) {
-    if (!this.save.unlocked[id]) return;
+    if (!hasWeapon(this.save, id)) return;
     if (this.charges[id] === 0) return;
     this.selected = id;
     this.audio.click();
@@ -2584,7 +2596,8 @@ export class Game {
         chestGain = Math.max(0, stars - (s.stars[n] || 0));
         this.addChestStars(chestGain);
         s.stars[n] = Math.max(s.stars[n] || 0, stars);
-        if (n >= s.level) s.level = n + 1;
+        // Clearing a stage further ahead (all stages bought) counts once the player gets there.
+        if (n === s.level) do s.level++; while (s.stars[s.level] > 0);
       }
       if (finalScore > (s.best[n] || 0)) {
         s.best[n] = finalScore;
@@ -2623,7 +2636,7 @@ export class Game {
     if (jackpot) coins *= 3;
     // Sometimes a weapon the player could already buy comes free.
     let unlock = null;
-    const avail = PROJECTILES.filter(p => !s.unlocked[p.id] && (p.unlockLevel || 0) <= lvl);
+    const avail = PROJECTILES.filter(p => !hasWeapon(s, p.id) && (p.unlockLevel || 0) <= lvl);
     if (avail.length && Math.random() < 0.2) {
       unlock = avail[Math.floor(Math.random() * avail.length)];
       s.unlocked[unlock.id] = true;
@@ -2818,7 +2831,7 @@ export class Game {
 
   buyProjectile(id) {
     const p = PROJECTILES.find(x => x.id === id);
-    if (this.save.unlocked[id] || this.save.level < p.unlockLevel || this.save.coins < p.cost) return false;
+    if (hasWeapon(this.save, id) || this.save.level < p.unlockLevel || this.save.coins < p.cost) return false;
     this.save.coins -= p.cost;
     this.save.unlocked[id] = true;
     this.checkAchievements();

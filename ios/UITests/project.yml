@@ -8,7 +8,10 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [AppTests.swift]
+    sources:
+      - AppTests.swift
+      - path: ../App/Purchases.storekit
+        buildPhase: resources
     settings:
       GENERATE_INFOPLIST_FILE: YES
       SWIFT_VERSION: "5.0"

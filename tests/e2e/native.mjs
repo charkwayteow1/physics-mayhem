@@ -1,12 +1,13 @@
 // The iOS app's web side, tested without a Mac: boots the built game in a phone-sized browser with a
 // stand-in for the native bridge, so the real Capacitor and AdMob JavaScript runs against fake ads.
-//   npm run build && node tests/e2e/native.mjs [folder for screenshots]
+//   npm run build && node tests/e2e/native.mjs [folder for screenshots] [part]
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SHOTS = process.argv[2];
+const ONLY = process.argv[3]; // portrait, landscape or purchases: just that part
 const PORT = 4322;
 const server = await preview({ preview: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -15,7 +16,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 function fakeIOS({ save, adMode }) {
   const calls = (window.__calls = []);
   const listeners = {};
-  window.__fake = { adMode };
+  window.__fake = { adMode, owned: [], refund: () => { window.__fake.owned = []; emit('owned', { ids: [] }); } };
   const emit = (name, data = {}) => (listeners[name] || []).forEach(cb => cb(data));
   const method = (name, rtype = 'promise') => ({ name, rtype });
   const plugin = (name, methods) => ({ name, methods: [...methods.map(m => method(m)), method('addListener', 'callback'), method('removeListener', 'callback')] });
@@ -34,6 +35,14 @@ function fakeIOS({ save, adMode }) {
       if (window.__fake.adMode === 'watch') { emit('onRewardedVideoAdReward', { type: 'coins', amount: 1 }); res({ type: 'coins', amount: 1 }); }
       setTimeout(() => emit('onRewardedVideoAdDismissed'), 300);
     }, 50)),
+    'Store.products': o => ({ products: o.ids.map(id => ({ id, price: { weapons: '$2.98', stages: '$2.98', noads: '$1.99', everything: '$3.98' }[id.split('.').pop()] })) }),
+    'Store.owned': () => ({ ids: window.__fake.owned }),
+    'Store.buy': o => {
+      if (window.__fake.buyMode === 'cancel') return { status: 'cancelled', ids: window.__fake.owned };
+      window.__fake.owned = [...window.__fake.owned, o.id];
+      return { status: 'bought', ids: window.__fake.owned };
+    },
+    'Store.restore': () => ({ status: 'done', ids: window.__fake.owned }),
     'Filesystem.writeFile': o => ({ uri: 'file:///cache/' + o.path }),
   };
   window.__store = store;
@@ -42,7 +51,7 @@ function fakeIOS({ save, adMode }) {
     isNativePlatform: () => true,
     PluginHeaders: [
       plugin('AdMob', ['initialize', 'requestConsentInfo', 'showConsentForm', 'showPrivacyOptionsForm', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'prepareRewardVideoAd', 'showRewardVideoAd', 'prepareInterstitial', 'showInterstitial']),
-      plugin('Preferences', ['get', 'set', 'remove']), plugin('Haptics', ['impact']), plugin('Share', ['share']), plugin('Filesystem', ['writeFile']), plugin('App', []),
+      plugin('Preferences', ['get', 'set', 'remove']), plugin('Haptics', ['impact']), plugin('Share', ['share']), plugin('Filesystem', ['writeFile']), plugin('App', []), plugin('Store', ['products', 'owned', 'buy', 'restore']),
     ],
     nativePromise: async (p, m, o) => { calls.push({ call: `${p}.${m}`, o }); return (await native[`${p}.${m}`]?.(o)) ?? {}; },
     nativeCallback: (p, m, o, cb) => {
@@ -173,8 +182,86 @@ async function landscape() {
   assert.deepEqual(t.errors, []);
 }
 
+async function purchases() {
+  const t = await open({ width: 402, height: 874, insets: { top: 62, bottom: 34, left: 0, right: 0 }, save: { ...SAVE, level: 2 } });
+  const { page, ev, shot, start, finish, count } = t;
+  const buy = name => page.locator(`[data-act="store-buy"][data-id$=".${name}"]`);
+  const row = name => page.locator('.shop-item', { hasText: name }).locator('button');
+  await page.waitForSelector('.store-link:visible');
+  assert.match(await page.locator('.store-link:visible').innerText(), /remove ads\s*\$1\.99/i);
+  assert.equal(await page.locator('[data-act="gauntlet"]').count(), 0, 'the gauntlet is locked at level 2');
+  await shot('store-menu');
+
+  // Backing out of Apple's sheet buys nothing.
+  await start('shop', { tab: 'store' });
+  await shot('store');
+  await ev(() => { window.__fake.buyMode = 'cancel'; });
+  await buy('weapons').click();
+  await page.waitForFunction(() => !window.__game.ui.storeBusy);
+  assert.equal(await buy('weapons').innerText(), '$2.98');
+  await ev(() => { window.__fake.buyMode = 'ok'; });
+
+  // Weapons bought from a paused level are loaded at once.
+  await start('play', { level: 2 });
+  await start('pause');
+  await start('shop', { tab: 'arsenal', back: 'pause' });
+  await shot('store-arsenal');
+  await page.locator('.store-link').click();
+  await buy('weapons').click();
+  await page.waitForSelector('.reward');
+  await page.waitForTimeout(900);
+  await shot('store-bought');
+  await page.locator('.reward button').click();
+  await start('resume');
+  await ev(() => window.__game.selectProjectile('meteor'));
+  assert.equal(await ev(() => window.__game.selected), 'meteor', 'every weapon can be fired');
+  assert.equal(await ev(() => !!window.__game.save.unlocked.meteor), false, 'the save does not record the purchase');
+
+  // Stages: any of the first hundred, and progress stays where it was.
+  await start('menu');
+  await start('levels');
+  assert.equal(await page.locator('.lvl-cell:not(.locked)').count(), 2);
+  await page.locator('.store-link').click();
+  await buy('stages').click();
+  await page.locator('.reward button').click();
+  assert.equal(await page.locator('[data-act="gauntlet"]').count(), 1, 'the modes are open');
+  await start('levels');
+  assert.equal(await page.locator('.lvl-cell:not(.locked)').count(), 100);
+  await shot('store-levels');
+  await page.locator('.lvl-cell[data-level="37"]').click();
+  await page.waitForFunction(() => window.__game.levelNum === 37 && window.__game.state === 'playing');
+  await finish(1);
+  assert.equal(await ev(() => window.__game.save.level), 2, 'skipping ahead keeps your place');
+
+  // No ads: the bonus stays, free, and no ad is shown.
+  await start('shop', { tab: 'store', back: 'result' });
+  await buy('noads').click();
+  await page.locator('.reward button').click();
+  assert.match(await page.locator('[data-act="ad-double"]').innerText(), /^FREE/);
+  await shot('store-free-bonus');
+  const ads = await count('AdMob.showRewardVideoAd');
+  await page.locator('[data-act="ad-double"]').click();
+  await page.waitForFunction(() => window.__game.ui.lastResult.doubled);
+  assert.equal(await count('AdMob.showRewardVideoAd'), ads, 'no ad was played');
+  await start('shop', { tab: 'store' });
+  assert.equal(await row('Everything').innerText(), 'OWNED', 'all three together are everything');
+  await shot('store-owned');
+  await ev(() => { window.__toasts = []; const ui = window.__game.ui, toast = ui.toast; ui.toast = function (t, c) { window.__toasts.push(t); toast.call(this, t, c); }; });
+  await page.locator('[data-act="store-restore"]').click();
+  await page.waitForFunction(() => window.__toasts.includes('Purchases restored'));
+
+  // A refund puts it all back.
+  await ev(() => window.__fake.refund());
+  assert.equal(await buy('everything').innerText(), '$3.98');
+  assert.equal(await ev(() => window.__game.ui.game && window.__game.charges && document.querySelectorAll('.store .maxed').length), 0);
+  await start('levels');
+  assert.equal(await page.locator('.lvl-cell:not(.locked)').count(), 2);
+  assert.deepEqual(t.errors, []);
+}
+
 try {
-  await Promise.all([portrait(), landscape()]);
+  const parts = { portrait, landscape, purchases };
+  await Promise.all((ONLY ? [ONLY] : Object.keys(parts)).map(k => parts[k]()));
   console.log('iOS web layer: all checks passed');
 } finally {
   await browser.close();

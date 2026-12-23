@@ -27,12 +27,14 @@ export class Ads {
     this.loaded = { rewarded: 0, interstitial: 0 }; // time each ad finished loading, 0 = none
     this.loading = {};
     this.showing = false;
+    this.adFree = false; // bought "Remove ads": nothing loads, and the rewards are free
     this.onChange = () => {};
   }
 
   // Consent first, then the SDK, then preload. Safe to call repeatedly: it runs once, and
   // again only if the last attempt failed (for example, no network).
   start() {
+    if (this.adFree) return Promise.resolve();
     this.starting ??= (async () => {
       try {
         const c = await this.sdk.consent();
@@ -47,11 +49,23 @@ export class Ads {
   }
 
   async enable() {
-    if (this.enabled) return;
+    if (this.enabled || this.adFree) return;
     await this.sdk.initialize();
     this.enabled = true;
     this.load('rewarded');
     this.load('interstitial');
+  }
+
+  // A purchase takes effect at once; a refund brings the ads back.
+  setAdFree(on) {
+    if (this.adFree === on) return;
+    this.adFree = on;
+    if (on) {
+      this.enabled = false;
+      this.loaded = { rewarded: 0, interstitial: 0 };
+      this.starting = null;
+    }
+    this.onChange();
   }
 
   // Lets the player change their consent answer later (Settings).
@@ -86,6 +100,7 @@ export class Ads {
 
   // For buttons: is a rewarded ad ready? Asks for a fresh one if not.
   canReward() {
+    if (this.adFree) return true;
     if (this.ready('rewarded')) return true;
     this.load('rewarded');
     return false;
@@ -95,7 +110,7 @@ export class Ads {
 
   interstitialDue(level) {
     const t = this.now();
-    return level >= RULES.minLevel && this.runs >= RULES.runsBetween
+    return !this.adFree && level >= RULES.minLevel && this.runs >= RULES.runsBetween
       && t - this.lastAdAt >= RULES.minGapMs && t - this.openedAt >= RULES.warmupMs;
   }
 
@@ -124,6 +139,7 @@ export class Ads {
 
   // Resolves true only if the player watched to the end.
   async reward() {
+    if (this.adFree) return true;
     if (!this.ready('rewarded')) return false;
     const r = await this.show('rewarded');
     if (r.shown) { this.runs = 0; this.lastAdAt = this.now(); }

@@ -7,7 +7,7 @@ Do them in this order: steps 1 and 2 involve waiting for approval.
 
 [Enroll here](https://developer.apple.com/programs/enroll/) as an individual. Your legal name shows as the seller.
 
-Then, in [App Store Connect](https://appstoreconnect.apple.com), open **Business** and accept the free apps agreement. To sell in the EU you must also declare whether you are a "trader". Apps that earn money from ads usually are, and Apple then shows your contact details on the EU store page. You can leave the EU out at first if you'd rather not.
+Then, in [App Store Connect](https://appstoreconnect.apple.com), open **Business** and accept the free apps agreement. To sell the purchases, also accept the **Paid Apps** agreement there and fill in your bank and tax details. Until it shows as active, the in-app store stays empty. To sell in the EU you must also declare whether you are a "trader". Apps that earn money from ads usually are, and Apple then shows your contact details on the EU store page. You can leave the EU out at first if you'd rather not.
 
 ## 2. Set up AdMob (free)
 
@@ -36,6 +36,21 @@ These ids are not secret. Never tap your own live ads: Google closes accounts fo
 
 If the bundle id isn't in the list, first register it under [Identifiers](https://developer.apple.com/account/resources/identifiers/list) (App IDs, App, explicit). It can never change after the first upload. If the name is taken, try "Physics Mayhem: Sky Siege".
 
+### Add the four purchases
+
+In the app's page: **Monetization, In-App Purchases, +**. For each one choose **Non-Consumable** and copy the product id exactly:
+
+| Reference name | Product id | Price (US) | Display name | Description |
+| --- | --- | --- | --- | --- |
+| Everything | `com.charkwayteow1.physicsmayhem.everything` | $3.98 | Everything | All weapons, stages and modes. No ads. |
+| All weapons | `com.charkwayteow1.physicsmayhem.weapons` | $2.98 | All Weapons | Unlock every weapon. |
+| All stages | `com.charkwayteow1.physicsmayhem.stages` | $2.98 | All Stages | Pick any level and play every mode. |
+| Remove ads | `com.charkwayteow1.physicsmayhem.noads` | $1.99 | Remove Ads | No ads. Ad bonuses are free. |
+
+Apple only lets you pick from its own list of prices. If $2.98 or $3.98 isn't on it, choose the nearest one. The game shows whatever price you set, in the player's own currency, so nothing in the code changes.
+
+Each purchase needs a screenshot for review: use one of the game's **Shop, Store** screen. Product ids can never be reused, even after deleting one.
+
 ## 4. Let the cloud Mac upload builds
 
 In App Store Connect: **Users and Access, Integrations, App Store Connect API, +**. Give the key the **Admin** role (Apple needs it to sign in the cloud) and download the `.p8` file. You can download it only once.
@@ -55,11 +70,11 @@ Then **Actions, Upload to App Store Connect, Run workflow**. The build shows up 
 
 ## 5. Try it on your iPhone
 
-Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), add yourself as an internal tester, and play it. Check the speed, the sound, and that ads open and close.
+Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), add yourself as an internal tester, and play it. Check the speed, the sound, and that ads open and close. Buy each purchase too: TestFlight purchases are free.
 
 ## 6. Submit
 
-Fill in the store page from [listing.md](listing.md), upload the screenshots (`phone-*` for the large iPhone size, `phone-medium-*` for the medium one, `ipad-*` for the 13-inch iPad), choose the build and press **Submit for Review**.
+Fill in the store page from [listing.md](listing.md), upload the screenshots (`phone-*` for the large iPhone size, `phone-medium-*` for the medium one, `ipad-*` for the 13-inch iPad), choose the build, add all four purchases under **In-App Purchases and Subscriptions** on the version page (the first ones must go in together with an app version), and press **Submit for Review**.
 
 ## 7. After it goes live
 
@@ -79,4 +94,4 @@ npm install
 npm run ios:open
 ```
 
-In Xcode, open the App target, **Signing & Capabilities**, pick your team, choose your iPhone at the top and press Run.
+In Xcode, open the App target, **Signing & Capabilities**, pick your team, choose your iPhone at the top and press Run. Started this way, the game uses Xcode's test store (`ios/App/Purchases.storekit`), so you can try every purchase for free. Opened from the Home Screen instead, the store has no prices until the purchases exist in App Store Connect.

@@ -7,6 +7,8 @@ import { ensureMissions, missionText, claimableCount } from './missions.js';
 import { writeSave, resetSave, todayKey, weekKey, exportSave, importSave } from './save.js';
 import { icon, iconize } from './icons.js';
 import { native, WEB_URL } from './platform.js';
+import { hasWeapon, modeOpen, perks, topLevel } from './perks.js';
+import { PRODUCTS } from './store.js';
 
 // Pictures of each weapon, drawn ahead of time by scripts/weapon-icons.mjs.
 const WEAPON_ICONS = import.meta.glob('./weapons/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -186,13 +188,13 @@ export class UI {
     }
     // Arsenal
     const ars = q('.arsenal');
-    const state = JSON.stringify([game.selected, PROJECTILES.map(p => this.save.unlocked[p.id] && [p.id, String(game.charges[p.id])])]);
+    const state = JSON.stringify([game.selected, PROJECTILES.map(p => hasWeapon(this.save, p.id) && [p.id, String(game.charges[p.id])])]);
     if (ars.dataset.state !== state) {
       const scroll = ars.scrollLeft; // the row swipes sideways on phones: don't jump back to the start
       ars.dataset.state = state;
       ars.innerHTML = '';
       PROJECTILES.forEach((p, i) => {
-        if (!this.save.unlocked[p.id]) return;
+        if (!hasWeapon(this.save, p.id)) return;
         const ch = p.charges == null || game.charges[p.id] === Infinity ? '∞' : game.charges[p.id];
         const b = h(`<button class="proj ${game.selected === p.id ? 'sel' : ''} ${ch === 0 ? 'empty' : ''}" data-act="proj" data-proj="${p.id}" title="${p.name} (${i + 1})">
           <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
@@ -370,18 +372,99 @@ export class UI {
   startAds() {
     if (!native || this.save.level < 2) return;
     native.ads.onChange = () => this.refreshAdOffers();
-    native.ads.start();
+    native.store.ready.then(() => native.ads.start()); // not before we know if they paid for no ads
+  }
+
+  // iOS app: purchases can change at any time (bought, restored, refunded, approved by a parent).
+  watchStore() {
+    if (!native) return;
+    let had = {};
+    const changed = () => {
+      const news = Object.keys(perks).filter(k => perks[k] !== !!had[k]);
+      had = { ...perks };
+      if (news.includes('noads')) {
+        native.ads.setAdFree(perks.noads);
+        this.startAds();
+      }
+      if (news.includes('weapons') && perks.weapons) this.game.loadBoughtWeapons();
+      if (news.includes('stages') && this.modal?.querySelector('.modal.menu')) this.showMenu(); // the modes open up
+      this.refreshStoreLinks();
+      const store = this.modal?.querySelector('.store');
+      if (store && !this.storeBusy) this.showShop('store', store.dataset.back);
+    };
+    native.store.onChange = changed;
+    changed();
+  }
+
+  // Runs one purchase or restore at a time, with the buttons greyed out behind Apple's own sheet.
+  async withStore(job) {
+    if (this.storeBusy) return null;
+    this.storeBusy = true;
+    this.modal?.classList.add('busy');
+    try { return await job(); } finally {
+      this.storeBusy = false;
+      this.modal?.classList.remove('busy');
+    }
+  }
+
+  async buyProduct(id, back) {
+    const p = PRODUCTS.find(x => x.id === id);
+    const status = await this.withStore(() => native.store.buy(id));
+    if (status === 'bought') {
+      this.showReward({ art: icon(p.icon), title: p.got, sub: 'Thank you for supporting the game.', button: 'Let\'s go', act: 'back', back });
+    } else if (status === 'pending') this.toast('Waiting for approval. It unlocks by itself once approved.');
+    else if (status === 'failed') this.toast('The purchase did not go through. You have not been charged.');
+  }
+
+  async restorePurchases(back) {
+    const status = await this.withStore(() => native.store.restore());
+    if (status === 'restored') { this.showShop('store', back); this.toast('Purchases restored', 'good'); }
+    else if (status === 'none') this.toast('No purchases found for this Apple Account');
+    else if (status === 'failed') this.toast('Could not reach the App Store. Try again in a moment.');
+  }
+
+  // A way into the store from the screens it helps with. Hidden until Apple has sent the price,
+  // and once it is bought. Nothing in the browser.
+  storeLink(perk, back) {
+    if (!native) return '';
+    const p = PRODUCTS.find(x => x.gives.length === 1 && x.gives[0] === perk);
+    const price = native.store.prices[p.id];
+    return `<button class="btn small store-link ${price && !perks[perk] ? '' : 'hidden'}" data-act="shop" data-tab="store" data-back="${back}" data-perk="${perk}" data-id="${p.id}">${icon('unlock')} ${p.name} <b>${price || ''}</b></button>`;
+  }
+
+  refreshStoreLinks() {
+    this.modal?.querySelectorAll('.store-link').forEach(b => {
+      const price = native.store.prices[b.dataset.id];
+      b.classList.toggle('hidden', !price || perks[b.dataset.perk]);
+      b.querySelector('b').textContent = price || '';
+    });
+  }
+
+  storeList(back) {
+    native.store.loadPrices();
+    return PRODUCTS.map(p => {
+      const price = native.store.prices[p.id];
+      const btn = native.store.has(p) ? '<button class="btn buy maxed" disabled>OWNED</button>'
+        : price ? `<button class="btn buy can" data-act="store-buy" data-id="${p.id}" data-back="${back}">${price}</button>`
+          : '<button class="btn buy" disabled>Not available</button>';
+      return `<div class="shop-item ${p.gives.length > 1 ? 'best' : ''}"><div class="si-icon">${icon(p.icon)}</div>
+        <div class="si-body"><b>${p.name}</b><small>${p.desc}</small></div>${btn}</div>`;
+    }).join('') + `<p class="store-note">${Object.keys(native.store.prices).length ? 'Pay once, yours for good.' : 'The App Store can\'t be reached right now.'}</p>
+      <button class="btn small ghost" data-act="store-restore" data-back="${back}">Restore purchases</button>`;
   }
 
   // An optional ad the player taps for a reward. Hidden until an ad is loaded, and always in the browser.
   adOffer(act, label, data = '') {
     if (!native) return '';
-    return `<button class="btn ad-offer ${native.ads.canReward() ? '' : 'hidden'}" data-act="${act}" ${data}><i>AD</i> ${label}</button>`;
+    return `<button class="btn ad-offer ${native.ads.canReward() ? '' : 'hidden'}" data-act="${act}" ${data}><i>${native.ads.adFree ? 'FREE' : 'AD'}</i> ${label}</button>`;
   }
 
   refreshAdOffers() {
     const on = native.ads.canReward();
-    this.modal?.querySelectorAll('.ad-offer').forEach(b => b.classList.toggle('hidden', !on));
+    this.modal?.querySelectorAll('.ad-offer').forEach(b => {
+      b.classList.toggle('hidden', !on);
+      b.querySelector('i').textContent = native.ads.adFree ? 'FREE' : 'AD';
+    });
   }
 
   // Plays a rewarded ad, then runs `grant` if it was watched to the end.
@@ -400,13 +483,13 @@ export class UI {
 
   // The pay-off after a rewarded ad: the prize lands with light, sound and a tap you can feel.
   // Whatever it shows is already saved, so closing the app here loses nothing.
-  showReward({ art, title, sub = '', from = 0, to = 0, unit = '', button, act, cls = '' }) {
+  showReward({ art, title, sub = '', from = 0, to = 0, unit = '', button, act, back = '', cls = '' }) {
     const count = to ? `<div class="rw-count"><b>${fmt(from)}</b> ${unit}</div>` : '';
     this.openModal(`
       <div class="rw-stage"><div class="rw-rays"></div><div class="rw-art">${art}</div></div>
       <h2 class="win">${title}</h2>
       ${count}${sub ? `<p class="rw-sub">${sub}</p>` : ''}
-      <button class="btn primary huge" data-act="${act}">${button}</button>
+      <button class="btn primary huge" data-act="${act}" data-back="${back}">${button}</button>
     `, `reward ${cls}`);
     const root = this.modal, g = this.game;
     g.audio.reward();
@@ -503,6 +586,8 @@ export class UI {
       case 'buy-up': if (g.buyUpgrade(data.id)) this.showShop('upgrades', data.back); else this.toast('Not enough coins'); break;
       case 'skin': if (CANNON_SKINS.find(k => k.id === data.id && skinUnlocked(this.save, k))) { this.save.cannonSkin = data.id; writeSave(this.save); g.setCannonSkin(data.id); this.showShop('cannons', data.back); } break;
       case 'trail': if (g.buyTrail(data.id)) { this.showShop('cannons', data.back); g.audio.coin(); } else this.toast('Not enough coins'); break;
+      case 'store-buy': this.buyProduct(data.id, data.back); break;
+      case 'store-restore': this.restorePurchases(data.back); break;
       case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
@@ -611,7 +696,7 @@ export class UI {
     this.game.showMenuScene();
     const daily = s.daily.date === todayKey();
     const affordable = UPGRADES.some(u => (s.upgrades[u.id] || 0) < u.max && s.coins >= upgradeCost(u, s.upgrades[u.id] || 0))
-      || PROJECTILES.some(p => !s.unlocked[p.id] && s.level >= p.unlockLevel && s.coins >= p.cost);
+      || PROJECTILES.some(p => !hasWeapon(s, p.id) && s.level >= p.unlockLevel && s.coins >= p.cost);
     this.openModal(`
       <div class="logo big">PHYSICS<span>MAYHEM</span></div>
       <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
@@ -629,20 +714,20 @@ export class UI {
         <button class="btn" data-act="trophies">🏆 Trophies ${Object.keys(s.achievements).length}/${ACHIEVEMENTS.length}</button>
       </div>
       <div class="mode-grid">
-      ${s.level >= 5
+      ${modeOpen(s, 5)
         ? `<button class="btn rampage" data-act="rampage">⚡ RAMPAGE <small>${s.rampage.best ? `best ${fmt(s.rampage.best)} · wave ${s.rampage.bestWave}` : 'beat the clock, endless waves'}</small></button>`
         : `<button class="btn rampage" disabled>🔒 RAMPAGE <small>unlocks at level 5</small></button>`}
-      ${s.level >= 4
+      ${modeOpen(s, 4)
         ? `<button class="btn oneshot" data-act="oneshot">🎯 ONE SHOT <small>${s.oneshotMode?.best ? `best streak ${s.oneshotMode.best}` : 'one cannonball per round, how far can you go?'}</small></button>`
         : `<button class="btn oneshot" disabled>🔒 ONE SHOT <small>unlocks at level 4</small></button>`}
-      ${s.level >= 8
+      ${modeOpen(s, 8)
         ? `<button class="btn gauntlet" data-act="gauntlet">🏁 WEEKLY GAUNTLET <small>${this.gauntletLine()}</small></button>`
         : `<button class="btn gauntlet" disabled>🔒 WEEKLY GAUNTLET <small>unlocks at level 8</small></button>`}
-      ${s.level >= 3
+      ${modeOpen(s, 3)
         ? `<button class="btn sandbox" data-act="sandbox">🧪 SANDBOX <small>infinite ammo, pick what to wreck</small></button>`
         : `<button class="btn sandbox" disabled>🔒 SANDBOX <small>unlocks at level 3</small></button>`}
       </div>
-      <button class="btn small ghost" data-act="settings">⚙️ Settings</button>
+      <div class="row"><button class="btn small ghost" data-act="settings">⚙️ Settings</button>${this.storeLink('noads', '')}</div>
       ${s.daily.streak > 1 ? `<div class="streak">🔥 ${s.daily.streak} day streak</div>` : ''}
     `, 'menu');
   }
@@ -1132,13 +1217,13 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
 
   nextGoal() {
     const s = this.save;
-    const buyable = PROJECTILES.find(p => !s.unlocked[p.id] && s.level >= p.unlockLevel);
+    const buyable = PROJECTILES.find(p => !hasWeapon(s, p.id) && s.level >= p.unlockLevel);
     if (buyable) {
       return s.coins >= buyable.cost
         ? `<div class="goal can"><span class="gi">${this.projIcon(buyable)}</span><span class="gt">You can buy the <b>${buyable.name}</b> now!</span><button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
         : `<div class="goal"><span class="gi">${this.projIcon(buyable)}</span><span class="gt">Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</span></div>`;
     }
-    const next = PROJECTILES.find(p => !s.unlocked[p.id]);
+    const next = PROJECTILES.find(p => !hasWeapon(s, p.id));
     if (next) return `<div class="goal"><span class="gt">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</span></div>`;
     const up = UPGRADES.find(u => (s.upgrades[u.id] || 0) < u.max && s.coins >= upgradeCost(u, s.upgrades[u.id] || 0));
     if (up) return `<div class="goal can">⬆️ You can afford <b>${up.name}</b> <button class="btn small" data-act="shop" data-back="result">Shop</button></div>`;
@@ -1159,7 +1244,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
 
   showLevels() {
     const s = this.save;
-    const max = Math.ceil(Math.max(s.level + 2, 30) / 10) * 10;
+    const max = Math.ceil(Math.max(s.level + 2, topLevel(s), 30) / 10) * 10;
     const hues = ['#4aa3ff', '#ff9a3c', '#9fd8ff', '#ff5a36', '#8a7dff'];
     let html = '';
     for (let c = 0; c < max / 10; c++) {
@@ -1167,7 +1252,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       const got = Array.from({ length: 10 }, (_, j) => s.stars[c * 10 + j + 1] || 0).reduce((a, b) => a + b, 0);
       html += `<div class="chapter" style="--hue:${hues[c % hues.length]}"><div class="ch-head"><b>Chapter ${c + 1}</b><span>${th.name}</span><small>★ ${got}/30</small></div><div class="lvl-grid">`;
       for (let i = c * 10 + 1; i <= c * 10 + 10; i++) {
-        const locked = i > s.level;
+        const locked = i > topLevel(s);
         const st = s.stars[i] || 0;
         const tag = i % 10 === 0 ? 'BOSS' : i >= 7 && i % 7 === 0 ? 'TWIST' : '';
         html += `<button class="lvl-cell ${locked ? 'locked' : ''} ${i % 10 === 0 ? 'boss' : ''} ${i === s.level ? 'cur' : ''}" ${locked ? '' : `data-act="play" data-level="${i}"`}>
@@ -1175,7 +1260,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       }
       html += '</div></div>';
     }
-    this.openModal(`<h2>Levels</h2><div class="chapters">${html}</div><button class="btn ghost" data-act="menu">Back</button>`, 'wide');
+    this.openModal(`<h2>Levels</h2>${this.storeLink('stages', '')}<div class="chapters">${html}</div><button class="btn ghost" data-act="menu">Back</button>`, 'wide');
     this.modal.querySelector('.lvl-cell.cur')?.scrollIntoView({ block: 'center' });
   }
 
@@ -1216,9 +1301,11 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
         return `<div class="shop-item"><div class="si-icon"><i class="swatch" style="background:${t.swatch}"></i></div>
           <div class="si-body"><b>${t.name}</b><small>${t.desc}</small></div>${btn}</div>`;
       }).join('');
+    } else if (tab === 'store') {
+      body = this.storeList(back);
     } else {
-      body = PROJECTILES.map(p => {
-        const owned = s.unlocked[p.id];
+      body = this.storeLink('weapons', back) + PROJECTILES.map(p => {
+        const owned = hasWeapon(s, p.id);
         const locked = s.level < p.unlockLevel;
         const btn = owned ? '<button class="btn buy maxed" disabled>OWNED</button>'
           : locked ? `<button class="btn buy" disabled>Level ${p.unlockLevel}</button>`
@@ -1236,8 +1323,9 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
         <button class="tab ${tab === 'upgrades' ? 'on' : ''}" data-act="shop" data-tab="upgrades" data-back="${back}">Upgrades</button>
         <button class="tab ${tab === 'arsenal' ? 'on' : ''}" data-act="shop" data-tab="arsenal" data-back="${back}">Arsenal</button>
         <button class="tab ${tab === 'cannons' ? 'on' : ''}" data-act="shop" data-tab="cannons" data-back="${back}">Style${this.newSkins().length ? ' •' : ''}</button>
+        ${native ? `<button class="tab ${tab === 'store' ? 'on' : ''}" data-act="shop" data-tab="store" data-back="${back}">Store</button>` : ''}
       </div>
-      <div class="shop-list">${body}</div>
+      <div class="shop-list ${tab === 'store' ? 'store' : ''}" data-back="${back}">${body}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `, 'wide');
   }
@@ -1297,7 +1385,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       ${matchMedia('(pointer: fine)').matches ? '<div class="keys-help">Keys: <b>1–9</b> weapons · <b>C</b> shot cam · <b>P</b> photo mode · <b>Esc</b> pause</div>' : ''}
       <div class="row"><button class="btn small" data-act="save-export">📋 Copy save code</button><button class="btn small" data-act="save-import">📥 Load save code</button></div>
       ${native ? `<div class="row"><button class="btn small" data-act="link" data-page="privacy.html">Privacy policy</button><button class="btn small" data-act="link" data-page="support.html">Help · Report an ad</button></div>
-      ${native.ads.privacyOptions ? '<button class="btn small" data-act="ad-privacy">Ad privacy choices</button>' : ''}` : ''}
+      ${native.ads.privacyOptions && !native.ads.adFree ? '<button class="btn small" data-act="ad-privacy">Ad privacy choices</button>' : ''}` : ''}
       <button class="btn danger small" data-act="reset">Reset progress</button>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
     `);

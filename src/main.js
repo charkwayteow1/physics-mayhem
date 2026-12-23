@@ -21,6 +21,7 @@ async function boot() {
   }
   const ui = new UI(game, document.getElementById('ui'));
   game.ui = ui;
+  ui.watchStore();
   ui.showMenu();
   document.querySelector('#loading .loading-text').textContent = 'Almost ready…';
   await game.warmup();
