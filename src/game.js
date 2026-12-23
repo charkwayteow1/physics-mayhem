@@ -1799,10 +1799,12 @@ export class Game {
     if (this.combo === 25 || this.combo === 50 || this.combo === 100) {
       this.slowmo(0.3, 0.9);
       // MAYHEM: a few seconds of double points where the combo can't run out.
-      this.frenzyT = 4 + (this.combo >= 50 ? 2 : 0);
-      this.mission('mayhem');
-      this.ui?.banner(`x${this.combo} · MAYHEM MODE!`);
-      this.audio.win(1);
+      if (this.mode !== 'sandbox') {
+        this.frenzyT = 4 + (this.combo >= 50 ? 2 : 0);
+        this.mission('mayhem');
+        this.ui?.banner(`x${this.combo} · MAYHEM MODE!`);
+        this.audio.win(1);
+      } else this.ui?.banner(`x${this.combo} COMBO!`);
     }
     this.ui?.updateHUD(this);
     const pct = this.knocked / this.totalBlocks;
