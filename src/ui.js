@@ -777,11 +777,11 @@ export class UI {
     const buyable = PROJECTILES.find(p => !s.unlocked[p.id] && s.level >= p.unlockLevel);
     if (buyable) {
       return s.coins >= buyable.cost
-        ? `<div class="goal can"><span class="gi">${this.projIcon(buyable)}</span> You can buy the <b>${buyable.name}</b> now! <button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
-        : `<div class="goal"><span class="gi">${this.projIcon(buyable)}</span> Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</div>`;
+        ? `<div class="goal can"><span class="gi">${this.projIcon(buyable)}</span><span class="gt">You can buy the <b>${buyable.name}</b> now!</span><button class="btn small" data-act="shop" data-tab="arsenal" data-back="result">Shop</button></div>`
+        : `<div class="goal"><span class="gi">${this.projIcon(buyable)}</span><span class="gt">Next unlock <b>${buyable.name}</b> ${fmt(s.coins)} / ${fmt(buyable.cost)} 🪙</span></div>`;
     }
     const next = PROJECTILES.find(p => !s.unlocked[p.id]);
-    if (next) return `<div class="goal">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</div>`;
+    if (next) return `<div class="goal"><span class="gt">🔓 <b>${next.name}</b> unlocks at level ${next.unlockLevel}</span></div>`;
     const up = UPGRADES.find(u => (s.upgrades[u.id] || 0) < u.max && s.coins >= upgradeCost(u, s.upgrades[u.id] || 0));
     if (up) return `<div class="goal can">⬆️ You can afford <b>${up.name}</b> <button class="btn small" data-act="shop" data-back="result">Shop</button></div>`;
     return '';

@@ -188,3 +188,4 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 @media (max-width: 480px) { .fire-btn { width: 76px; height: 76px; font-size: 20px; } }
 /* Shot pips sit over the centred cannon: give them their own plate so they read as HUD */
 .shots:not(:empty) { background: #111214cc; padding: 5px 9px; border-radius: 999px; }
+.goal .gt { flex: 1; min-width: 0; }

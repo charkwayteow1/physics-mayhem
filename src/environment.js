@@ -538,7 +538,7 @@ function grassTexture() {
     const dry = Math.random() < 0.15;
     const top = dry ? [235, 225, 160] : [255, 255, 255].map(v => v * (0.82 + Math.random() * 0.18));
     const grd = g.createLinearGradient(0, 128, 0, 128 - h);
-    grd.addColorStop(0, `rgb(${dry ? '90,80,50' : '70,80,60'})`);
+    grd.addColorStop(0, `rgb(${dry ? '120,108,70' : '108,120,86'})`);
     grd.addColorStop(1, `rgb(${top.map(Math.round).join(',')})`);
     g.fillStyle = grd;
     g.beginPath();
