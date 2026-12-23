@@ -25,8 +25,9 @@ import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fractur
 import { writeSave, todayKey, weekKey } from './save.js';
 import { native, vibrate } from './platform.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
+import { PathRibbon, AimMarker } from './aim.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
-import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
+import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
 const CLUSTER_MIN_SPLIT = 0.18;
@@ -43,6 +44,7 @@ const STEP = 1 / 60;
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
 const CLOUD_TOP = -30; // height of the upper cloud-sea layer
+const AIM_ON = 0xffb347, AIM_OFF = 0xff5a4a;
 const MAX_FRAGMENTS = 360, MAX_FRAGMENTS_TOUCH = 220;
 const SHARD_GROUPS = 0x0002fffd; // member of group 2, collides with everything except group 2
 const FRACTURE_MS = 5; // time per physics step for breaking blocks; the rest wait for the next step
@@ -251,27 +253,11 @@ export class Game {
     this.particles = new Particles(scene);
 
     // Aim helpers
-    const reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.22, 0.32, 40),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide }),
-    );
-    reticle.renderOrder = 10;
-    reticle.visible = false;
-    scene.add(reticle);
-    this.reticle = reticle;
-    const trajGeo = new THREE.BufferGeometry();
-    trajGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, map: dotTexture(), alphaTest: 0.3, transparent: true, opacity: 0.9, depthWrite: false }));
-    this.traj.visible = false;
-    this.traj.frustumCulled = false;
-    scene.add(this.traj);
-    // Ghost of the previous shot's flight path, to help the player correct their aim.
-    const ghostGeo = new THREE.BufferGeometry();
-    ghostGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3));
-    this.ghost = new THREE.Line(ghostGeo, new THREE.LineDashedMaterial({ color: 0xffc46b, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.6, depthWrite: false }));
-    this.ghost.visible = false;
-    this.ghost.frustumCulled = false;
-    scene.add(this.ghost);
+    this.reticle = new AimMarker(scene);
+    this.traj = new PathRibbon(scene, 42, { color: AIM_ON, width: this.isTouch ? 5 : 4.5 });
+    this.trajPts = Array.from({ length: 42 }, () => new THREE.Vector3());
+    // The previous shot's flight path, to help the player correct their aim.
+    this.ghost = new PathRibbon(scene, 240, { color: 0xffffff, opacity: 0.38, width: 2.6, flow: 0 });
 
     scene.add(this.camera);
     this.buildCannon();
@@ -575,6 +561,8 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h);
+    this.traj?.setView(w, h);
+    this.ghost?.setView(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 68 : 50;
     this.applyMenuOffset(w, h);
@@ -1273,17 +1261,12 @@ export class Game {
       }
       if (done) {
         if (p.alive) R.pts.push(p.mesh.position.clone());
-        const arr = this.ghost.geometry.attributes.position.array;
-        R.pts.forEach((v, i) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; });
-        this.ghost.geometry.setDrawRange(0, R.pts.length);
-        this.ghost.geometry.attributes.position.needsUpdate = true;
-        this.ghost.geometry.computeBoundingSphere();
-        this.ghost.computeLineDistances();
+        this.ghost.set(R.pts);
         this.ghostPts = R.pts.length;
         this.ghostRec = null;
       }
     }
-    this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
+    this.ghost.mesh.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
   }
 
   startShockwave(pos, radius) {
@@ -2422,32 +2405,31 @@ export class Game {
 
   updateAimPreview() {
     const show = this.state === 'playing' && (this.hasHover || !!this.aimPoint) && this.shotsLeft > 0 && !this.photo && !this.intro;
-    this.reticle.visible = show;
-    this.traj.visible = show;
+    this.reticle.mesh.visible = show;
+    this.traj.mesh.visible = show;
     if (!show) return;
     const aim = this.computeAim();
     if (!aim) return;
-    this.reticle.position.copy(aim.target).add(new THREE.Vector3(0, 0.03, 0));
-    this.reticle.lookAt(this.camera.position);
-    this.reticle.material.color.set(aim.hit === false ? 0xff6666 : 0xffffff);
-    const arr = this.traj.geometry.attributes.position.array;
-    const p = aim.origin.clone();
-    const v = aim.velocity.clone();
-    const g = this.gravity * aim.gScale;
-    let n = 0;
-    const tTotal = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.05;
-    const dt = Math.max(0.01, tTotal / 40);
-    for (let i = 0; i < 60; i++) {
-      if (i > 2 && i < 42) {
-        arr[n * 3] = p.x; arr[n * 3 + 1] = p.y; arr[n * 3 + 2] = p.z;
-        n++;
-      }
-      v.y += g * dt;
-      if (this.wind) { v.x += this.wind.x * dt; v.z += this.wind.z * dt; }
-      p.addScaledVector(v, dt);
+    const time = this.clock.elapsedTime, hit = aim.hit !== false;
+    const color = _c.setHex(hit ? AIM_ON : AIM_OFF).multiplyScalar(2.2); // lifted, since tone mapping darkens it
+    this.reticle.update(aim.target, this.camera, time, hit, color);
+    this.traj.mat.uniforms.color.value.copy(color);
+    this.traj.mat.uniforms.time.value = time;
+    // Follow the flight up to its closest pass by the target, and end exactly on it. Points sit closer
+    // together near the cannon, where the camera is, so they come out evenly spaced on screen.
+    const tEnd = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.3;
+    const pull = _v2.set(this.wind?.x ?? 0, this.gravity * aim.gScale, this.wind?.z ?? 0).multiplyScalar(0.5);
+    let n = 0, best = Infinity;
+    while (n < 42) {
+      const t = tEnd * (n / 41) ** 2;
+      const p = this.trajPts[n].copy(aim.origin).addScaledVector(aim.velocity, t).addScaledVector(pull, t * t);
+      const d = p.distanceToSquared(aim.target);
+      if (d > best) break;
+      best = d;
+      n++;
     }
-    this.traj.geometry.setDrawRange(0, n);
-    this.traj.geometry.attributes.position.needsUpdate = true;
+    this.trajPts[Math.max(1, n - 1)].copy(aim.target);
+    this.traj.set(this.trajPts.slice(0, Math.max(2, n)));
   }
 
   // ---------------------------------------------------------------- level end
