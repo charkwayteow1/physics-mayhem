@@ -648,7 +648,9 @@ export class UI {
     this.openModal(`
       <h2>How to play</h2>
       <div class="tut">
-        <div><b>👆 Tap / click</b> anywhere to launch. The shot arcs to hit exactly where you aim.</div>
+        ${this.game.isTouch
+          ? '<div><b>👆 Tap</b> where you want to hit: the flight path shows where the shot will land. Then press <b>FIRE</b>.</div>'
+          : '<div><b>🖱️ Point</b> at the target to see the flight path, then <b>click</b> to fire. It lands exactly where you aim.</div>'}
         <div><b>✋ Drag</b> to orbit the camera, <b>pinch / scroll</b> to zoom.</div>
         <div><b>🏝️ Knock blocks off the island.</b> Reach the target % to clear the level. More % means more stars.</div>
         <div><b>⛓️ Chain reactions</b> build combos and multiply your score. TNT explodes, glass shatters, gold pays out big.</div>
