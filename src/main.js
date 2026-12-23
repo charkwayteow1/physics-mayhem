@@ -24,6 +24,7 @@ async function boot() {
   game.start();
   document.getElementById('loading').classList.add('done');
   ui.maybeShowNews();
+  ui.welcomeBack();
   setTimeout(() => document.getElementById('loading').remove(), 800);
   window.__game = game;
 }

@@ -412,6 +412,31 @@ export class UI {
     }
   }
 
+  // Coming back after two or more days away pays a welcome-back gift.
+  welcomeBack() {
+    const s = this.save, now = Date.now();
+    const away = s.lastVisit ? now - s.lastVisit : 0;
+    s.lastVisit = now;
+    if (away >= 2 * 86400000 && s.level > 1) {
+      const coins = Math.round((500 + s.level * 40) / 10) * 10;
+      s.coins += coins;
+      s.stats.coinsEarned += coins;
+      this.welcomeGift = coins;
+      if (!this.modal?.querySelector('.news')) this.showMenu();
+    }
+    writeSave(s);
+    // Keep the visit time fresh during long sessions too.
+    clearInterval(this.visitTimer);
+    this.visitTimer = setInterval(() => { this.save.lastVisit = Date.now(); writeSave(this.save); }, 60000);
+  }
+
+  welcomeStrip() {
+    const c = this.welcomeGift;
+    if (!c) return '';
+    this.welcomeGift = 0;
+    return `<div class="welcome-strip">👋 <b>Welcome back!</b> Here's ${fmt(c)} coins to get wrecking again.</div>`;
+  }
+
   // A one-time "what's new" card for returning players after an update.
   maybeShowNews() {
     const NEWS = 'career-1';
@@ -453,6 +478,7 @@ export class UI {
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
+      ${this.welcomeStrip()}
       <div class="reward-row">${this.spinStrip()}${this.supplyStrip()}</div>
       ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event until 6 January: gift balloons pay double coins. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Pop 10 for the Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
       <div class="menu-grid">
