@@ -175,6 +175,8 @@ export class View {
       const low = items.length ? items.reduce((s, i) => s + i.y, 0) / items.length : f.y - 12;
       const k = THREE.MathUtils.smoothstep(f.t, 0.7, 2.4);
       y = THREE.MathUtils.lerp(f.y, Math.max(low, f.y - 16), k * 0.8);
+      y = Math.max(y, Math.min(f.y, 2.6)); // never low enough to see past the edge of the site
+      pitch = 0.095 + 0.06 * k;
       x = sim.hookX + f.dir * 1.4 * k;
       dist *= 1 + 0.32 * THREE.MathUtils.smoothstep(f.t, 0, 1.6);
       yaw += f.dir * -0.28 * k;

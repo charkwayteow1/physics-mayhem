@@ -173,6 +173,7 @@ export class World {
     }
     const dirt = new Shape(5);
     dirt.box(26, 0.1, 26, 0, -0.42, 0, { color: 0xe8d9c4 });
+    dirt.box(70, 0.1, 26, 0, -0.421, 26, { color: 0xe8d9c4 }); // up to and past the camera, so the edge is never seen
     const floor = new THREE.Mesh(dirt.build(), new THREE.MeshStandardMaterial({ map: textures.ground.diff, normalMap: textures.ground.nor, vertexColors: true, roughness: 0.95 }));
     floor.receiveShadow = true;
     this.site.add(floor);

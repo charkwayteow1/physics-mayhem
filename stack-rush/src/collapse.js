@@ -5,8 +5,9 @@ let RAPIER = null, loading = null;
 // The physics engine is the biggest file in the game, so it arrives while the menu is on screen.
 export function loadPhysics() {
   loading ??= import('@dimforge/rapier3d-compat').then(async m => {
-    RAPIER = m.default || m;
-    await RAPIER.init();
+    const engine = m.default || m;
+    await engine.init();
+    RAPIER = engine; // only now: a tower can fall while it is still starting
     return RAPIER;
   });
   return loading;

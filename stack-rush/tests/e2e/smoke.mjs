@@ -119,7 +119,20 @@ async function challenge() {
   await t.close();
 }
 
-const parts = { ...Object.fromEntries(Object.entries(SIZES).map(([n, s]) => [n, () => fits(n, s)])), firstRun, shopping, challenge };
+// The physics engine is large and arrives late, or never: the tower still falls and the run still ends.
+async function noPhysics() {
+  const t = await open({ width: 390, height: 844, before: () => { WebAssembly.instantiate = () => Promise.reject(new Error('blocked')); localStorage.setItem('stack-rush-save', '{"seen":{"drop":true}}'); } });
+  await t.ev(() => game.play('endless'));
+  await t.run(9, { skill: 0.06 });
+  await t.ev(() => { for (let i = 0; i < 30 && game.state === 'play'; i++) { run(3, { until: "game.sim.block?.state === 'hanging' || game.state !== 'play'" }); if (game.sim.block?.state === 'hanging') { game.sim.block.x = game.sim.topX + 0.3 * game.sim.w; game.press(); } run(0.6, { until: "game.state !== 'play'" }); } });
+  assert.equal(await t.ev(() => game.state), 'falling');
+  if (SHOTS) { await t.run(2); await t.page.screenshot({ path: `${SHOTS}/noPhysics.png` }); }
+  assert.equal(await t.run(8, { until: "game.state !== 'falling'" }), 'results');
+  assert.deepEqual(t.errors, []);
+  await t.close();
+}
+
+const parts = { ...Object.fromEntries(Object.entries(SIZES).map(([n, s]) => [n, () => fits(n, s)])), firstRun, shopping, challenge, noPhysics };
 await start();
 try {
   for (const [name, part] of Object.entries(parts)) if (!only || only === name) { await part(); console.log('ok', name); }
