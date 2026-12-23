@@ -260,3 +260,4 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .modal.menu .logo::after { margin-top: 8px; }
   .modal.menu .btn.huge { padding-top: 10px; padding-bottom: 10px; }
 }
+.btn.spin-nudge { color: #ffd98a; border: 1px dashed rgba(242, 169, 59, .45); }

@@ -934,6 +934,7 @@ export class UI {
       ${!r.daily ? this.chestStrip(r.chestGain) : ''}
       ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
       ${this.nextGoal()}
+      ${this.save.level >= 2 && this.save.spin?.date !== todayKey() ? '<button class="btn small ghost spin-nudge" data-act="spin-open">🎡 Your free daily spin is waiting</button>' : ''}
       ${nextBtn}
       <div class="row">
         ${r.passed || r.daily ? '<button class="btn" data-act="retry">↻ Replay</button>' : ''}
@@ -1148,6 +1149,9 @@ export class UI {
         <div><b>${fmt(st.collapses || 0)}</b><small>collapses</small></div>
         <div><b>${fmt(st.burned || 0)}</b><small>blocks burned</small></div>
         <div><b>${fmt(st.cores || 0)}</b><small>cores destroyed</small></div>
+        <div><b>${fmt(st.bestStreak || 0)}</b><small>best win streak</small></div>
+        <div><b>${fmt(st.gauntlets || 0)}</b><small>gauntlets cleared</small></div>
+        <div><b>${fmt(st.gifts || 0)}</b><small>gifts popped</small></div>
       </div>
       <div class="trophy-list">${list}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>
