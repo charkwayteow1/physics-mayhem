@@ -118,3 +118,15 @@ export function isHoliday(d = new Date()) {
   const m = d.getMonth(), day = d.getDate();
   return (m === 11 && day >= 15) || (m === 0 && day <= 6);
 }
+
+// Career level: XP is every block ever knocked off, so it climbs in every mode.
+// Each level asks a little more than the last; a new title every five levels.
+export const CAREER_TITLES = ['Rookie', 'Wrecker', 'Demolisher', 'Crusher', 'Destroyer', 'Siege Master', 'Havoc Lord', 'Mayhem Legend'];
+export const xpForLevel = n => Math.round(40 * Math.pow(Math.max(0, n - 1), 1.55));
+export const careerReward = n => 150 + n * 50;
+export function careerOf(xp) {
+  let lvl = 1;
+  while (xpForLevel(lvl + 1) <= xp) lvl++;
+  const a = xpForLevel(lvl), b = xpForLevel(lvl + 1);
+  return { lvl, frac: (xp - a) / (b - a), next: b - xp, title: CAREER_TITLES[Math.min(CAREER_TITLES.length - 1, Math.floor((lvl - 1) / 5))] };
+}

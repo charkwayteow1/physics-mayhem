@@ -212,3 +212,20 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .mode-grid .btn small { font-size: 11px; line-height: 1.25; }
 }
 .mode-grid .btn[disabled] { opacity: .5; box-shadow: none; }
+
+/* Career level */
+.career { margin: 8px 0 4px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); text-align: left; }
+.career.up { border-color: rgba(255,196,64,0.55); background: rgba(255,196,64,0.08); }
+.career-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.career-top em { color: #ffc440; font-style: normal; letter-spacing: 0.04em; }
+.career-top span { opacity: 0.8; white-space: nowrap; }
+.career-bar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.career-bar div { height: 100%; width: var(--to); background: linear-gradient(90deg, #ffb020, #ffd76a); border-radius: 3px; animation: career-fill 1.1s 0.5s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes career-fill { from { width: var(--from); } }
+.career small { opacity: 0.6; font-size: 11px; }
+.career-badge { display: inline-flex; align-items: center; gap: 8px; margin: 2px auto 8px; font-size: 12px; opacity: 0.9; }
+.career-badge b { color: #ffc440; }
+.career-badge span { opacity: 0.8; }
+.career-badge i { display: block; width: 70px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.career-badge u { display: block; height: 100%; background: #ffc440; }
+@media (prefers-reduced-motion: reduce) { .career-bar div { animation: none; } }

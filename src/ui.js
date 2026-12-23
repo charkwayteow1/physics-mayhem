@@ -1,6 +1,6 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
-import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked, TRAILS, isHoliday } from './data.js';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked, TRAILS, isHoliday, careerOf } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
@@ -443,6 +443,7 @@ export class UI {
     this.openModal(`
       <div class="logo big">PHYSICS<span>MAYHEM</span></div>
       <div class="menu-stats">🪙 ${fmt(s.coins)} · ⭐ ${totalStars(s)} · Level ${s.level}</div>
+      ${this.careerBadge()}
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
@@ -741,6 +742,7 @@ export class UI {
         <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
       </div>
       ${ach}
+      ${this.careerStrip(r.career)}
       <button class="btn primary huge" data-act="oneshot">One more go 🎯</button>
       <div class="row">
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>
@@ -781,6 +783,7 @@ export class UI {
         ${r.dailyBonus ? `<div class="coins-row"><span>Daily streak bonus</span><b>incl. ${fmt(r.dailyBonus)} 🪙</b></div>` : ''}
       </div>
       ${ach}
+      ${this.careerStrip(r.career)}
       ${!r.daily ? this.chestStrip(r.chestGain) : ''}
       ${!r.passed && !r.daily ? `<div class="hint">${this.hint()}</div>` : ''}
       ${this.nextGoal()}
@@ -794,9 +797,26 @@ export class UI {
     `, 'result');
     if (r.achievements.length && !r.toasted) r.achievements.forEach(a => this.toast(`🏆 <b>${a.name}</b> unlocked! +${fmt(a.reward)}🪙`, 'good'));
     if (!r.toasted) this.announceSkins();
+    if (!r.toasted && r.career?.up) this.toast(`⬆️ <b>Career level ${r.career.now.lvl}</b> · ${r.career.now.title}<br><small>+${fmt(r.career.coins)} coins</small>`, 'good');
     if (!r.toasted && r.passed && (r.stars === 3 || r.newBest)) this.confetti(r.stars === 3 ? 90 : 40);
     r.toasted = true;
     this.hud.querySelector('.coins span').textContent = fmt(this.save.coins);
+  }
+
+  // Career XP gained this run, with the bar sliding from where it was to where it is now.
+  careerStrip(c) {
+    if (!c) return '';
+    const from = c.up ? 0 : c.before.frac;
+    return `<div class="career ${c.up ? 'up' : ''}">
+      <div class="career-top"><b>${c.up ? '<em>LEVEL UP!</em> ' : ''}Lv ${c.now.lvl} · ${c.now.title}</b><span>+${fmt(c.gained)} XP${c.coins ? ` · +${fmt(c.coins)} 🪙` : ''}</span></div>
+      <div class="career-bar"><div style="--from:${(from * 100).toFixed(1)}%;--to:${(c.now.frac * 100).toFixed(1)}%"></div></div>
+      <small>${fmt(c.now.next)} XP to level ${c.now.lvl + 1} · every block you knock off counts</small>
+    </div>`;
+  }
+
+  careerBadge() {
+    const c = careerOf(this.save.stats.blocks || 0);
+    return `<div class="career-badge" title="${fmt(c.next)} XP to level ${c.lvl + 1}"><b>Lv ${c.lvl}</b><span>${c.title}</span><i><u style="width:${(c.frac * 100).toFixed(1)}%"></u></i></div>`;
   }
 
   showRampageResult(r) {
@@ -812,6 +832,7 @@ export class UI {
         <div class="coins-row"><span>Coins earned</span><b>+${fmt(r.coins)} 🪙</b></div>
       </div>
       ${ach}
+      ${this.careerStrip(r.career)}
       <button class="btn primary huge" data-act="rampage">Go again ⚡</button>
       <div class="row">
         <button class="btn" data-act="shop" data-back="result">🛒 Shop</button>

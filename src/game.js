@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS, TRAILS } from './data.js';
+import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS, TRAILS, careerOf, careerReward } from './data.js';
 import { generateLevel, ONE_SHOT_KINDS } from './level.js';
 import { Airstrike } from './airstrike.js';
 import { hashString } from './rng.js';
@@ -2501,13 +2501,14 @@ export class Game {
     }
     s.coins += coins;
     st.coinsEarned += coins;
+    const career = this.careerUpdate(this.knocked);
     const unlockedAch = this.checkAchievements();
     writeSave(s);
 
     if (passed) this.audio.win(stars); else this.audio.lose();
     this.ui?.showResult({
       passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
-      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus,
+      level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career,
     });
   }
 
@@ -2560,12 +2561,13 @@ export class Game {
     s.rampage.bestWave = Math.max(s.rampage.bestWave, this.wave);
     s.coins += coins;
     st.coinsEarned += coins;
+    const career = this.careerUpdate(this.knockedTotal + this.knocked);
     const ach = this.checkAchievements();
     writeSave(s);
     this.audio.win(1);
     this.ui?.showResult({
       rampage: true, passed: true, stars: 0, pct: 0, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
-      bestCombo: this.bestCombo, wave: this.wave, achievements: ach,
+      bestCombo: this.bestCombo, wave: this.wave, achievements: ach, career,
     });
   }
 
@@ -2598,13 +2600,30 @@ export class Game {
     s.oneshotMode.bestScore = Math.max(s.oneshotMode.bestScore, this.score);
     s.coins += coins;
     st.coinsEarned += coins;
+    const career = this.careerUpdate(this.knockedTotal + this.knocked);
     const ach = this.checkAchievements();
     writeSave(s);
     this.audio.lose();
     this.ui?.showResult({
       oneshot: true, passed: false, stars: 0, pct, target: L.target, score: this.score, shotBonus: 0, finalScore: this.score, coins, newBest,
-      bestCombo: this.bestCombo, streak, achievements: ach,
+      bestCombo: this.bestCombo, streak, achievements: ach, career,
     });
+  }
+
+  // Blocks just added to stats.blocks count as career XP; pays coins once per new level.
+  careerUpdate(gained) {
+    const s = this.save;
+    const before = careerOf(s.stats.blocks - gained);
+    const now = careerOf(s.stats.blocks);
+    s.career = s.career || { lvl: before.lvl };
+    let coins = 0;
+    for (let n = s.career.lvl + 1; n <= now.lvl; n++) coins += careerReward(n);
+    const up = now.lvl > s.career.lvl;
+    s.career.lvl = Math.max(s.career.lvl, now.lvl);
+    s.coins += coins;
+    s.stats.coinsEarned += coins;
+    if (up) this.audio.coin();
+    return { gained, before, now, up, coins };
   }
 
   checkAchievements() {
