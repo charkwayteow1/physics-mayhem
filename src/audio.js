@@ -244,6 +244,13 @@ export class Audio {
     this._tone(1319, 0.25, { type: 'square', gain: 0.06, delay: 0.07 });
   }
 
+  // Rubber ricochet: a springy pitch bend up then down.
+  boing() {
+    if (!this.ok) return;
+    this._tone(180, 0.09, { type: 'sine', gain: 0.35, endFreq: 520 });
+    this._tone(520, 0.22, { type: 'triangle', gain: 0.18, endFreq: 140, delay: 0.08 });
+  }
+
   click() {
     if (!this.ok) return;
     this._tone(660, 0.05, { type: 'triangle', gain: 0.12 });

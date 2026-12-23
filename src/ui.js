@@ -47,6 +47,7 @@ export class UI {
           </div>
           <button class="icon-btn fs-btn" data-act="fullscreen" title="Fullscreen">⛶</button>
         </div>
+        <div class="frenzy-veil"></div>
         <div class="combo"><span class="x">x0</span><small>COMBO</small><div class="combo-bar"><div></div></div></div>
         <div class="banner"></div>
         <div class="hud-bottom">
@@ -183,6 +184,10 @@ export class UI {
 
   tick(dt) {
     const g = this.game;
+    if (this.hud) {
+      const fr = g.state === 'playing' && g.frenzyT > 0;
+      if (this.hud.classList.contains('frenzy') !== fr) this.hud.classList.toggle('frenzy', fr);
+    }
     // Touch: a tap aims, FIRE shoots. The same button splits a cluster bomb in flight.
     if (this.hud && g.isTouch) {
       const fire = this.hud.querySelector('.fire-btn');
@@ -416,6 +421,7 @@ export class UI {
         <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
         <div>🗼 <b>New structures</b>: water towers and obelisks with a gold capstone.</div>
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
+        <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
         <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
       </div>
       <button class="btn primary" data-act="menu">Let's go</button>

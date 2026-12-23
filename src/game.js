@@ -666,6 +666,7 @@ export class Game {
   // ---------------------------------------------------------------- level management
 
   clearLevel() {
+    this.frenzyT = 0;
     this.aimPoint = null;
     this.airDrops = [];
     this.removeCore();
@@ -1064,7 +1065,7 @@ export class Game {
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
     }
     this.save.stats.shots++;
-    if (type.id === 'airstrike') { this.callAirstrike(type, aim.target); return; }
+    if (type.id === 'airstrike') { this.save.stats.airstrikes = (this.save.stats.airstrikes || 0) + 1; this.callAirstrike(type, aim.target); return; }
     const shot = this.spawnProjectile(type, aim.origin, aim.velocity);
     if (type.id !== 'meteor') this.ghostRec = { p: shot, pts: [aim.origin.clone()] };
     this.startTrick(shot, aim.origin);
@@ -1770,7 +1771,7 @@ export class Game {
     this.mission('blocks');
     if (this.combo >= 10) this.mission('combo', this.combo);
     const mult = Math.min(10, 1 + (this.combo - 1) * 0.1) * (1 + 0.1 * (this.save.upgrades.rank || 0));
-    const pts = Math.round(m.value * mult);
+    const pts = Math.round(m.value * mult * (this.frenzyT > 0 ? 2 : 1));
     this.score += pts;
     if (b.mat === 'gold') {
       this.goldHit++;
@@ -1803,7 +1804,10 @@ export class Game {
     }
     if (this.combo === 25 || this.combo === 50 || this.combo === 100) {
       this.slowmo(0.3, 0.9);
-      this.ui?.banner(`x${this.combo} COMBO!`);
+      // MAYHEM: a few seconds of double points where the combo can't run out.
+      this.frenzyT = 4 + (this.combo >= 50 ? 2 : 0);
+      this.ui?.banner(`x${this.combo} · MAYHEM MODE!`);
+      this.audio.win(1);
     }
     this.ui?.updateHUD(this);
     const pct = this.knocked / this.totalBlocks;
@@ -2171,7 +2175,7 @@ export class Game {
           dir.normalize().multiplyScalar(before * 0.7);
           p.body.setLinvel(dir, true);
           v.x = dir.x; v.y = dir.y; v.z = dir.z;
-          this.audio.click?.();
+          this.audio.boing();
         }
       }
       p.pv = { x: v.x, y: v.y, z: v.z };
@@ -2457,6 +2461,8 @@ export class Game {
       if (L.modifier) st.twists = (st.twists || 0) + 1;
       if (L.modifier === 'giant') st.giant = (st.giant || 0) + 1;
       if (this.theme?.rain) st.storms = (st.storms || 0) + 1;
+      if (this.theme?.aurora) st.auroras = (st.auroras || 0) + 1;
+      if (L.modifier === 'rubber' || L.modifier === 'bullet') st.newTwists = (st.newTwists || 0) + 1;
       this.mission('levels');
       this.mission('stars', stars);
     }
@@ -2661,6 +2667,10 @@ export class Game {
       }
       if (steps === 4) this.accum = 0;
       this.syncVisuals(sdt);
+      if (this.frenzyT > 0) {
+        this.frenzyT -= dt;
+        if (this.comboT > 0) this.comboT = Math.max(this.comboT, 0.5);
+      }
       if (this.comboT > 0) {
         this.comboT -= sdt;
         if (this.comboT <= 0) {
