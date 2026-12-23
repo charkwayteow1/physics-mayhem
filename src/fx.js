@@ -46,7 +46,7 @@ export class FX {
   explosion(pos, radius) {
     this.debris(pos, 0x2a2420, 16, radius * 1.6, 0.09, 1);
     this.flashLight.position.copy(pos);
-    this.flashLight.intensity = 60 * radius;
+    this.flashLight.intensity = 60 * radius * (this.dim ?? 1);
     this.lightT = 0.35;
   }
 

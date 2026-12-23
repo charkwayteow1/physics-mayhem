@@ -380,6 +380,7 @@ export class UI {
         if (data.key === 'music') { s.music = s.music === false; g.audio.music.setOn(s.music); }
         if (data.key === 'shake') s.shake = !s.shake;
         if (data.key === 'shotcam') s.shotCam = !s.shotCam;
+        if (data.key === 'calm') { s.calm = !s.calm; g.applyCalm(); }
         if (data.key === 'sensitivity') {
           const steps = [0.5, 0.75, 1, 1.5, 2];
           s.sensitivity = steps[(steps.indexOf(s.sensitivity ?? 1) + 1) % steps.length];
@@ -1164,6 +1165,7 @@ export class UI {
       <h2>Settings</h2>
       <button class="btn" data-act="toggle" data-key="sound" data-back="${back}">Sound: ${s.sound ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="music" data-back="${back}">Music: ${s.music !== false ? 'ON' : 'OFF'}</button>
+      <button class="btn" data-act="toggle" data-key="calm" data-back="${back}">Reduce flashing: ${s.calm ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">${this.game.isTouch ? 'Shake and vibration' : 'Screen shake'}: ${s.shake ? 'ON' : 'OFF'}</button>
  <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam (C): ${s.shotCam ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>

@@ -395,7 +395,7 @@ export class Environment {
       if (this.flash > 0) {
         this.flash = Math.max(0, this.flash - dt * 2.2);
         const f = this.flash > 0.75 || (this.flash > 0.35 && this.flash < 0.5) ? this.flash : this.flash * 0.25;
-        this.hemi.intensity = this.theme.hemiI * (1 + f * 4);
+        this.hemi.intensity = this.theme.hemiI * (1 + f * (this.calm ? 0.6 : 4));
       }
     }
     for (const c of this.clouds) c.material.uniforms.time.value = this.time * (1 + c.position.y * -0.01);

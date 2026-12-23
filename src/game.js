@@ -231,6 +231,7 @@ export class Game {
     this.fireLight = new THREE.PointLight(0xff7a2e, 0, 9, 2);
     scene.add(this.fireLight);
     this.fx = new FX(scene);
+    this.applyCalm();
     this.birds = new Birds(scene);
     this.balloons = new Balloons(scene);
     this.airstrike = new Airstrike(this);
@@ -1135,7 +1136,7 @@ export class Game {
         });
       }
       this.fx.flashLight.position.copy(aim.origin).addScaledVector(fwd, 0.6);
-      this.fx.flashLight.intensity = Math.max(this.fx.flashLight.intensity, 30);
+      this.fx.flashLight.intensity = Math.max(this.fx.flashLight.intensity, 30 * (this.fx.dim ?? 1));
       this.fx.lightT = Math.max(this.fx.lightT || 0, 0.12);
     }
     this.lastShotT = this.time;
@@ -2037,6 +2038,13 @@ export class Game {
         r: c.r, g: c.g, b: c.b, r2: c.r, g2: c.g, b2: c.b, drag: 1.2, lift: 0.3, fadeIn: 0.05,
       });
     }
+  }
+
+  // "Reduce flashing" setting: softer blast lights and lightning.
+  applyCalm() {
+    const calm = !!this.save.settings.calm;
+    this.fx.dim = calm ? 0.25 : 1;
+    if (this.env) this.env.calm = calm;
   }
 
   // Phone haptics for the big moments; follows the screen-shake setting.
