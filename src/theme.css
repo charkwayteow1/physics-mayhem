@@ -253,3 +253,10 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .shots.count { align-items: center; gap: 7px; }
 .shots.count b { font-size: 15px; font-variant-numeric: tabular-nums; color: #fff; }
 .shots.count small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+/* Short laptop screens: tighten the main menu so Settings stays on screen */
+@media (min-width: 700px) and (max-height: 820px) {
+  .modal.menu { padding-top: 14px; padding-bottom: 14px; gap: 7px; }
+  .modal.menu .logo.big { font-size: 24px; }
+  .modal.menu .logo::after { margin-top: 8px; }
+  .modal.menu .btn.huge { padding-top: 10px; padding-bottom: 10px; }
+}
