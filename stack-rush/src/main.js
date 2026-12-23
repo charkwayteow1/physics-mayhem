@@ -118,7 +118,6 @@ class Game {
     this.save.loadout = save.cleanLoadout(this.save.loadout, ownedFloors(this.save));
     const o = prog.runOptions(this.save, mode, { challenge, day: this.day() });
     this.lesson = !this.save.seen.drop ? 0 : null;
-    if (this.lesson === 0) o.swing = 0.8;
     this.sim = new Sim(o);
     this.best = mode === 'endless' ? this.save.stats.best : mode === 'daily' && this.save.daily.day === this.day() ? this.save.daily.best : 0;
     this.revived = false;
@@ -174,6 +173,7 @@ class Game {
         ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `Perfect x${e.combo}` : 'Perfect', e.combo >= 3 ? 'perfect hot' : 'perfect', at.x, at.y + 64);
       } else {
         this.haptic(18);
+        if (e.grade === 'steady') { audio.steady(); ui.call('Levelled out', 'steady', at.x, at.y + 64); }
         if (e.grade === 'loose') ui.call('Off centre', 'loose', at.x, at.y + 64);
       }
       this.teach(e);
@@ -192,6 +192,12 @@ class Game {
       view.shake = 0.35;
       const at = view.project(sim.topX, sim.topY);
       ui.call(this.mode === 'zen' ? 'Missed' : e.hearts === 1 ? 'Last heart' : 'Missed', 'miss', at.x, at.y + 64);
+    } else if (e.type === 'rescue') {
+      if (!play) return;
+      const at = view.project(sim.topX, sim.topY);
+      ui.call(`Saved it +${e.coins}`, 'perfect hot', at.x, at.y + 64);
+      audio.fanfare();
+      this.haptic(60);
     } else if (e.type === 'weld') {
       const n = Math.min(12, e.to - Math.max(0, e.from) + 1);
       for (let i = 0; i < n; i++) { const b = sim.blocks[e.to - i]; this.later(i * 0.045, () => view.fx.weld(b.x, b.y, sim.w)); }
@@ -203,12 +209,13 @@ class Game {
 
   // One idea at a time, each shown when it matters.
   teach(e) {
-    const seen = this.save.seen, n = this.sim.blocks.length;
+    const { ui, sim } = this, seen = this.save.seen, n = sim.blocks.length;
+    if (e.combo === 2 && !seen.weld) { seen.weld = true; ui.tip(`${sim.o.weldAt} Perfects in a row weld the tower solid`); this.later(4, () => ui.tip('')); }
     if (this.lesson === null) return;
     this.lesson = n;
-    const say = { 1: 'Line the laser up with the middle', 3: 'A Perfect locks the floor flush', 5: 'Drop on the high side to straighten a lean' }[n];
+    const say = { 1: 'Line the laser up with the middle', 3: 'A Perfect locks the floor flush' }[n];
     if (say) this.ui.tip(say);
-    if (n === 2 || n === 4 || n === 7) this.ui.tip('');
+    if (n === 2 || n === 4 || n === 7) ui.tip('');
     if (n >= 3 && !seen.drop) { seen.drop = true; this.store(); }
     if (n >= 7) this.lesson = null;
   }
@@ -475,6 +482,7 @@ class Game {
       ui.tickHud(sim, { mode: this.mode, challenge: this.challenge, best: this.best });
       audio.setWind(Math.abs(sim.gust) * 1.6);
       audio.strain(1 - sim.margin);
+      if (sim.margin < 0.6 && !this.save.seen.gauge && !this.save.seen.brace) { this.save.seen.gauge = true; ui.tip('The bubble shows the lean. Drop a little to the other side to level it.'); this.later(6, () => ui.tip('')); }
       if (sim.margin < 0.25 && sim.braces && !this.save.seen.brace) { this.save.seen.brace = true; ui.tip('About to tip. Tap Brace to hold it still.'); this.later(4, () => ui.tip('')); }
     }
     audio.band = view.lookBand = bandAt(sim.metres);

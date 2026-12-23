@@ -100,3 +100,23 @@ test('every challenge can be won, and with all three stars', () => {
     assert.equal(best, 7, c.name);
   }
 });
+
+test('pulling a tower back from the edge pays once each time', () => {
+  const sim = new Sim(calm);
+  for (let i = 0; i < 9 && !sim.close; i++) place(sim, i ? 0.17 : 0);
+  assert.equal(sim.close, true);
+  const coins = sim.coins;
+  sim.weldAll();
+  for (let i = 0; i < 1 / STEP; i++) sim.step();
+  assert.equal(sim.drain().filter(e => e.type === 'rescue').length, 1);
+  assert.equal(sim.coins, coins + 10);
+});
+
+test('a floor dropped against the lean levels the tower and keeps the streak', () => {
+  const lean = off => { const sim = new Sim(calm); for (let i = 0; i < 4; i++) place(sim, i ? 0.13 : 0); sim.combo = 2; const pull = sim.pull; const [e] = place(sim, off).filter(x => x.type === 'land'); for (let i = 0; i < 1 / STEP; i++) sim.step(); return { grade: e.grade, combo: sim.combo, moved: Math.abs(sim.pull) - Math.abs(pull) }; };
+  const against = lean(-0.15), along = lean(0.15);
+  assert.deepEqual([against.grade, against.combo], ['steady', 2]);
+  assert.notEqual(along.grade, 'steady');
+  assert.equal(along.combo, 0);
+  assert.ok(against.moved < 0 && along.moved > 0);
+});

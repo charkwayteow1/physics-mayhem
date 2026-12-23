@@ -22,7 +22,7 @@ async function fits(name, [width, height, insets]) {
   await ev(() => { game.resume(); game.state = 'offer'; game.ui.offer({ metres: 1288, cost: 240, canPay: true, ad: true }); });
   await check('offer');
   // The fullest results screen there can be.
-  await ev(() => { game.state = 'results'; game.result = { seen: true, mode: 'endless', metres: 1288, floors: 352, perfects: 231, combo: 112, best: 1132, isBest: true, stars: 0, newStars: 0, coins: 2245, streak: { n: 12, pay: 120 }, missions: [{ id: 'combo', goal: 7, pay: 220 }], trophies: [{ pay: 100 }, { pay: 100 }], metresBefore: 90000, metresAfter: 91288 }; game.ui.results(game.result, { canDouble: true }); });
+  await ev(() => { game.state = 'results'; game.result = { seen: true, mode: 'endless', metres: 1288, floors: 352, perfects: 231, combo: 112, best: 1132, isBest: true, stars: 0, newStars: 0, coins: 2245, streak: { n: 12, pay: 120 }, missions: [{ id: 'combo', goal: 7, pay: 220 }], trophies: [{ pay: 100 }, { pay: 100 }], metresBefore: 90000, metresAfter: 91288, next: { id: 'glass', cost: 1400 } }; game.ui.results(game.result, { canDouble: true }); });
   await page.waitForTimeout(300);
   await check('results');
   assert.deepEqual(t.errors, []);

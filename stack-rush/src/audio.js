@@ -118,6 +118,7 @@ export class Audio {
     this.tone(hz(n + 7), 0.6, { gain: 0.09, at: 0.06, wet: 0.7 });
   }
 
+  steady() { if (this.on) { this.tone(294, 0.3, { type: 'triangle', gain: 0.2, to: 330, wet: 0.4 }); this.tone(440, 0.45, { type: 'triangle', gain: 0.16, at: 0.09, wet: 0.5 }); } }
   weld() {
     if (!this.on) return;
     this.hiss(0.9, { freq: 5200, type: 'highpass', gain: 0.16, attack: 0.02 });

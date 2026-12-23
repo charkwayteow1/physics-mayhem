@@ -16,6 +16,9 @@ const CABLE = 5.2;
 const PERFECT = 0.07; // of the floor's width
 const EDGE = 0.46;
 const FLEX_FLOORS = 14; // floors further down have set hard
+const RESCUE_COINS = 10;
+const SETTLE = 0.2; // share of its offset each floor gives back
+const LEANING = 0.2; // of half a floor: how far over the weight sits before a counterweight helps
 const TAU = Math.PI * 2;
 
 export const DEFAULTS = {
@@ -53,6 +56,8 @@ export class Sim {
     this.omega = 0;
     this.margin = 1; // 1 balanced, 0 about to topple
     this.tilting = 0;
+    this.close = false; // it nearly fell, and is not safe yet
+    this.rescues = 0;
     this.hearts = this.o.hearts;
     this.braces = this.o.braces;
     this.brace = 0;
@@ -274,6 +279,7 @@ export class Sim {
     this.sliding = this.sliding?.filter(b => b.slide > 0);
     this.solve();
     if (this.checkBalance(dt)) return;
+    this.watchRescue();
 
     this.hookX += (this.hookGoal - this.hookX) * dt * 2.5;
     const b = this.block;
@@ -289,6 +295,18 @@ export class Sim {
       if (b.state === 'arriving' && b.t >= 0.42) b.state = 'hanging';
       b.phase += (TAU / this.period) * dt;
       this.placeHanging();
+    }
+  }
+
+  // Pays for pulling a tower back from the edge. It has to stand safely again first.
+  watchRescue() {
+    if (this.o.zen) return;
+    if (this.margin < 0.18) this.close = true;
+    else if (this.close && this.margin > 0.45) {
+      this.close = false;
+      this.rescues++;
+      this.coins += RESCUE_COINS;
+      this.emit('rescue', { coins: RESCUE_COINS });
     }
   }
 
@@ -312,7 +330,7 @@ export class Sim {
     const perfect = off <= PERFECT * (mat.zone || 1);
     // Friction in the first instant pulls a near-perfect floor flush.
     const placed = this.addBlock(b.mat, perfect ? 0 : dx);
-    let coins = 1, heart = false, welded = false;
+    let coins = 1, heart = false, welded = false, steady = false;
     if (perfect) {
       this.combo++;
       this.perfects++;
@@ -324,8 +342,9 @@ export class Sim {
       if (mat.heals && this.hearts < MAX_HEARTS) { this.hearts++; heart = true; }
       welded = this.combo % this.o.weldAt === 0;
     } else {
-      this.combo = 0;
-      this.omega += (dx / this.w) * mat.m * 0.34;
+      steady = !first && Math.abs(this.pull) > LEANING && dx * this.pull < 0 && off < 0.36;
+      if (steady) this.steady(); else this.combo = 0;
+      this.omega += (dx / this.w) * mat.m * (steady ? 0.12 : 0.34);
       if (mat.slides) {
         placed.dir = Math.sign(dx) || 1;
         placed.slide = Math.min(0.4, Math.max(0, this.w * 0.4 - Math.abs(dx)));
@@ -335,10 +354,26 @@ export class Sim {
     if (mat.calm) { this.theta *= 0.1; this.omega = 0; this.calm = 5; } else if (this.calm > 0) this.calm--;
     this.coins += coins;
     this.solve();
-    const grade = perfect ? 'perfect' : off < 0.2 ? 'good' : 'loose';
+    const grade = perfect ? 'perfect' : steady ? 'steady' : off < 0.2 ? 'good' : 'loose';
     this.emit('land', { grade, dx, off, block: placed, coins, heart, combo: this.combo, speed: b.v });
     if (welded) this.weldAll();
     else if (this.blocks.length - 1 - this.weld > FLEX_FLOORS) this.setHard(this.blocks.length - 1 - FLEX_FLOORS);
+  }
+
+  // A floor dropped on the high side works as a counterweight: the loose floors settle back towards
+  // the middle, and a row of Perfects isn't lost.
+  steady() {
+    this.theta *= 0.7;
+    this.omega *= 0.4;
+    this.coins += 2;
+    this.sliding ||= [];
+    for (let i = Math.max(1, this.weld + 1); i < this.blocks.length - 1; i++) {
+      const b = this.blocks[i];
+      if (b.slide > 0 || b.off * this.pull <= 0) continue;
+      b.dir = -Math.sign(b.off);
+      b.slide = Math.abs(b.off) * SETTLE;
+      this.sliding.push(b);
+    }
   }
 
   miss(b, dx, mat) {
@@ -365,6 +400,7 @@ export class Sim {
     this.over = false;
     this.hearts = Math.max(2, this.hearts);
     this.tilting = 0;
+    this.close = false;
     this.combo = 0;
     this.theta = this.omega = 0;
     this.sliding = [];

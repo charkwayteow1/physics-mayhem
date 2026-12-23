@@ -83,7 +83,9 @@ export function runOptions(s, mode, { challenge = null, day = today(), seed = (M
   if (mode === 'daily') return dailyOptions(day);
   const loadout = cleanLoadout(s.loadout, OWNABLE);
   if (mode === 'zen') return { seed, loadout, zen: true, braces: 0, wind: 0 };
-  return { seed, loadout, braceTime: 3 + upgrade(s, 'brace') * 0.5, braces: 1 + upgrade(s, 'spare'), weldAt: 5 - upgrade(s, 'weld') };
+  // The crane starts slower and reaches full speed by the fifth run.
+  const swing = Math.min(1, 0.8 + s.stats.runs * 0.05);
+  return { seed, loadout, swing, braceTime: 3 + upgrade(s, 'brace') * 0.5, braces: 1 + upgrade(s, 'spare'), weldAt: 5 - upgrade(s, 'weld') };
 }
 
 // The same tower for everyone on a given day, whatever they own.
@@ -149,6 +151,7 @@ export function finishRun(s, sim, mode, { challenge = null, day = today() } = {}
   }
   r.trophies = takeTrophies(s);
   r.chest = chestsReady(s) > 0;
+  r.next = nextFloor(s);
   return r;
 }
 
@@ -166,6 +169,12 @@ function spend(s, cost) {
   if (s.coins < cost) return false;
   s.coins -= cost;
   return true;
+}
+
+// The cheapest floor the player doesn't have yet: something to look forward to after every run.
+export function nextFloor(s) {
+  const id = OWNABLE.filter(k => !s.floors.includes(k)).sort((a, b) => MATERIALS[a].cost - MATERIALS[b].cost)[0];
+  return id ? { id, cost: MATERIALS[id].cost } : null;
 }
 
 export function buyFloor(s, id) {

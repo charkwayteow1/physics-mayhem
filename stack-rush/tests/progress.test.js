@@ -118,3 +118,13 @@ test('stars are kept and paid once, and nine open a chest', () => {
   assert.ok(prog.openChest(s) >= 250);
   assert.equal(prog.openChest(s), 0);
 });
+
+test('the crane starts gently for new players and the next floor is always the cheapest', () => {
+  const s = fresh(), swing = () => prog.runOptions(s, 'endless').swing;
+  assert.equal(swing(), 0.8);
+  s.stats.runs = 40;
+  assert.equal(swing(), 1);
+  assert.equal(prog.nextFloor(s).id, 'timber');
+  s.floors.push('timber');
+  assert.equal(prog.nextFloor(s).id, 'brick');
+});

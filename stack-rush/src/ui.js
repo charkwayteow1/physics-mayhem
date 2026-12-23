@@ -264,10 +264,11 @@ export class UI {
         <div class="call" id="call"></div>
         <div class="banner" id="banner"></div>
         <p class="tip" id="tip"></p>
+        <div class="pips weld" id="weld" aria-hidden="true"></div>
         <div class="gauge" id="gauge" aria-hidden="true"><i></i><u></u><u></u></div>
         <button class="hit braceb" data-do="none" id="brace"><span>${icon('brace')}<em></em></span><small>Brace</small></button>
       </div>`, `on-hud ${mode}`);
-    this.el = Object.fromEntries(['metres', 'lives', 'sub', 'goal', 'call', 'banner', 'tip', 'gauge', 'brace'].map(k => [k, this.$(`#${k}`)]));
+    this.el = Object.fromEntries(['metres', 'lives', 'sub', 'goal', 'call', 'banner', 'tip', 'gauge', 'brace', 'weld'].map(k => [k, this.$(`#${k}`)]));
     this.el.bubble = this.el.gauge.querySelector('i');
     this.el.goalBar = this.$('.goal .bar i');
     this.shown = {};
@@ -279,6 +280,10 @@ export class UI {
     if (!e?.metres?.isConnected) return;
     once('m', sim.metres, v => { e.metres.textContent = num(v); if (was.ready) bump(e.metres, 1.18); });
     once('h', mode === 'zen' ? -1 : sim.hearts, v => { e.lives.innerHTML = v < 0 ? '' : [0, 1, 2].slice(0, sim.o.hearts).map(i => `<b class="${i < v ? 'on' : ''}">${icon('heart')}</b>`).join(''); });
+    if (was.hearts > sim.hearts && mode !== 'zen') { const lost = e.lives.children[sim.hearts]; lost?.animate([{ transform: 'scale(1.9)', color: '#ff4a31' }, { transform: 'scale(1.5) rotate(-14deg)', color: '#ff4a31', offset: 0.4 }, { transform: 'none' }], 520); }
+    was.hearts = sim.hearts;
+    // Perfects in a row, on the way to a weld.
+    once('w', sim.combo && sim.combo % sim.o.weldAt === 0 ? sim.o.weldAt : sim.combo % sim.o.weldAt, v => { e.weld.innerHTML = '<i></i>'.repeat(sim.o.weldAt); [...e.weld.children].forEach((p, i) => p.classList.toggle('on', i < v)); if (v) bump(e.weld.children[v - 1], 1.9); });
     if (challenge) {
       const n = sim.blocks.length - (sim.o.start || 0);
       once('g', n, v => { e.goal.textContent = `${Math.min(v, challenge.floors)} of ${challenge.floors} floors`; e.goalBar.style.transform = `scaleX(${Math.min(1, v / challenge.floors)})`; });
@@ -334,6 +339,13 @@ export class UI {
       <button class="plain" data-do="noThanks">No thanks</button></div></section>`, 'on-panel');
   }
 
+  // The next floor to save up for, on the results screen.
+  nextUp(next, coins) {
+    if (!next || perks.floors) return '';
+    const have = Math.max(0, Math.min(coins, next.cost)), can = have >= next.cost;
+    return `<button class="nextup ${can ? 'can' : ''}" data-do="shop:floors">${pic(next.id)}<span class="t"><b>${can ? `Unlock ${MATERIALS[next.id].name}` : `Next: ${MATERIALS[next.id].name}`}</b>${bar(have / next.cost)}</span><span class="state">${can ? icon('right') : `${num(have)} / ${num(next.cost)}`}</span></button>`;
+  }
+
   // --- results: everything adds up from zero, one thing after another. A tap skips ahead.
 
   async results(r, { challenge, canDouble, freeDouble } = {}) {
@@ -357,6 +369,7 @@ export class UI {
       <div class="stats"><span><b data-n="${r.floors}">0</b><small>Floors</small></span><span><b data-n="${r.perfects}">0</b><small>Perfects</small></span><span><b data-n="${r.combo}">0</b><small>Best streak</small></span></div>
       <p class="earn" id="earn">${icon('coin')}<b>+0</b></p>
       <div class="rankline" id="rank"><span><b>${RANKS[rank][1]}</b><small></small></span>${bar(0)}</div>
+      ${this.nextUp(r.next, s.coins - r.coins)}
       <div class="extras" id="extras"></div>
       <div class="acts" id="acts">${canDouble ? `<button class="big gold" data-do="double">${freeDouble ? '' : icon('video')}Double your coins</button>` : ''}
       <button class="go" data-do="${main[0]}">${main[1]}</button>
@@ -388,6 +401,12 @@ export class UI {
     last = -1;
     if (!await rv.run(550, count(earn, r.coins, '+'))) return;
     if (!quiet) { bump(this.$('#earn'), 1.2); burst(earn, 14, 70); audio.coin(); this.game.haptic(25); }
+    const up = this.$('.nextup');
+    if (up) {
+      const from = up.querySelector('.bar i').style.transform;
+      up.outerHTML = this.nextUp(r.next, s.coins);
+      if (!quiet) { const i = this.$('.nextup .bar i'); i.animate([{ transform: from }, { transform: i.style.transform }], { duration: 450, easing: 'ease-out' }); if (this.$('.nextup.can')) burst(this.$('.nextup'), 10, 80); if (!await rv.run(300)) return; }
+    }
 
     // The bar fills from where the last run left it, through a promotion if there was one.
     const line = this.$('#rank'), fill = line.querySelector('.bar i'), label = line.querySelector('small'), name = line.querySelector('b');

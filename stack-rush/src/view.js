@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from './sky.js';
 import { World } from './world.js';
+import { Birds } from './birds.js';
 import { Crane } from './crane.js';
 import { Floors, night } from './floors.js';
 import { Fx } from './fx.js';
@@ -46,6 +47,7 @@ export class View {
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.5, 900);
     this.sky = new Sky(this.scene, this.renderer, textures.photos);
     this.world = new World(this.scene, this.sky, textures);
+    this.birds = new Birds(this.scene, this.world.shared);
     this.crane = new Crane(this.scene);
     this.floors = new Floors(this.scene, textures.sets);
     this.fx = new Fx(this.scene);
@@ -155,6 +157,7 @@ export class View {
     night.value = this.sky.look.night;
     this.moveCamera(sim, dt, menu);
     this.world.update(this.cam.y, metres, this.camera);
+    this.birds.update(this.cam.y, metres);
     this.world.barge.rotation.z = sim.root().a;
     this.world.barge.position.x = sim.root().x;
     this.sky.follow(this.cam.y, this.camera, this.time);
@@ -212,7 +215,7 @@ export class View {
 
   // Prepare every shader once, so nothing stutters the first time it appears.
   async warm() {
-    const shown = [this.world.clouds, this.world.earth, this.world.harbour, this.fx.ring, this.fx.beam, this.fx.line, this.fx.shadow, this.fx.shards, this.fx.dust.mesh, this.fx.sparks.mesh];
+    const shown = [this.birds.mesh, this.world.clouds, this.world.earth, this.world.harbour, this.fx.ring, this.fx.beam, this.fx.line, this.fx.shadow, this.fx.shards, this.fx.dust.mesh, this.fx.sparks.mesh];
     const was = shown.map(o => o.visible);
     shown.forEach(o => { o.visible = true; });
     this.scene.traverse(o => { if (o.isInstancedMesh && !o.visible) { o.visible = true; o.userData.warm = true; } });
