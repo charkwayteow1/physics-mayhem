@@ -101,4 +101,14 @@ export const CANNON_SKINS = [
   { id: 'gold', name: 'Gilded', desc: 'Get 3 stars on 15 levels.', swatch: 'radial-gradient(circle at 35% 30%, #fff2b0, #e0a826 45%, #7a5208 80%)', need: s => [Math.min(threeStars(s), 15), 15] },
   { id: 'magma', name: 'Magma', desc: 'Unlock 20 trophies.', swatch: 'radial-gradient(circle at 50% 50%, #ffb347, #ff4a10 30%, #2a1a14 60%)', need: s => [Math.min(Object.keys(s.achievements || {}).length, 20), 20] },
 ];
+// Cosmetic shot trails, bought with coins. Shown on ordinary shots (specials keep their own effects).
+export const TRAILS = [
+  { id: 'none', name: 'Puff', desc: 'A faint wisp of air. Free.', cost: 0, swatch: 'radial-gradient(circle, #e8e8e8, #8a8a8a 70%)' },
+  { id: 'contrail', name: 'Contrail', desc: 'A long white vapour line.', cost: 800, swatch: 'linear-gradient(90deg, #fff0, #fff 60%, #dfe6ee)' },
+  { id: 'ember', name: 'Embers', desc: 'Sparks and glowing cinders.', cost: 1800, swatch: 'radial-gradient(circle, #ffe08a, #ff6a1a 55%, #5a1a08)' },
+  { id: 'neon', name: 'Neon', desc: 'An electric cyan streak.', cost: 3000, swatch: 'radial-gradient(circle, #e8ffff, #29e0ff 50%, #0a2a60)' },
+  { id: 'rainbow', name: 'Rainbow', desc: 'Every colour, all the way to impact.', cost: 5000, swatch: 'conic-gradient(#ff4d4d, #ffb84d, #fff04d, #5dff6a, #4dd2ff, #8a5dff, #ff4dd8, #ff4d4d)' },
+  { id: 'gold', name: 'Gold Dust', desc: 'Show off. Glittering gold sparkle.', cost: 9000, swatch: 'radial-gradient(circle at 35% 30%, #fff6c8, #ffc928 45%, #7a5208)' },
+];
+
 export const skinUnlocked = (s, k) => { const [a, b] = k.need(s); return a >= b; };

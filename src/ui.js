@@ -1,6 +1,6 @@
 // DOM user interface: menus, HUD, result screens, shop.
 import * as THREE from 'three';
-import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked } from './data.js';
+import { PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, totalStars, CHEST_STARS, CANNON_SKINS, skinUnlocked, TRAILS } from './data.js';
 import { THEMES } from './environment.js';
 import { SANDBOX_KINDS, MODIFIERS } from './level.js';
 import { ensureMissions, missionText, claimableCount } from './missions.js';
@@ -358,6 +358,7 @@ export class UI {
       case 'back': data.back === 'result' ? this.showResult(this.lastResult) : data.back === 'pause' ? this.showPause() : this.showMenu(); break;
       case 'buy-up': if (g.buyUpgrade(data.id)) this.showShop('upgrades', data.back); else this.toast('Not enough coins'); break;
       case 'skin': if (CANNON_SKINS.find(k => k.id === data.id && skinUnlocked(this.save, k))) { this.save.cannonSkin = data.id; writeSave(this.save); g.setCannonSkin(data.id); this.showShop('cannons', data.back); } break;
+      case 'trail': if (g.buyTrail(data.id)) { this.showShop('cannons', data.back); g.audio.coin(); } else this.toast('Not enough coins'); break;
       case 'buy-proj': if (g.buyProjectile(data.id)) { this.showShop('arsenal', data.back); this.toast(`Unlocked ${PROJECTILES.find(p => p.id === data.id).name}!`, 'good'); } else this.toast('Not enough coins'); break;
       case 'toggle': {
         const s = this.save.settings;
@@ -423,6 +424,7 @@ export class UI {
         <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
         <div>🗼 <b>New structures</b>: water towers, obelisks, clock towers and barrel stacks.</div>
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
+        <div>🌈 <b>Shot trails</b>: buy contrails, embers, neon, rainbow and gold dust in Shop › Style.</div>
         <div>🎯 <b>One Shot mode</b>: one cannonball per round. Clear it and the next one gets harder. How long can your streak go?</div>
         <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
         <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
@@ -900,6 +902,14 @@ export class UI {
         return `<div class="shop-item ${open ? '' : 'dim'}">
           <div class="si-icon"><i class="swatch" style="background:${k.swatch}"></i></div>
           <div class="si-body"><b>${k.name}</b><small>${k.desc}</small>${open ? '' : `<div class="skin-bar"><div style="width:${Math.round(have / want * 100)}%"></div></div>`}</div>${btn}</div>`;
+      }).join('') + '<div class="shop-sub">Shot trails</div>' + TRAILS.map(t => {
+        const owned = t.cost === 0 || s.trails?.[t.id];
+        const on = (s.trail || 'none') === t.id;
+        const btn = on ? '<button class="btn buy maxed" disabled>EQUIPPED</button>'
+          : owned ? `<button class="btn buy can" data-act="trail" data-id="${t.id}" data-back="${back}">Equip</button>`
+            : `<button class="btn buy ${s.coins >= t.cost ? 'can' : ''}" data-act="trail" data-id="${t.id}" data-back="${back}">${fmt(t.cost)} 🪙</button>`;
+        return `<div class="shop-item"><div class="si-icon"><i class="swatch" style="background:${t.swatch}"></i></div>
+          <div class="si-body"><b>${t.name}</b><small>${t.desc}</small></div>${btn}</div>`;
       }).join('');
     } else {
       body = PROJECTILES.map(p => {
@@ -920,7 +930,7 @@ export class UI {
       <div class="tabs">
         <button class="tab ${tab === 'upgrades' ? 'on' : ''}" data-act="shop" data-tab="upgrades" data-back="${back}">Upgrades</button>
         <button class="tab ${tab === 'arsenal' ? 'on' : ''}" data-act="shop" data-tab="arsenal" data-back="${back}">Arsenal</button>
-        <button class="tab ${tab === 'cannons' ? 'on' : ''}" data-act="shop" data-tab="cannons" data-back="${back}">Cannons${this.newSkins().length ? ' •' : ''}</button>
+        <button class="tab ${tab === 'cannons' ? 'on' : ''}" data-act="shop" data-tab="cannons" data-back="${back}">Style${this.newSkins().length ? ' •' : ''}</button>
       </div>
       <div class="shop-list">${body}</div>
       <button class="btn ghost" data-act="back" data-back="${back}">Back</button>

@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS } from './data.js';
+import { MATERIALS, PROJECTILES, UPGRADES, ACHIEVEMENTS, upgradeCost, CHEST_STARS, TRAILS } from './data.js';
 import { generateLevel, ONE_SHOT_KINDS } from './level.js';
 import { hashString } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
@@ -2321,7 +2321,7 @@ export class Game {
       else if (p.type.id === 'singularity') this.particles.trail(p.mesh.position, 'void');
       else if (p.type.id === 'antigrav') this.particles.trail(p.mesh.position, 'plasma');
       else if (p.type.id === 'bomb' && Math.random() < 0.7) this.particles.emit('fire', { x: t.x, y: t.y + p.r, z: t.z, vy: 1, size: 0.25, grow: -0.5, life: 0.25, r: 1, g: 0.8, b: 0.3, r2: 1, g2: 0.3, b2: 0, fadeIn: 0.01 });
-      else if (!p.impacted && Math.random() < 0.6) this.particles.trail(p.mesh.position, 'air');
+      else if (!p.impacted && (this.save.trail && this.save.trail !== 'none' ? true : Math.random() < 0.6)) this.particles.cosmetic(p.mesh.position, this.save.trail || 'none', this.time);
     }
     for (const s of this.singularities) {
       const k = s.t / s.dur;
@@ -2652,6 +2652,21 @@ export class Game {
     this.checkAchievements();
     writeSave(this.save);
     this.audio.coin();
+    return true;
+  }
+
+  buyTrail(id) {
+    const t = TRAILS.find(x => x.id === id);
+    const s = this.save;
+    s.trails = s.trails || { none: true };
+    if (!t) return false;
+    if (!s.trails[id]) {
+      if (s.coins < t.cost) return false;
+      s.coins -= t.cost;
+      s.trails[id] = true;
+    }
+    s.trail = id;
+    writeSave(s);
     return true;
   }
 

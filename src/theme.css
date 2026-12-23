@@ -202,3 +202,4 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 .hud.frenzy .combo small::after { content: ' · x2 MAYHEM'; color: #ffb020; }
 .star-nudge { text-align: center; font-size: 13px; color: #c9c6bd; margin: -4px 0 8px; letter-spacing: .02em; }
 .star-nudge.close { color: var(--accent); font-weight: 700; }
+.shop-sub { font: 700 13px/1 "Barlow Condensed", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 2px 6px; }

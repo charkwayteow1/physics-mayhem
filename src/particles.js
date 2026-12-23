@@ -233,6 +233,27 @@ export class Particles {
     }
   }
 
+  // Cosmetic trail behind an ordinary shot. `t` is elapsed time (drives the rainbow hue).
+  cosmetic(p, id, t) {
+    const j = () => (Math.random() - 0.5) * 0.3;
+    if (id === 'contrail') {
+      this.emit('smoke', { x: p.x, y: p.y, z: p.z, size: 0.45, grow: 2.2, life: 2.2, alpha: 0.45, r: 1, g: 1, b: 1, drag: 2, fadeIn: 0.03 });
+    } else if (id === 'ember') {
+      this.emit('fire', { x: p.x, y: p.y, z: p.z, vx: j() * 6, vy: j() * 6 + 0.5, vz: j() * 6, size: 0.22, grow: -0.6, life: 0.5, r: 1, g: 0.85, b: 0.4, r2: 1, g2: 0.25, b2: 0, drag: 1.5, lift: -4, fadeIn: 0.01 });
+      if (Math.random() < 0.5) this.emit('smoke', { x: p.x, y: p.y, z: p.z, size: 0.4, grow: 1.5, life: 0.9, alpha: 0.3, r: 0.2, g: 0.18, b: 0.16, fadeIn: 0.05 });
+    } else if (id === 'neon') {
+      this.emit('fire', { x: p.x, y: p.y, z: p.z, size: 0.55, grow: -0.7, life: 0.45, r: 0.6, g: 1, b: 1, r2: 0.05, g2: 0.5, b2: 1, fadeIn: 0.01 });
+    } else if (id === 'rainbow') {
+      const h = (t * 4) % 1, k = h * 6, f = k - Math.floor(k), i = Math.floor(k) % 6;
+      const c = [[1, f, 0], [1 - f, 1, 0], [0, 1, f], [0, 1 - f, 1], [f, 0, 1], [1, 0, 1 - f]][i];
+      this.emit('fire', { x: p.x, y: p.y, z: p.z, size: 0.6, grow: -0.3, life: 0.7, r: c[0], g: c[1], b: c[2], r2: c[0] * 0.6, g2: c[1] * 0.6, b2: c[2] * 0.6, drag: 1, fadeIn: 0.01 });
+    } else if (id === 'gold') {
+      for (let n = 0; n < 2; n++) this.emit('fire', { x: p.x + j(), y: p.y + j(), z: p.z + j(), vx: j() * 3, vy: j() * 3, vz: j() * 3, size: 0.16 + Math.random() * 0.12, grow: -0.8, life: 0.6 + Math.random() * 0.4, r: 1, g: 0.95, b: 0.6, r2: 1, g2: 0.7, b2: 0.1, drag: 2, lift: -2, fadeIn: 0.01 });
+    } else {
+      this.trail(p, 'air');
+    }
+  }
+
   update(dt) {
     for (const L of [this.smoke, this.fire]) {
       let n = 0;

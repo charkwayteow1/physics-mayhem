@@ -22,6 +22,8 @@ function defaults() {
     chest: { stars: 0, ready: 0, opened: 0 },
     supply: { next: 0 },
     cannonSkin: 'iron',
+    trail: 'none',
+    trails: { none: true },
     skinsSeen: ['iron'],
     settings: { sound: true, music: true, quality: 'auto', shake: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), sensitivity: 1 },
     seenTutorial: false,
