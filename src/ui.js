@@ -695,6 +695,16 @@ export class UI {
     setTimeout(() => layer.remove(), 4500);
   }
 
+  // "So close" line under the stars: how far the next star was, to tempt a replay.
+  starNudge(r) {
+    const th = this.game.levelData?.stars;
+    if (!r.passed || r.daily || !th || r.stars >= 3) return '';
+    const need = th[r.stars];
+    const short = Math.max(1, Math.ceil((need - r.pct) * 100));
+    const ord = ['1st', '2nd', '3rd'][r.stars];
+    return `<div class="star-nudge ${short <= 8 ? 'close' : ''}">${ord} star at ${Math.round(need * 100)}%: ${short <= 8 ? `only ${short}% short!` : `${short}% to go`}</div>`;
+  }
+
   showResult(r) {
     this.lastResult = r;
     // Build the share card now so tapping Share can call navigator.share straight away.
@@ -710,6 +720,7 @@ export class UI {
     this.openModal(`
       <h2 class="${r.passed ? 'win' : 'lose'}">${r.daily ? 'DAILY COMPLETE' : r.passed ? (r.boss ? 'FORTRESS DESTROYED!' : 'LEVEL CLEARED!') : 'NOT QUITE…'}</h2>
       <div class="stars">${starsHtml}</div>
+      ${this.starNudge(r)}
       ${this.momentHtml()}
       <div class="result-rows">
         <div><span>Knocked off</span><b>${Math.floor(r.pct * 100)}%</b></div>
