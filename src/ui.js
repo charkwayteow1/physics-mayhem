@@ -501,7 +501,7 @@ export class UI {
     x.font = '800 20px Inter, system-ui, sans-serif';
     x.textAlign = 'right';
     x.fillStyle = '#fff';
-    const right = r.rampage ? `Wave ${r.wave} · ${fmt(r.score)}` : `${r.daily ? 'Daily' : `Level ${this.game.levelNum}`} · ${r.stars ? '★'.repeat(r.stars) + ' ' : ''}${fmt(r.finalScore)}`;
+    const right = r.rampage ? `Wave ${r.wave} · ${fmt(r.score)}` : r.oneshot ? `One Shot · streak ${r.streak}` : `${r.daily ? 'Daily' : `Level ${this.game.levelNum}`} · ${r.stars ? '★'.repeat(r.stars) + ' ' : ''}${fmt(r.finalScore)}`;
     x.fillText(right, w - 16, y);
     return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9));
   }
@@ -510,16 +510,25 @@ export class UI {
     const r = this.lastResult;
     if (!r) return;
     const url = location.href.split('#')[0];
+    // Daily results share as a compact, spoiler-free emoji card (like a word-game grid).
+    const dailyCard = () => {
+      const pct = Math.floor(r.pct * 100), n = Math.round(r.pct * 10);
+      const bar = '🟧'.repeat(n) + '⬛'.repeat(10 - n);
+      const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      return `Physics Mayhem Daily · ${day}\n${'⭐'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ${pct}% destroyed\n${bar}\n💥 ${fmt(r.finalScore)} · combo x${r.bestCombo}\nCan you beat it?`;
+    };
     const text = r.rampage
       ? `I reached wave ${r.wave} in Physics Mayhem Rampage with ${fmt(r.score)} points. Can you beat it?`
+      : r.oneshot
+        ? `🎯 ${r.streak} round${r.streak === 1 ? '' : 's'} in a row in Physics Mayhem One Shot, one cannonball each. Can you beat my streak?`
       : r.daily
-        ? `I scored ${fmt(r.finalScore)} on today's Physics Mayhem daily challenge (${Math.floor(r.pct * 100)}% destroyed). Can you beat it?`
+        ? dailyCard()
         : `I knocked ${Math.floor(r.pct * 100)}% of Level ${this.game.levelNum} off the sky in Physics Mayhem ${'⭐'.repeat(r.stars)} ${fmt(r.finalScore)} points.`;
     try {
       const blob = navigator.canShare ? await this.cardBlob : null;
       const files = blob ? [new File([blob], 'physics-mayhem.jpg', { type: 'image/jpeg' })] : null;
       if (files && navigator.canShare({ files })) {
-        await navigator.share({ title: 'Physics Mayhem', text: `${text} ${url}`, files });
+        await navigator.share({ title: 'Physics Mayhem', text: `${text}\n${url}`, files });
         return;
       }
       if (navigator.share) {
@@ -530,7 +539,7 @@ export class UI {
       if (e?.name === 'AbortError') return;
     }
     try {
-      await navigator.clipboard.writeText(`${text} ${url}`);
+      await navigator.clipboard.writeText(`${text}\n${url}`);
       this.toast('Copied to clipboard. Paste it anywhere!', 'good');
     } catch (e) {
       this.toast('Sharing is not available here');
