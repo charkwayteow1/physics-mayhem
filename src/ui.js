@@ -333,6 +333,8 @@ export class UI {
       case 'share': this.share(); break;
       case 'chest': this.showChest(data.back); break;
       case 'supply': this.claimSupply(); break;
+      case 'spin-open': this.showSpin(); break;
+      case 'spin-go': this.spinWheel(); break;
       case 'photo': this.closeModal(); g.state = 'playing'; g.setPhoto(true); break;
       case 'rescue-yes': this.closeModal(); if (!g.buyRescue()) { g.state = 'playing'; g.finishLevel(); } break;
       case 'rescue-no': this.closeModal(); g.state = 'playing'; g.finishLevel(); break;
@@ -449,7 +451,7 @@ export class UI {
       <button class="btn primary huge" data-act="play" data-level="${s.level}">${s.level === 1 && !s.stats.shots ? 'PLAY' : 'CONTINUE · LEVEL ' + s.level}</button>
       ${this.missionStrip()}
       ${this.save.chest.ready ? `<button class="btn chest-btn pulse" data-act="chest" data-back="menu">🎁 Open star chest${this.save.chest.ready > 1 ? ` (${this.save.chest.ready})` : ''}</button>` : ''}
-      ${this.supplyStrip()}
+      <div class="reward-row">${this.spinStrip()}${this.supplyStrip()}</div>
       ${isHoliday() ? `<div class="holiday-strip">🎄 Holiday event until 6 January: gift balloons pay double coins. ${(s.stats.gifts || 0) >= 10 ? 'Candy Cane cannon unlocked!' : `Pop 10 for the Candy Cane cannon <b>${s.stats.gifts || 0}/10</b>`}</div>` : ''}
       <div class="menu-grid">
         <button class="btn" data-act="levels">🗺️ Levels</button>
@@ -559,9 +561,72 @@ export class UI {
     if (s.level < 2) return '';
     s.supply ??= { next: 0 };
     const left = s.supply.next - Date.now();
-    if (left <= 0) return `<button class="btn supply pulse" data-act="supply">📦 Supply drop ready · <b>+${fmt(this.supplyReward())} 🪙</b></button>`;
+    if (left <= 0) return `<button class="btn supply pulse" data-act="supply">📦 Supply <b>+${fmt(this.supplyReward())}</b></button>`;
     const mins = Math.ceil(left / 60000), h = Math.floor(mins / 60), m = mins % 60;
     return `<div class="supply-wait">📦 Next supply drop in ${h ? h + 'h ' : ''}${m}m</div>`;
+  }
+
+  // Daily prize wheel: one free spin a day once the player reaches level 2.
+  spinStrip() {
+    const s = this.save;
+    if (s.level < 2 || s.spin?.date === todayKey()) return '';
+    return `<button class="btn spin-strip pulse" data-act="spin-open">🎡 Free spin</button>`;
+  }
+
+  spinPrizes() {
+    const m = 1 + this.save.level * 0.03;
+    const c = n => Math.round((n * m) / 10) * 10;
+    // [label, coins, chest stars, weight]; order is clockwise from the top of the wheel.
+    return [[`${fmt(c(150))}`, c(150), 0, 22], [`${fmt(c(300))}`, c(300), 0, 18], ['+2 ★', 0, 2, 12], [`${fmt(c(500))}`, c(500), 0, 12],
+      [`${fmt(c(150))}`, c(150), 0, 18], [`${fmt(c(1000))}`, c(1000), 0, 8], [`${fmt(c(300))}`, c(300), 0, 8], ['JACKPOT', c(3000), 0, 2]];
+  }
+
+  showSpin() {
+    const P = this.spinPrizes();
+    const labels = P.map((p, i) => `<span style="transform:rotate(${i * 45 + 22.5}deg)"><b>${p[0]}</b>${p[2] ? '' : '<i>🪙</i>'}</span>`).join('');
+    this.openModal(`
+      <h2>Daily spin</h2>
+      <div class="wheel-wrap"><div class="wheel-pin"></div><div class="wheel">${labels}</div></div>
+      <div class="spin-msg">One free spin every day. Jackpot pays ${fmt(P[7][1])} coins.</div>
+      <button class="btn primary huge" data-act="spin-go">SPIN</button>
+      <button class="btn ghost" data-act="menu">Back</button>
+    `, 'spin');
+  }
+
+  spinWheel() {
+    const s = this.save;
+    if (s.spin?.date === todayKey() || this.spinning) return;
+    const P = this.spinPrizes();
+    let r = Math.random() * P.reduce((a, p) => a + p[3], 0), idx = 0;
+    while (r >= P[idx][3]) r -= P[idx++][3];
+    const prize = P[idx];
+    // Pay out and save first, so closing the page mid-spin still counts.
+    s.spin = { date: todayKey() };
+    s.coins += prize[1];
+    s.stats.coinsEarned += prize[1];
+    if (prize[2]) this.game.addChestStars(prize[2]);
+    writeSave(s);
+    this.spinning = true;
+    const root = this.modal;
+    const wheel = root.querySelector('.wheel');
+    const btn = root.querySelector('[data-act="spin-go"]');
+    btn.disabled = true;
+    root.querySelector('.btn.ghost')?.classList.add('hidden');
+    const turn = 360 * 6 + (360 - (idx * 45 + 22.5)) + (Math.random() - 0.5) * 30;
+    wheel.style.transform = `rotate(${turn}deg)`;
+    // Ticks that slow down with the wheel.
+    let t = 0;
+    const tick = () => { if (t > 4000 || this.modal !== root) return; this.game.audio.click(); const gap = 40 + 260 * Math.pow(t / 4000, 2); t += gap; setTimeout(tick, gap); };
+    tick();
+    setTimeout(() => {
+      this.spinning = false;
+      if (this.modal !== root) return;
+      const won = prize[2] ? `${prize[2]} chest stars` : `${fmt(prize[1])} coins`;
+      this.modal.querySelector('.spin-msg').innerHTML = `${idx === 7 ? '<b class="jackpot">JACKPOT!</b> ' : ''}You won <b>${won}</b>. Come back tomorrow for another spin.`;
+      btn.outerHTML = '<button class="btn primary huge" data-act="menu">Collect</button>';
+      this.game.audio.coin();
+      this.confetti(idx === 7 ? 120 : 40);
+    }, 4300);
   }
 
   claimSupply() {
