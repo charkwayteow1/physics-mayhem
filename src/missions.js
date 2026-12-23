@@ -12,6 +12,8 @@ const TEMPLATES = [
   { type: 'levels', text: n => `Clear ${n} levels`, amounts: [2, 4, 6], reward: 1 },
   { type: 'collapse', text: n => `Trigger ${n} collapses`, amounts: [2, 4, 7], reward: 1.2 },
   { type: 'special', text: n => `Fire ${n} special weapons`, amounts: [4, 8, 12], reward: 0.9 },
+  { type: 'streak', text: n => `Reach a One Shot streak of ${n}`, amounts: [2, 4, 6], reward: 1.3, max: true, needs: s => s.level >= 4 },
+  { type: 'mayhem', text: n => `Trigger MAYHEM mode ${n} time${n > 1 ? 's' : ''}`, amounts: [1, 2, 3], reward: 1.2 },
   { type: 'wave', text: n => `Reach Rampage wave ${n}`, amounts: [3, 4, 6], reward: 1.3, max: true, needs: s => s.level >= 5 },
 ];
 

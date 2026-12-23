@@ -1824,6 +1824,7 @@ export class Game {
       this.slowmo(0.3, 0.9);
       // MAYHEM: a few seconds of double points where the combo can't run out.
       this.frenzyT = 4 + (this.combo >= 50 ? 2 : 0);
+      this.mission('mayhem');
       this.ui?.banner(`x${this.combo} · MAYHEM MODE!`);
       this.audio.win(1);
     }
@@ -2598,6 +2599,7 @@ export class Game {
       this.audio.win(pct >= L.stars[1] ? 2 : 1);
       this.state = 'roundclear';
       const next = this.round + 1;
+      this.mission('streak', this.round);
       setTimeout(() => { if (this.state === 'roundclear') this.startLevel(0, { oneshot: true, round: next, keep: true }); }, 1600);
       return;
     }
