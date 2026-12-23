@@ -55,10 +55,14 @@ jobs:
           save = {"level": 9, "coins": 500, "seenTutorial": True, "settings": {"quality": "low"}, "newsSeen": "gauntlet-1", "stats": {"shots": 50, "blocks": 900}}
           plistlib.dump({"CapacitorStorage.save": json.dumps(save)}, open(sys.argv[1], "wb"))
           PY
+          # First on its own for a minute, to record what the app prints (page errors, ad loading).
+          xcrun simctl launch --console-pty "$id" $APP_ID > app.log 2>&1 &
+          sleep 60
+          xcrun simctl io "$id" screenshot first-minute.png || true
+          xcrun simctl terminate "$id" $APP_ID || true
           (cd ios/UITests && xcodegen generate)
           xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
             -resultBundlePath results.xcresult -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO > test.log 2>&1 && ok=1 || ok=0
-          xcrun simctl spawn "$id" log show --last 15m --style compact --predicate 'process == "App"' > app.log 2>/dev/null || true
           [ $ok = 1 ] || { tail -60 test.log; exit 1; }
       - name: Summarise
         if: always()
@@ -66,7 +70,7 @@ jobs:
           grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
           if grep -q "TEST FAILED" test.log 2>/dev/null; then
             echo "--- app log" >> summary.txt
-            grep -E "⚡️|<Google|\[UMP|UserMessaging|WebContent.*(crash|terminat)" app.log | grep -vE "To Native|TO JS|Haptics" | cut -c1-260 | uniq | head -40 >> summary.txt || true
+            grep -vE "To Native|TO JS|Haptics|^ *$" app.log | cut -c1-240 | uniq | head -45 >> summary.txt || true
           elif ! grep -q "Test Case" summary.txt; then
             tail -25 play.log >> summary.txt || true
           fi
@@ -82,5 +86,6 @@ jobs:
             build.log
             play.log
             app.log
+            first-minute.png
             test.log
           if-no-files-found: ignore

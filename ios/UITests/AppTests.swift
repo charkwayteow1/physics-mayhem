@@ -43,10 +43,19 @@ final class AppTests: XCTestCase {
     }
 
     /// Every label on screen, on one line, so a failure explains itself in the CI summary.
+    /// Uses one frozen snapshot, since the page keeps changing while it is read.
     private func onScreen() -> String {
-        let web = app.webViews.descendants(matching: .any).allElementsBoundByIndex.prefix(60).map { $0.label }
-        let native = (app.alerts.buttons.allElementsBoundByIndex + springboard.alerts.buttons.allElementsBoundByIndex).map { "[alert] " + $0.label }
-        return (native + web.filter { !$0.isEmpty }).joined(separator: " | ")
+        var labels: [String] = []
+        func walk(_ e: XCUIElementSnapshot) {
+            let hidden = e.frame.isEmpty ? " (no size)" : ""
+            if !e.label.isEmpty && labels.last != e.label { labels.append(e.label + hidden) }
+            e.children.forEach(walk)
+        }
+        for (name, target) in [("alerts", springboard.alerts.firstMatch), ("app", app)] where target.exists {
+            labels.append("[\(name)]")
+            if let snapshot = try? target.snapshot() { walk(snapshot) }
+        }
+        return labels.prefix(80).joined(separator: " | ")
     }
 
     /// Taps until it has an effect: a system prompt can come up at the same moment and take the first tap.
