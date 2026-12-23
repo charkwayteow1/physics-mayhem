@@ -39,27 +39,45 @@ final class AppTests: XCTestCase {
             if found() { return }
             Thread.sleep(forTimeInterval: 1)
         }
-        XCTFail("Timed out waiting for \(what)")
+        XCTFail("Timed out waiting for \(what). On screen: \(onScreen())")
+    }
+
+    /// Every label on screen, on one line, so a failure explains itself in the CI summary.
+    private func onScreen() -> String {
+        let web = app.webViews.descendants(matching: .any).allElementsBoundByIndex.prefix(60).map { $0.label }
+        let native = (app.alerts.buttons.allElementsBoundByIndex + springboard.alerts.buttons.allElementsBoundByIndex).map { "[alert] " + $0.label }
+        return (native + web.filter { !$0.isEmpty }).joined(separator: " | ")
+    }
+
+    /// Taps until it has an effect: a system prompt can come up at the same moment and take the first tap.
+    private func tap(_ element: @autoclosure () -> XCUIElement, until what: String, _ timeout: TimeInterval, _ done: () -> Bool) {
+        var last = Date.distantPast
+        waitFor(what, timeout) {
+            if done() { return true }
+            if Date().timeIntervalSince(last) > 15, element().exists, element().isHittable { element().tap(); last = Date() }
+            return false
+        }
+    }
+
+    private func exactButton(_ text: String) -> XCUIElement {
+        app.webViews.buttons.matching(NSPredicate(format: "label ==[c] %@", text)).firstMatch
     }
 
     func test1GameStartsWithTheBackedUpSave() {
         waitFor("the menu at level 9", 180) { button("Level 9").exists }
         keep("menu")
-        button("Level 9").tap()
-        waitFor("a level to start", 60) { button("Fire").exists }
+        tap(button("Level 9"), until: "a level to start", 150) { exactButton("Fire").exists }
         Thread.sleep(forTimeInterval: 5)
         keep("level")
     }
 
     func test2RewardedAdPaysOut() {
         waitFor("the free spin", 180) { button("Free spin").isHittable }
-        button("Free spin").tap()
-        waitFor("the wheel", 20) { button("Spin").exists }
-        app.webViews.buttons.matching(NSPredicate(format: "label ==[c] 'SPIN'")).firstMatch.tap()
+        tap(button("Free spin"), until: "the wheel", 60) { exactButton("Spin").exists }
+        tap(exactButton("Spin"), until: "the prize", 60) { exactButton("Collect").exists }
         waitFor("an ad offer (consent given, SDK started, test ad loaded)", 120) { button("One more spin").exists }
         keep("offer")
-        button("One more spin").tap()
-        waitFor("the ad to cover the game", 30) { !button("One more spin").isHittable }
+        tap(button("One more spin"), until: "the ad to cover the game", 60) { !button("One more spin").isHittable }
         Thread.sleep(forTimeInterval: 35)
         keep("ad")
         // Closing the ad: Google's test ads label the button in a few ways.

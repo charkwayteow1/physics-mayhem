@@ -39,6 +39,7 @@ export class Ads {
         this.privacyOptions = !!c.privacyOptions;
         if (c.canRequestAds) await this.enable();
       } catch (e) {
+        console.warn('Ads did not start', e);
         this.starting = null;
       }
     })();
@@ -71,6 +72,7 @@ export class Ads {
       await this.sdk.load(kind);
       if (this.enabled) this.loaded[kind] = this.now();
     } catch (e) {
+      console.warn(`No ${kind} ad`, e);
       this.later(() => this.load(kind), RULES.retryMs);
     } finally {
       this.loading[kind] = false;
