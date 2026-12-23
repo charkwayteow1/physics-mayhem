@@ -1016,6 +1016,15 @@ export class Game {
     this.selected = id;
     this.audio.click();
     this.ui?.updateHUD(this);
+    // First time each special is picked, say what it does and how to use it.
+    const seen = (this.save.weaponTips ||= {});
+    if (id !== 'cannonball' && !seen[id]) {
+      seen[id] = true;
+      writeSave(this.save);
+      const p = PROJECTILES.find(x => x.id === id);
+      const how = { cluster: this.isTouch ? ' Press SPLIT while it flies.' : ' Click again while it flies.', meteor: ' Aim at the ground near the target.', airstrike: ' The bombs land in a line through your aim point.' }[id] || '';
+      this.ui?.toast(`<b>${p.name}</b>: ${p.desc}${how}`);
+    }
   }
 
   speedFor(type) {
