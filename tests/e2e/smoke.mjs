@@ -71,6 +71,13 @@ try {
     await ev(() => window.__game.ui.handle('rampage', {}));
     await sleep(1500);
     assert.equal(await ev(() => window.__game.mode), 'rampage');
+    await ev(() => window.__game.ui.handle('gauntlet', {}));
+    await waitIntro();
+    assert.equal(await ev(() => window.__game.mode), 'gauntlet');
+    assert.equal(await ev(() => window.__game.shotsLeft), 20, 'the gauntlet starts with its shared pool');
+    await ev(() => { const g = window.__game; g.shotsLeft = 15; g.knocked = Math.ceil(g.totalBlocks * 0.9); g.finishLevel(); });
+    for (let i = 0; i < 40 && await ev(() => window.__game.round) !== 2; i++) await sleep(250);
+    assert.deepEqual(await ev(() => [window.__game.round, window.__game.shotsLeft]), [2, 19], 'a clear carries leftover shots plus 4 into the next level');
     await ev(() => window.__game.ui.handle('daily', {}));
     await sleep(1500);
     assert.equal(await ev(() => window.__game.state), 'playing');
