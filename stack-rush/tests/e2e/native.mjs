@@ -110,6 +110,7 @@ async function ads() {
   await collect('coins doubled');
   assert.equal(await coins(), c + won);
   assert.equal(await page.locator('[data-do="double"]').count(), 0);
+  assert.equal(await page.locator('#earn b').innerText(), `+${(won * 2).toLocaleString('en-US')}`);
 
   await tap('[data-do="shareRun"]');
   await page.waitForFunction(() => window.__calls.some(x => x.call === 'Share.share'));

@@ -399,7 +399,7 @@ export class UI {
     for (const b of this.root.querySelectorAll('.stats b')) { last = -1; if (!await rv.run(b.dataset.n > 0 ? 260 : 60, count(b, Number(b.dataset.n)))) return; if (!quiet) bump(b, 1.3); }
     const earn = this.$('#earn b');
     last = -1;
-    if (!await rv.run(550, count(earn, r.coins, '+'))) return;
+    if (!await rv.run(550, count(earn, r.coins * (r.doubled ? 2 : 1), '+'))) return;
     if (!quiet) { bump(this.$('#earn'), 1.2); burst(earn, 14, 70); audio.coin(); this.game.haptic(25); }
     const up = this.$('.nextup');
     if (up) {

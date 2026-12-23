@@ -121,6 +121,18 @@ async function challenge() {
   await t.close();
 }
 
+// Missions finished on another day are paid on opening, once the player can see it.
+async function newDay() {
+  const t = await open({ width: 390, height: 844, save: { coins: 10, missions: { day: '2020-01-01', list: [{ id: 'floors', goal: 30, n: 30, pay: 80 }] } } });
+  await t.page.waitForSelector('.reward');
+  assert.equal(await t.ev(() => game.save.coins), 90);
+  await t.page.locator('.slot button').click({ timeout: 5000 });
+  assert.equal(await t.page.locator('#coins').innerText(), '90');
+  assert.equal(await t.ev(() => game.save.missions.list.length), 3);
+  assert.deepEqual(t.errors, []);
+  await t.close();
+}
+
 // The physics engine is large and arrives late, or never: the tower still falls and the run still ends.
 async function noPhysics() {
   const t = await open({ width: 390, height: 844, before: () => { WebAssembly.instantiate = () => Promise.reject(new Error('blocked')); localStorage.setItem('stack-rush-save', '{"seen":{"drop":true}}'); } });
@@ -134,7 +146,7 @@ async function noPhysics() {
   await t.close();
 }
 
-const parts = { ...Object.fromEntries(Object.entries(SIZES).map(([n, s]) => [n, () => fits(n, s)])), firstRun, shopping, challenge, noPhysics };
+const parts = { ...Object.fromEntries(Object.entries(SIZES).map(([n, s]) => [n, () => fits(n, s)])), firstRun, shopping, challenge, newDay, noPhysics };
 await start();
 try {
   for (const [name, part] of Object.entries(parts)) if (!only || only === name) { await part(); console.log('ok', name); }

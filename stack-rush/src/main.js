@@ -47,7 +47,7 @@ class Game {
     addEventListener('resize', () => view.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { save.flush(); if (this.state === 'play') this.pause(); this.audio.silence(true); }
-      else { this.audio.silence(false); this.newDay(); }
+      else { this.audio.silence(false); this.newDay(); this.showOwed(); if (this.state === 'menu' && !this.ui.stack.length) this.ui.home(); }
     });
     addEventListener('pagehide', () => save.flush());
     addEventListener('contextmenu', e => e.preventDefault());
@@ -66,9 +66,12 @@ class Game {
   applySettings() { this.audio.apply(); this.view.still = !this.save.settings.shake || calm(); }
 
   newDay() {
-    const paid = prog.newDay(this.save, this.day());
+    this.owed = prog.newDay(this.save, this.day());
     this.store();
-    if (paid) this.ui.reward({ title: 'Missions paid', line: 'You finished these yesterday.', coins: paid, art: icon('list') });
+  }
+  showOwed() {
+    if (this.owed) this.ui.reward({ title: 'Missions paid', line: 'You finished these last time.', coins: this.owed, art: icon('list') });
+    this.owed = 0;
   }
 
   // --- menu: the crane builds a tower by itself behind it
@@ -319,8 +322,8 @@ class Game {
     r.doubled = true;
     this.save.coins += r.coins;
     this.store();
-    el.remove();
     await this.ui.reward({ title: 'Coins doubled', line: `${num(r.coins)} became ${num(r.coins * 2)}`, coins: r.coins, art: icon('coin') });
+    if (this.result === r) this.showResults();
   }
 
   // --- menus: everything that changes the save
@@ -512,7 +515,7 @@ async function boot() {
     game.frame(Math.min(0.05, ms / 1000));
   });
   document.getElementById('loading').classList.add('done');
-  setTimeout(() => document.getElementById('loading')?.remove(), 400);
+  setTimeout(() => { document.getElementById('loading')?.remove(); game.showOwed(); }, 400);
   loadPhysics().catch(e => console.warn('Physics did not load; falls use simple motion', e));
   if (native) { native.ads.setAdFree(perks.noads); native.ads.start(); }
 }
