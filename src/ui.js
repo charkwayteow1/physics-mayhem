@@ -142,7 +142,8 @@ export class UI {
       const tw = mod ? `<br><small>This week's twist: <b>${mod.name}</b>. ${mod.desc}</small>` : '';
       this.toast(`<b>Weekly Gauntlet</b><br><small>Five levels, one pool of 20 shots. Each clear adds 4 more, so finish early to save ammo.</small>${tw}${best}`);
     }
-    if (ramp && game.wave === 1) this.toast('<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>');
+    if (ramp && game.wave === 1) this.toast(`<b>Rampage</b><br><small>Clear waves before time runs out. Pop balloons for +6 seconds.</small>${this.save.rampage.bestWave ? `<br><small>Your record: wave ${this.save.rampage.bestWave}, ${fmt(this.save.rampage.best)} points.</small>` : ''}`);
+    if (os && game.round === 1 && this.save.oneshotMode?.best) this.toast(`<b>One Shot</b><br><small>Your best streak is ${this.save.oneshotMode.best}. Beat it!</small>`);
     const ws = this.save.winStreak || 0;
     if (game.mode === 'campaign' && !game.daily && !game.preview && ws >= 2) this.toast(`🔥 <b>Win streak ${ws}</b><br><small>Clear this level for +${Math.min(5, ws) * 10}% coins. Miss and the streak resets.</small>`);
     if (L.boss && game.core && !game.preview) this.toast('<b>Reactor core</b><br><small>Knock the glowing core off the fortress for a huge bonus.</small>');
