@@ -5,6 +5,9 @@ final class AppTests: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.charkwayteow1.physicsmayhem")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
+    private var firstSeen: [String: Date] = [:]
+    private var answered: Set<String> = []
+
     override func setUp() {
         continueAfterFailure = false
         app.launch()
@@ -31,8 +34,14 @@ final class AppTests: XCTestCase {
         if deny.exists { deny.tap() }
         // Google's consent screens, which differ by country: this Mac can be in the US or Europe.
         // Exact labels: the game's own button is "Continue · Level 9".
-        for label in ["Continue", "Consent", "Save and close"] where poke(app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch) {
-            break
+        // Each is tapped once, after its slide-in: closed screens stay listed, and a second tap
+        // would land on the game behind them.
+        for label in ["Continue", "Consent", "Save and close"] where !answered.contains(label) {
+            let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+            guard answer.exists else { continue }
+            let since = firstSeen[label] ?? Date()
+            firstSeen[label] = since
+            if Date().timeIntervalSince(since) > 3, poke(answer) { answered.insert(label) }
         }
     }
 
