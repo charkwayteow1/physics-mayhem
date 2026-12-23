@@ -250,6 +250,20 @@ export class Audio {
     this._tone(1319, 0.25, { type: 'square', gain: 0.06, delay: 0.07 });
   }
 
+  // Ad reward: a quick rising run into a held chord, with a low thump as the prize lands.
+  reward() {
+    if (!this.ok) return;
+    [523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.18, { type: 'triangle', gain: 0.16, delay: i * 0.075 }));
+    this._tone(110, 0.5, { type: 'sine', gain: 0.5, endFreq: 45, delay: 0.34 });
+    [1047, 1319, 1568, 2093].forEach(f => this._tone(f, 1.1, { type: 'triangle', gain: 0.09, delay: 0.36 }));
+  }
+
+  // Coins counting up: the pitch climbs with progress k (0 to 1).
+  tally(k) {
+    if (!this.ok) return;
+    this._tone(700 + 900 * k, 0.05, { type: 'square', gain: 0.03 });
+  }
+
   // Rubber ricochet: a springy pitch bend up then down.
   boing() {
     if (!this.ok) return;

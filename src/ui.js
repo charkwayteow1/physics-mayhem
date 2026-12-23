@@ -188,6 +188,7 @@ export class UI {
     const ars = q('.arsenal');
     const state = JSON.stringify([game.selected, PROJECTILES.map(p => this.save.unlocked[p.id] && [p.id, String(game.charges[p.id])])]);
     if (ars.dataset.state !== state) {
+      const scroll = ars.scrollLeft; // the row swipes sideways on phones: don't jump back to the start
       ars.dataset.state = state;
       ars.innerHTML = '';
       PROJECTILES.forEach((p, i) => {
@@ -197,6 +198,7 @@ export class UI {
           <span class="pi">${this.projIcon(p)}</span><span class="pn">${p.name}</span><span class="pc">${ch}</span></button>`);
         ars.appendChild(b);
       });
+      ars.scrollLeft = scroll;
     }
     // Combo
     const combo = q('.combo');
@@ -211,7 +213,7 @@ export class UI {
       const shots = `${left} unused shot${left === 1 ? '' : 's'}`;
       const nextStar = game.levelData.stars.find(s => pct < s);
       const starred = game.mode === 'campaign' || game.mode === 'daily'; // other modes don't award stars
-      q('.finish p').textContent = starred && nextStar ? `Target reached. Next star at ${Math.round(nextStar * 100)}%: keep firing, or finish now.` : 'Target reached. Finish now, or keep firing for more points.';
+      q('.finish p').textContent = starred && nextStar ? `Target reached. Finish now, or keep firing: next star at ${Math.round(nextStar * 100)}%.` : 'Target reached. Finish now, or keep firing for more points.';
       q('.finish b').textContent = game.mode === 'gauntlet' ? 'Next level' : 'Finish level';
       q('.finish small').textContent = game.mode === 'gauntlet' ? `Your ${shots} carr${left === 1 ? 'ies' : 'y'} over`
         : game.mode === 'oneshot' ? '' : `+${fmt(game.shotBonus())} points for ${shots}`;
@@ -396,6 +398,36 @@ export class UI {
     }
   }
 
+  // The pay-off after a rewarded ad: the prize lands with light, sound and a tap you can feel.
+  // Whatever it shows is already saved, so closing the app here loses nothing.
+  showReward({ art, title, sub = '', from = 0, to = 0, unit = '', button, act, cls = '' }) {
+    const count = to ? `<div class="rw-count"><b>${fmt(from)}</b> ${unit}</div>` : '';
+    this.openModal(`
+      <div class="rw-stage"><div class="rw-rays"></div><div class="rw-art">${art}</div></div>
+      <h2 class="win">${title}</h2>
+      ${count}${sub ? `<p class="rw-sub">${sub}</p>` : ''}
+      <button class="btn primary huge" data-act="${act}">${button}</button>
+    `, `reward ${cls}`);
+    const root = this.modal, g = this.game;
+    g.audio.reward();
+    this.confetti(90, 0.3);
+    // One tap as it appears, a harder one as the prize lands.
+    g.buzz(25);
+    setTimeout(() => { if (this.modal === root) g.buzz([40, 40, 80]); }, 380);
+    if (!to) return;
+    const el = root.querySelector('.rw-count b'), t0 = performance.now() + 600, len = 1000;
+    let lastTick = 0;
+    const step = now => {
+      if (this.modal !== root) return;
+      const k = Math.min(1, Math.max(0, (now - t0) / len));
+      el.textContent = fmt(from + (to - from) * (1 - (1 - k) ** 3));
+      if (k > 0 && k < 1 && now - lastTick > 70) { lastTick = now; g.audio.tally(k); }
+      if (k < 1) requestAnimationFrame(step);
+      else { el.parentNode.classList.add('done'); g.audio.coin(); g.buzz(60); }
+    };
+    requestAnimationFrame(step);
+  }
+
   doubleOffer(r) {
     return r.coins > 0 && !r.doubled ? this.adOffer('ad-double', `Double your coins: +${fmt(r.coins)} 🪙`) : '';
   }
@@ -411,18 +443,22 @@ export class UI {
           this.save.coins += r.coins;
           this.save.stats.coinsEarned += r.coins;
           writeSave(this.save);
-          g.audio.coin();
-          this.showResult(r);
-          this.toast(`+${fmt(r.coins)} 🪙`, 'good');
+          this.showReward({ art: icon('coin'), title: 'Coins doubled!', from: r.coins, to: r.coins * 2, unit: 'coins', button: 'Collect', act: 'reward-double' });
         });
         break;
       }
-      case 'ad-rescue': this.watchAd(() => { this.closeModal(); g.grantRescue(); }); break;
+      case 'reward-double': this.showResult(this.lastResult); break;
+      case 'ad-rescue': this.watchAd(() => {
+        const ball = `<img src="${WEAPON_ICONS['./weapons/cannonball.webp']}" alt="">`;
+        this.showReward({ art: ball + ball, title: '+2 shots!', sub: 'Loaded and ready. Finish the job.', button: 'Keep firing', act: 'reward-shots' });
+      }); break;
+      case 'reward-shots': this.closeModal(); g.grantRescue(); break;
       case 'ad-spin': this.watchAd(() => {
         this.save.spin = { ...this.save.spin, extra: todayKey(), bonus: true };
         writeSave(this.save);
-        this.showSpin();
+        this.showReward({ art: icon('wheel'), title: 'Bonus spin!', sub: 'One more go at the jackpot.', button: 'Spin it', act: 'reward-spin', cls: 'turning' });
       }); break;
+      case 'reward-spin': this.showSpin(); this.spinWheel(); break;
       case 'ad-privacy': native.ads.showPrivacyOptions().catch(() => this.toast('Privacy choices could not open. Check your connection.')); break;
       case 'link': window.open(WEB_URL + data.page, '_blank'); break;
       case 'play': this.closeModal(); g.startLevel(Number(data.level || this.save.level)); break;
@@ -915,14 +951,14 @@ export class UI {
   }
 
   // Paper confetti over the result card, timed to land with the third star.
-  confetti(n = 80) {
+  confetti(n = 80, delay = 0.85) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const layer = h('<div class="confetti"></div>');
     const cols = ['#ffd34d', '#ff8a3d', '#46e08a', '#5ab4ff', '#ff5a8a', '#ffffff'];
     for (let i = 0; i < n; i++) {
       const p = document.createElement('i');
       const x = 50 + (Math.random() - 0.5) * 30, dx = (Math.random() - 0.5) * 90, dy = 40 + Math.random() * 70;
-      p.style.cssText = `left:${x}vw;background:${cols[i % cols.length]};--dx:${dx}vw;--dy:${dy}vh;--r:${(Math.random() - 0.5) * 1440}deg;animation-delay:${0.85 + Math.random() * 0.25}s;animation-duration:${1.8 + Math.random() * 1.4}s;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+      p.style.cssText = `left:${x}vw;background:${cols[i % cols.length]};--dx:${dx}vw;--dy:${dy}vh;--r:${(Math.random() - 0.5) * 1440}deg;animation-delay:${delay + Math.random() * 0.25}s;animation-duration:${1.8 + Math.random() * 1.4}s;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
       layer.appendChild(p);
     }
     this.root.appendChild(layer);

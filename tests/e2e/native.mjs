@@ -90,9 +90,13 @@ async function portrait() {
   await start('spin-open');
   await start('spin-go');
   await offer('ad-spin').click({ timeout: 15000 });
-  await page.waitForFunction(() => window.__game.save.spin.bonus && document.querySelector('[data-act="spin-go"]'));
-  assert.match(await page.locator('.spin-msg').innerText(), /bonus spin/i);
-  await ev(() => { window.__game.save.spin.bonus = false; });
+  await page.waitForFunction(() => window.__game.save.spin.bonus && document.querySelector('[data-act="reward-spin"]'));
+  assert.match(await page.locator('.reward h2').innerText(), /bonus spin/i);
+  await page.waitForTimeout(900);
+  await shot('reward-spin');
+  await start('reward-spin');
+  assert.equal(await ev(() => window.__game.ui.spinning && !window.__game.save.spin.bonus), true, 'the bonus spin starts by itself and is used up');
+  await page.waitForFunction(() => !window.__game.ui.spinning, null, { timeout: 15000 });
 
   // Double coins, once per result.
   await start('play', { level: 3 });
@@ -104,6 +108,10 @@ async function portrait() {
   await offer('ad-double').click();
   await page.waitForFunction(() => window.__game.ui.lastResult.doubled);
   assert.equal(await coins(), before + won, 'the ad pays the level coins again');
+  const shown = (won * 2).toLocaleString('en-US');
+  await page.waitForFunction(t => document.querySelector('.rw-count.done b')?.textContent === t, shown, { timeout: 15000 });
+  await shot('reward-coins');
+  await start('reward-double');
   assert.equal(await page.locator('[data-act="ad-double"]').count(), 0, 'the offer is gone once used');
 
   // Rescue with an ad when the player can't afford it.
@@ -114,6 +122,10 @@ async function portrait() {
   assert.equal(await page.locator('[data-act="rescue-yes"]').count(), 0, 'no coin button without the coins');
   const shots = await ev(() => window.__game.shotsLeft);
   await offer('ad-rescue').click();
+  await page.waitForSelector('[data-act="reward-shots"]');
+  await page.waitForTimeout(900);
+  await shot('reward-shots');
+  await start('reward-shots');
   await page.waitForFunction(() => window.__game.state === 'playing');
   assert.equal(await ev(() => window.__game.shotsLeft), shots + 2, 'the ad gives two shots');
 
