@@ -57,7 +57,9 @@ final class StoreTests: XCTestCase {
         try await waitFor("Apple's prices", ["everything", "floors", "challenges", "noads"].map(priced).joined(separator: " && "))
         print("store: \(await js("[...document.querySelectorAll('.store .buy')].map(b => b.innerText).join(' ')"))")
 
+        try await Task.sleep(nanoseconds: 1_000_000_000) // the game ignores taps for a moment after the prices appear
         _ = await js("document.querySelector('[data-do$=\".everything\"]').click()")
+        print("store: tapped, waiting for Apple: \(await js("document.querySelector('[data-do$=\".everything\"]')?.disabled"))")
         try await waitFor("the purchase", "/everything is yours/i.test(document.querySelector('.reward h2')?.innerText)")
         let bought = try XCTUnwrap(session.allTransactions().first)
         XCTAssertEqual(bought.productIdentifier, "com.charkwayteow1.stackrush.everything")
