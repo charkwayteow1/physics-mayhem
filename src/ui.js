@@ -414,7 +414,7 @@ export class UI {
 
   // A one-time "what's new" card for returning players after an update.
   maybeShowNews() {
-    const NEWS = 'aurora-1';
+    const NEWS = 'career-1';
     const s = this.save;
     if (s.newsSeen === NEWS) return;
     const returning = s.seenTutorial && (s.level > 1 || s.stats.shots > 0);
@@ -424,11 +424,13 @@ export class UI {
     this.openModal(`
       <h2>What's new</h2>
       <div class="news">
+        <div>⭐ <b>Career level</b>: every block you knock off earns XP, new titles and coins.</div>
+        <div>🎡 <b>Daily spin</b>: a free prize wheel every day, with a jackpot.</div>
+        <div>🔥 <b>Win streaks</b>: clear levels in a row for up to +50% coins.</div>
+        <div>🎄 <b>Holiday event</b>: pop 10 gift balloons for the Candy Cane cannon, until 6 January.</div>
         <div>🎯 <b>Aim, then FIRE</b>: on phones, tap to see the flight path, then press FIRE.</div>
         <div>🌌 <b>Aurora</b>: a new polar-night world with northern lights, from level 71.</div>
-        <div>🗼 <b>New structures</b>: water towers, obelisks, clock towers and barrel stacks.</div>
         <div>✈ <b>Airstrike</b>: a new weapon from level 26. Five bombs walk across your aim point.</div>
-        <div>🌈 <b>Shot trails</b>: buy contrails, embers, neon, rainbow and gold dust in Shop › Style.</div>
         <div>🎯 <b>One Shot mode</b>: one cannonball per round. Clear it and the next one gets harder. How long can your streak go?</div>
         <div>🔥 <b>MAYHEM mode</b>: hit a x25 combo for a few seconds of double points.</div>
         <div>🏀 <b>New twists</b>: Rubber Rounds ricochet everywhere. Bullet Time slows the world down.</div>
