@@ -34,21 +34,35 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -40
       - name: Play it on a simulated iPhone
         run: |
-          set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install --quiet xcodegen
-          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for r in sorted(d) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone') and 'Pro' in x['name']][-1])")
-          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          exec > >(tee play.log) 2>&1
+          set -eo pipefail
+          APP_ID=com.charkwayteow1.physicsmayhem
+          command -v xcodegen || brew install --quiet xcodegen
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          runtimes = json.load(sys.stdin)['devices']
+          phones = [d['udid'] for r in sorted(runtimes) if '.iOS-' in r for d in runtimes[r] if d['name'].startswith('iPhone')]
+          print(phones[-1])")
+          echo "simulator $id"
+          xcrun simctl boot "$id" || true
+          xcrun simctl bootstatus "$id" -b | tail -1
           xcrun simctl install "$id" build/Build/Products/Release-iphonesimulator/App.app
           # A level 9 player whose web storage is gone: the app has to restore this native backup.
-          xcrun simctl spawn "$id" defaults write com.charkwayteow1.physicsmayhem CapacitorStorage.save \
-            '{"level":9,"coins":500,"seenTutorial":true,"newsSeen":"gauntlet-1","stats":{"shots":50,"blocks":900}}'
+          data=$(xcrun simctl get_app_container "$id" $APP_ID data)
+          mkdir -p "$data/Library/Preferences"
+          python3 - "$data/Library/Preferences/$APP_ID.plist" <<'PY'
+          import json, plistlib, sys
+          save = {"level": 9, "coins": 500, "seenTutorial": True, "newsSeen": "gauntlet-1", "stats": {"shots": 50, "blocks": 900}}
+          plistlib.dump({"CapacitorStorage.save": json.dumps(save)}, open(sys.argv[1], "wb"))
+          PY
           (cd ios/UITests && xcodegen generate)
           xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests -destination "id=$id" \
-            -resultBundlePath results.xcresult 2>&1 | tee test.log | tail -60
+            -resultBundlePath results.xcresult CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || { tail -60 test.log; exit 1; }
       - name: Summarise
         if: always()
         run: |
-          grep -hE "error:|Test Case.*(passed|failed)|XCTAssert|BUILD (SUCCEEDED|FAILED)" build.log test.log 2>/dev/null | sort -u | tail -40 > summary.txt || true
+          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
+          grep -q "Test Case.*passed" summary.txt || tail -25 play.log >> summary.txt || true
           { echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=iOS result::$(sed 's/%/%25/g' summary.txt | awk '{printf "%s%%0A", $0}')"
           [ -d results.xcresult ] && xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots || true
@@ -59,5 +73,6 @@ jobs:
           path: |
             screenshots
             build.log
+            play.log
             test.log
           if-no-files-found: ignore
