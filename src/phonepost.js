@@ -24,6 +24,22 @@ export class PhonePost {
     this.forget = true;
   }
 
+  // Builds the shaders of every step in the background, each for the buffer it will draw to.
+  compile() {
+    const r = this.renderer, b = this.bloom, prev = r.getRenderTarget();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry());
+    const steps = [[this.final, null]];
+    if (b.enabled) steps.push([b.materialHighPassFilter, b.renderTargetBright], ...b.separableBlurMaterials.map((m, i) => [m, b.renderTargetsVertical[i]]), [b.compositeMaterial, b.renderTargetsHorizontal[0]]);
+    const waits = steps.map(([material, target]) => {
+      mesh.material = material;
+      r.setRenderTarget(target);
+      return r.compileAsync(mesh, this.camera);
+    });
+    r.setRenderTarget(prev);
+    mesh.geometry.dispose();
+    return Promise.all(waits);
+  }
+
   render() {
     const r = this.renderer;
     r.getDrawingBufferSize(_size);

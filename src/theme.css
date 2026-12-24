@@ -84,6 +84,8 @@ html, body { background: #0c0c0d; }
 .score { font-weight: 700; font-size: 26px; letter-spacing: .02em; }
 .coins { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .progress-label { letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
+/* A dark plate: pale text disappears against a bright sky */
+.progress-label:not(:empty) { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 2px 8px; border-radius: 999px; background: #111214cc; color: #e4e2da; text-shadow: none; }
 .combo .x { font-weight: 800; font-style: italic; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
 .combo.hot .x { color: var(--accent); text-shadow: 0 2px 0 rgba(0,0,0,.5); }
 .combo small { letter-spacing: .35em; color: var(--accent); }
@@ -197,10 +199,9 @@ body:has(.modal-bg) .float-layer { visibility: hidden; }
    out from under a thumb. The height clears the tallest stack (shots, weapons, finish panel). */
 @media (max-width: 480px) and (min-height: 600px) {
   .fire-btn { position: fixed; bottom: calc(212px + max(10px, env(safe-area-inset-bottom))); }
-  /* one row of weapons, swiped sideways, so the stack has a known height */
-  .arsenal { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .arsenal::-webkit-scrollbar { display: none; }
-  .proj { flex: none; }
+  /* one row, so the stack has a known height; all five weapons share the width, so none is cut off */
+  .arsenal { flex-wrap: nowrap; gap: 5px; width: 100%; }
+  .proj { flex: 0 1 78px; min-width: 0; justify-content: center; gap: 4px; padding: 8px 3px; }
 }
 /* Shot pips sit over the centred cannon: give them their own plate so they read as HUD */
 .shots:not(:empty) { background: #111214cc; padding: 5px 9px; border-radius: 999px; }

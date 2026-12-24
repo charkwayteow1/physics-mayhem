@@ -1058,7 +1058,7 @@ export class UI {
       <button class="btn primary" data-act="resume">Resume</button>
       <button class="btn" data-act="retry">Restart level</button>
       <button class="btn" data-act="shop" data-back="pause">Shop</button>
-      <button class="btn" data-act="photo">📸 Photo mode (P)</button>
+      <button class="btn" data-act="photo">📸 Photo mode${this.game.isTouch ? '' : ' (P)'}</button>
       <button class="btn" data-act="settings" data-back="pause">Settings</button>
       <button class="btn ghost" data-act="menu">Main menu</button>
     `);
@@ -1592,7 +1592,7 @@ return { close: short <= 8, text: `${ord} star at ${Math.round(need * 100)}%: ${
       <button class="btn" data-act="toggle" data-key="music" data-back="${back}">Music: ${s.music !== false ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="calm" data-back="${back}">Reduce flashing: ${s.calm ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="shake" data-back="${back}">${this.game.isTouch ? 'Shake and vibration' : 'Screen shake'}: ${s.shake ? 'ON' : 'OFF'}</button>
- <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam (C): ${s.shotCam ? 'ON' : 'OFF'}</button>
+ <button class="btn" data-act="toggle" data-key="shotcam" data-back="${back}">Shot cam${this.game.isTouch ? '' : ' (C)'}: ${s.shotCam ? 'ON' : 'OFF'}</button>
       <button class="btn" data-act="toggle" data-key="quality" data-back="${back}">Graphics: ${s.quality.toUpperCase()}</button>
       <button class="btn" data-act="toggle" data-key="sensitivity" data-back="${back}">Camera speed: ${s.sensitivity ?? 1}x</button>
       ${native ? '' : '<button class="btn" data-act="fullscreen">Fullscreen</button>'}
