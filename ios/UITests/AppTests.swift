@@ -7,6 +7,7 @@ final class AppTests: XCTestCase {
 
     private var firstSeen: [String: Date] = [:]
     private var answered: Set<String> = []
+    private let consentLabels = ["Continue", "Consent", "Save and close"]
 
     override func setUp() {
         continueAfterFailure = false
@@ -35,7 +36,7 @@ final class AppTests: XCTestCase {
         // Google's consent screens, which differ by country: this Mac can be in the US or Europe.
         // Exact labels: the game's own button is "Continue · Level 9".
         // Each is tapped once, after its slide-in.
-        for label in ["Continue", "Consent", "Save and close"] where !answered.contains(label) {
+        for label in consentLabels where !answered.contains(label) {
             let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
             // Google keeps unshown and closed screens in the list: only one that can be pressed counts.
             guard answer.exists, answer.isHittable else { firstSeen[label] = nil; continue }
@@ -45,6 +46,35 @@ final class AppTests: XCTestCase {
                 answered.insert(label)
                 print("consent: answered \(label)")
             }
+        }
+    }
+
+    /// Gets Google's consent screens out of the way before playing, or gives up waiting for them after
+    /// 45 seconds. They stay listed while hidden, so they only count while the game can't be pressed;
+    /// a tap at any other time would land on the game.
+    private func settleConsent(behind game: XCUIElement) {
+        let end = Date().addingTimeInterval(45)
+        var seen = false
+        while Date() < end || (seen && !game.isHittable && Date() < end.addingTimeInterval(45)) {
+            let deny = springboard.buttons["Ask App Not to Track"]
+            if deny.exists { deny.tap() }
+            if game.isHittable {
+                if seen { Thread.sleep(forTimeInterval: 5); if game.isHittable { return } } // nothing else follows
+            } else {
+                for label in consentLabels {
+                    let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+                    guard answer.exists else { continue }
+                    Thread.sleep(forTimeInterval: 3) // it slides in
+                    if !game.isHittable, poke(answer) {
+                        seen = true
+                        answered.insert(label)
+                        print("consent: answered \(label) before playing")
+                        Thread.sleep(forTimeInterval: 3)
+                    }
+                    break
+                }
+            }
+            Thread.sleep(forTimeInterval: 1)
         }
     }
 
@@ -122,7 +152,9 @@ final class AppTests: XCTestCase {
     }
 
     func test2RewardedAdPaysOut() {
-        waitFor("the free spin", 180) { button("Free spin").isHittable }
+        waitFor("the menu", 180) { button("Free spin").exists }
+        settleConsent(behind: button("Free spin"))
+        waitFor("the free spin", 60) { button("Free spin").isHittable }
         tap(button("Free spin"), until: "the wheel", 60) { exactButton("Spin").exists }
         tap(exactButton("Spin"), until: "the prize", 60) { exactButton("Collect").exists }
         waitFor("an ad offer (consent given, SDK started, test ad loaded)", 120) { button("One more spin").exists }
