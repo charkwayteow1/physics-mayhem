@@ -129,8 +129,12 @@ final class AppTests: XCTestCase {
                 let closer = query.element(boundBy: attempt % count), round = attempt / count
                 let seen = try? closer.snapshot()
                 print("closing the ad, try \(attempt): \(count) controls, this one \(seen?.label ?? "unreadable") type \(seen?.elementType.rawValue ?? 0) at \(String(describing: seen?.frame)) hittable \(closer.isHittable)")
-                // By turns through the element itself and at a point on the screen.
-                if round % 2 == 0, closer.isHittable { closer.tap() } else { poke(closer, at: [0.5, 0.95, 0.05][(round / 2) % 3]) }
+                // By turns: the control, the top right corner (some ads draw their real one there) and points on the control.
+                switch round % 3 {
+                case 0 where closer.isHittable: closer.tap()
+                case 1: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width - 28 - 14 * CGFloat(round / 3 % 3), dy: 73)).tap()
+                default: poke(closer, at: [0.5, 0.95, 0.05][(round / 3) % 3])
+                }
                 attempt += 1
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'gift doubled'")).firstMatch.exists

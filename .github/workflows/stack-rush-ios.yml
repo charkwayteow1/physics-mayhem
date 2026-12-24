@@ -100,6 +100,12 @@ jobs:
           echo "::notice title=iOS result::$(sed 's/%/%25/g' summary.txt | awk '{printf "%s%%0A", $0}')"
           xcrun simctl shutdown all || true # it takes the whole machine, and the steps below crawl
           for r in *.xcresult; do xcrun xcresulttool export attachments --path "$r" --output-path "screenshots/$r" || true; done
+          # Small copies in the log, for reading a failure without downloading the results.
+          if grep -q "TEST.* FAILED" test.log; then
+            for p in $(find screenshots/test2* -name '*.png' | tail -4); do
+              sips -Z 420 -s format jpeg -s formatOptions 50 "$p" --out small.jpg > /dev/null && echo "screenshot $(basename "$p") $(base64 -i small.jpg | tr -d '\n')"
+            done
+          fi || true
       - uses: actions/upload-artifact@v4
         if: always()
         timeout-minutes: 5
