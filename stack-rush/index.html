@@ -7,24 +7,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" type="image/png" href="./icon-32.png" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
-  <meta name="theme-color" content="#dcc3a6" />
+  <meta name="theme-color" content="#124a87" />
   <meta name="description" content="Drop swinging floors from a crane onto a tower that really sways, and build from the city to orbit." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <style>
-    html,body{margin:0;height:100%;background:#cbb39a;overflow:hidden}
-    #loading{position:fixed;inset:0;z-index:50;display:grid;place-content:center;gap:18px;background:linear-gradient(#8fa6b5,#ecc7a2);color:#fff;font:850 clamp(44px,14vw,84px)/.86 'Archivo Variable',Archivo,system-ui,sans-serif;font-stretch:120%;letter-spacing:-.02em;transition:opacity .35s}
+    html,body{margin:0;height:100%;background:#0b3263;overflow:hidden}
+    #loading{position:fixed;inset:0;z-index:50;display:grid;place-content:center;gap:18px;background:linear-gradient(rgba(255,255,255,.055) 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px) 0 0/26px 26px,linear-gradient(#1a5fa8,#0b3263);color:#fff;text-align:center;text-shadow:0 6px 0 #06264a;font:900 clamp(60px,20vw,108px)/.86 'Archivo Variable',Archivo,system-ui,sans-serif;font-stretch:120%;letter-spacing:-.045em;transition:opacity .35s}
     #loading.done{opacity:0;pointer-events:none}
     #loading p{font-size:18px;line-height:1.4;max-width:18em;letter-spacing:0;font-weight:600;font-stretch:100%}
-    #loading span{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.35);overflow:hidden}
-    #loading i{display:block;height:100%;background:#fff;transform:scaleX(0);transform-origin:left;transition:transform .2s}
+    #loading span{display:block;height:14px;border-radius:7px;padding:3px;box-sizing:border-box;background:rgba(5,28,58,.6);overflow:hidden}
+    #loading i{display:block;height:100%;border-radius:4px;background:#ffc81f;transform:scaleX(0);transform-origin:left;transition:transform .2s}
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
   <div id="ui"></div>
-  <div id="loading"><div>Stack<br>Rush</div><span><i></i></span></div>
+  <div id="loading"><div>Stack<br><b style="font-weight:900;color:#ffc81f">Rush</b></div><span><i></i></span></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

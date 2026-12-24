@@ -83,7 +83,8 @@ async function shopping() {
   const was = await card.boundingBox();
   await card.dblclick(); // buys it once, and does not unload it again
   assert.deepEqual(await ev(() => [game.save.coins, game.save.loadout.includes('glass')]), [3600, true]);
-  await page.waitForTimeout(500);
+  await page.locator('.slot button').click(); // the unlock is celebrated
+  await page.waitForFunction(() => !document.querySelector('.reward'));
   const now = await card.boundingBox();
   assert.deepEqual([now.x, now.y].map(Math.round), [was.x, was.y].map(Math.round), 'the shop has not moved');
   await tap('[data-do="shop:upgrades"]');

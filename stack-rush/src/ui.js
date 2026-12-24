@@ -1,6 +1,6 @@
 // Menus, HUD and rewards. Rule for every screen: it fits the phone as it is. Nothing scrolls;
 // longer lists are split into pages.
-import { icon } from './icons.js';
+import { art, icon } from './icons.js';
 import { MATERIALS, OWNABLE, LOADOUT_SIZE } from './materials.js';
 import { CRANES } from './crane.js';
 import { CHAPTERS, CHALLENGES, countStars, starLines, twists } from './challenges.js';
@@ -8,7 +8,7 @@ import { LANDMARKS, RANKS, TROPHIES, UPGRADES, mission, rankAt } from './data.js
 import { CHEST_STARS, GIFTS, challengeOpen, chestsReady, giftReady, nextChallenge, totalStars, trophyValue, upgrade } from './progress.js';
 import { ownedFloors, perks } from './perks.js';
 import { PRODUCTS } from './store.js';
-import { Reveal, bump, burst, calm, confetti, fly, num } from './juice.js';
+import { Reveal, bump, burst, calm, confetti, fly, fountain, num } from './juice.js';
 import { native } from './platform.js';
 
 const base = import.meta.env?.BASE_URL || './';
@@ -16,6 +16,8 @@ const pic = id => `<img class="pic" src="${base}floors/${id}.webp" alt="" dragga
 const coins = n => `<span class="price">${icon('coin')}${num(n)}</span>`;
 const stars = (bits, cls = '') => `<span class="stars ${cls}">${[1, 2, 4].map(b => `<b class="${bits & b ? 'on' : ''}">${icon('star')}</b>`).join('')}</span>`;
 const bar = k => `<span class="bar"><i style="transform:scaleX(${Math.max(0, Math.min(1, k)).toFixed(4)})"></i></span>`;
+// Bigger trophies are made of better metal.
+export const metal = pay => (pay >= 1000 ? 'cup' : pay >= 300 ? 'silver' : 'bronze');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const PER_PAGE = 8;
@@ -71,11 +73,12 @@ export class UI {
     this.stack = [];
     const s = this.save, next = nextChallenge(s, perks.challenges), today = this.game.day();
     const todo = giftReady(s, today) || s.missions.list.some(m => m.n >= m.goal && !m.done);
+    const rank = rankAt(s.stats.metres), above = RANKS[rank + 1];
     const played = s.daily.day === today && s.daily.best;
     this.set(`
       <div class="home">
-        <header><span></span>${this.coinPill()}</header>
-        <h1>Stack <br>Rush</h1>
+        <header><button class="rank" data-do="trophies">${icon('crown')}<span><b>${RANKS[rank][1]}</b>${bar(above ? (s.stats.metres - RANKS[rank][0]) / (above[0] - RANKS[rank][0]) : 1)}</span></button>${this.coinPill()}</header>
+        <h1><span>Stack </span><span>Rush</span></h1>
         <p class="tag">${s.stats.best ? `Your best: <b>${num(s.stats.best)} m</b>` : 'How high can you build?'}</p>
         <div class="grow"></div>
         <button class="go" data-do="play:endless">Build</button>
@@ -85,8 +88,8 @@ export class UI {
           <button data-do="play:zen">${icon('leaf')}<b>Zen</b><small>No falling</small></button>
         </div>
         <nav>
-          <button data-do="shop:floors">${icon('shop')}<span>Shop</span></button>
-          <button data-do="today">${icon('list')}<span>Today</span>${todo ? '<em class="dot"></em>' : ''}</button>
+          <button data-do="shop:floors">${icon('floors')}<span>Shop</span></button>
+          <button data-do="today" class="${todo ? 'todo' : ''}">${icon('gift')}<span>Today</span>${todo ? '<em class="dot"></em>' : ''}</button>
           <button data-do="trophies">${icon('cup')}<span>Trophies</span></button>
           <button data-do="settings">${icon('gear')}<span>Settings</span></button>
         </nav>
@@ -134,14 +137,14 @@ export class UI {
       <div class="cards">${OWNABLE.map(id => {
         const m = MATERIALS[id], has = owned.includes(id), on = s.loadout.includes(id);
         const state = id === 'concrete' ? '<span class="state">Always loaded</span>' : has ? `<span class="state ${on ? 'on' : ''}">${on ? `${icon('check')}Loaded` : 'Tap to load'}</span>` : `<span class="state buy ${s.coins >= m.cost ? 'can' : ''}">${coins(m.cost)}</span>`;
-        return `<button class="card ${on ? 'on' : ''} ${has ? '' : 'locked'}" data-do="floor:${id}" id="floor-${id}">${pic(id)}<span class="t"><b>${m.name}<i>${m.h} m</i></b><small>${m.line}</small>${state}</span></button>`;
+        return `<button class="card ${on ? 'on' : ''} ${has ? '' : 'locked'}" data-do="floor:${id}" id="floor-${id}">${pic(id)}<span class="t"><b>${m.name}<i>+${m.h} m</i></b><small>${m.line}</small></span>${state}</button>`;
       }).join('')}</div>`;
   }
 
   shopCranes(s) {
     return `<p class="hint">A new coat of paint for your crane.</p><div class="swatches">${Object.entries(CRANES).map(([id, c]) => {
       const has = s.cranes.includes(id), on = s.crane === id;
-      return `<button class="${on ? 'on' : ''}" data-do="crane:${id}" id="crane-${id}"><span class="paint" style="--c:#${c.color.toString(16).padStart(6, '0')}">${icon('crane')}</span><b>${c.name}</b>${on ? `<span class="state on">${icon('check')}In use</span>` : has ? '<span class="state">Tap to use</span>' : `<span class="state buy ${s.coins >= c.cost ? 'can' : ''}">${coins(c.cost)}</span>`}</button>`;
+      return `<button class="${on ? 'on' : ''}" data-do="crane:${id}" id="crane-${id}">${art(`crane-${id}`, 'rig')}<b>${c.name}</b>${on ? `<span class="state on">${icon('check')}In use</span>` : has ? '<span class="state">Tap to use</span>' : `<span class="state buy ${s.coins >= c.cost ? 'can' : ''}">${coins(c.cost)}</span>`}</button>`;
     }).join('')}</div>`;
   }
 
@@ -164,7 +167,7 @@ export class UI {
   note(text) { const n = this.$('#note'); if (n) { n.textContent = text; bump(n, 1.05); } }
 
   // A purchase in the shop: the card pops, everything stays where it was.
-  bought(id) { this.redraw(); this.hold(450); const el = this.$(`#${id}`); burst(el, 16, 90); bump(el, 1.06); }
+  bought(id) { this.redraw(); this.hold(450); const el = this.$(`#${id}`); burst(el, 22, 120); bump(el, 1.08); }
   refuse(el) { this.game.audio.no(); el?.animate([0, -7, 7, -4, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 260 }); }
 
   // --- today: gift, streak, missions
@@ -173,7 +176,7 @@ export class UI {
     this.open('today');
     const s = this.save, day = this.game.day(), ready = giftReady(s, day), at = ready ? s.gift.n % 7 : (s.gift.n - 1 + 7) % 7;
     this.panel('Today', `
-      <div class="block"><h3>Daily gift</h3><div class="week">${GIFTS.map((g, i) => `<span class="${i < at || (i === at && !ready) ? 'done' : i === at ? 'now' : ''}"><small>Day ${i + 1}</small>${i < at || (i === at && !ready) ? icon('check') : icon(i === 6 ? 'gift' : 'coin')}<b>${g}</b></span>`).join('')}</div>
+      <div class="block"><h3>Daily gift</h3><div class="week">${GIFTS.map((g, i) => `<span class="${i < at || (i === at && !ready) ? 'done' : i === at ? 'now' : ''}"><small>Day ${i + 1}</small>${i < at || (i === at && !ready) ? icon('check') : icon(i === 6 ? 'gift' : i > 3 ? 'coins' : 'coin')}<b>${g}</b></span>`).join('')}</div>
         <button class="big ${ready ? '' : 'off'}" ${ready ? '' : 'disabled'} data-do="gift">${ready ? `Collect ${GIFTS[at]} coins` : 'Next gift tomorrow'}</button>${!ready && this.game.giftPaid && native?.ads.canReward() ? `<button class="big gold" data-do="doubleGift">${perks.noads ? '' : icon('video')}Double your gift</button>` : ''}</div>
       <div class="block"><h3>Missions <small>New ones every day</small></h3>${s.missions.list.map((m, i) => {
         const full = m.n >= m.goal;
@@ -198,7 +201,7 @@ export class UI {
         return `<button class="${open ? '' : 'shut'} ${c.id === next && !s.stars[c.id] ? 'next' : ''}" ${open ? '' : 'disabled'} data-do="level:${c.id}"><b>${open ? c.id + 1 : icon('lock')}</b>${stars(s.stars[c.id] || 0)}</button>`;
       }).join('')}</div>
       <p class="hint">${won} of 30 stars in this chapter</p>
-      <div class="block chest">${icon('gift', 'lead')}<span class="t"><b>Star chest</b>${bar(chest ? 1 : (total % CHEST_STARS) / CHEST_STARS)}<small>${chest ? 'Ready to open' : `${CHEST_STARS - (total % CHEST_STARS)} more stars to open it`}</small></span><button class="buy ${chest ? 'can' : ''}" ${chest ? '' : 'disabled'} data-do="chest">Open</button></div>`, { again, cls: 'chal' });
+      <div class="block chest">${icon('chest', 'lead')}<span class="t"><b>Star chest</b>${bar(chest ? 1 : (total % CHEST_STARS) / CHEST_STARS)}<small>${chest ? 'Ready to open' : `${CHEST_STARS - (total % CHEST_STARS)} more stars to open it`}</small></span><button class="buy ${chest ? 'can' : ''}" ${chest ? '' : 'disabled'} data-do="chest">Open</button></div>`, { again, cls: 'chal' });
   }
 
   turn(d) {
@@ -229,10 +232,10 @@ export class UI {
     const list = [...TROPHIES].sort((a, b) => s.trophies.includes(a.id) - s.trophies.includes(b.id) || frac(b) - frac(a));
     const rank = rankAt(s.stats.metres), next = RANKS[rank + 1];
     this.panel('Trophies', `
-      <div class="block rank"><span class="t"><b>${RANKS[rank][1]}</b>${next ? bar((s.stats.metres - RANKS[rank][0]) / (next[0] - RANKS[rank][0])) : ''}<small>${num(s.stats.metres)} m built in total${next ? `. ${next[1]} at ${num(next[0])} m` : ''}</small></span></div>
+      <div class="block streak">${icon('crown', 'lead')}<span class="t"><b>${RANKS[rank][1]}</b>${next ? bar((s.stats.metres - RANKS[rank][0]) / (next[0] - RANKS[rank][0])) : ''}<small>${num(s.stats.metres)} m built${next ? `. ${next[1]} at ${num(next[0])} m` : ''}</small></span></div>
       <div class="rows trophy-rows" data-swipe>${list.slice(k * PER_PAGE, k * PER_PAGE + PER_PAGE).map(t => {
         const got = s.trophies.includes(t.id);
-        return `<div class="row ${got ? 'got' : ''}">${icon('cup', 'lead')}<span class="t"><b>${t.name}</b><small>${t.text}</small></span>${got ? `<span class="state on">${icon('check')}</span>` : `<span class="state">${num(Math.min(trophyValue(s, t.stat), t.goal))} / ${num(t.goal)}</span>`}</div>`;
+        return `<div class="row ${got ? 'got' : ''}">${icon(metal(t.pay), 'lead')}<span class="t"><b>${t.name}</b><small>${t.text}</small></span>${got ? `<span class="state on">${icon('check')}</span>` : `<span class="state">${num(Math.min(trophyValue(s, t.stat), t.goal))} / ${num(t.goal)}</span>`}</div>`;
       }).join('')}</div>
       <div class="pager"><button class="round" data-do="turn:-1" ${k ? '' : 'disabled'} aria-label="Previous page">${icon('left')}</button><span><small>${s.trophies.length} of ${TROPHIES.length} won</small></span><button class="round" data-do="turn:1" ${k < pages - 1 ? '' : 'disabled'} aria-label="Next page">${icon('right')}</button></div>`, { again, cls: 'troph' });
   }
@@ -256,9 +259,11 @@ export class UI {
     this.stack = [];
     this.set(`
       <div class="hud">
+        <div class="heat" id="heat"></div><div class="flash" id="flash"></div>
         <button class="hit pause" data-do="pause" aria-label="Pause"><span>${icon('pause')}</span></button>
         <div class="score"><b id="metres">0</b><i>m</i></div>
         <div class="lives" id="lives"></div>
+        <div class="coins take" id="take">${icon('coin')}<b>${num(this.game.sim.coins)}</b></div>
         <p class="sub" id="sub"></p>
         ${challenge ? `<div class="goal">${bar(0)}<span id="goal"></span></div>` : ''}
         <div class="call" id="call"></div>
@@ -268,7 +273,7 @@ export class UI {
         <div class="gauge" id="gauge" aria-hidden="true"><i></i><u></u><u></u></div>
         <button class="hit braceb" data-do="none" id="brace"><span>${icon('brace')}<em></em></span><small>Brace</small></button>
       </div>`, `on-hud ${mode}`);
-    this.el = Object.fromEntries(['metres', 'lives', 'sub', 'goal', 'call', 'banner', 'tip', 'gauge', 'brace', 'weld'].map(k => [k, this.$(`#${k}`)]));
+    this.el = Object.fromEntries(['metres', 'lives', 'sub', 'goal', 'call', 'banner', 'tip', 'gauge', 'brace', 'weld', 'take', 'heat', 'flash'].map(k => [k, this.$(`#${k}`)]));
     this.el.bubble = this.el.gauge.querySelector('i');
     this.el.goalBar = this.$('.goal .bar i');
     this.shown = {};
@@ -278,7 +283,8 @@ export class UI {
   tickHud(sim, { mode, challenge, best }) {
     const e = this.el, was = this.shown, once = (key, v, fn) => { if (was[key] !== v) { was[key] = v; fn(v); } };
     if (!e?.metres?.isConnected) return;
-    once('m', sim.metres, v => { e.metres.textContent = num(v); if (was.ready) bump(e.metres, 1.18); });
+    once('f', sim.combo > 2 ? Math.min(1, 0.25 + (sim.combo - 2) * 0.13) : 0, v => { e.heat.style.opacity = v; });
+    once('m', sim.metres, v => { e.metres.textContent = num(v); if (was.ready) bump(e.metres, 1.3); });
     once('h', mode === 'zen' ? -1 : sim.hearts, v => { e.lives.innerHTML = v < 0 ? '' : [0, 1, 2].slice(0, sim.o.hearts).map(i => `<b class="${i < v ? 'on' : ''}">${icon('heart')}</b>`).join(''); });
     if (was.hearts > sim.hearts && mode !== 'zen') { const lost = e.lives.children[sim.hearts]; lost?.animate([{ transform: 'scale(1.9)', color: '#ff4a31' }, { transform: 'scale(1.5) rotate(-14deg)', color: '#ff4a31', offset: 0.4 }, { transform: 'none' }], 520); }
     was.hearts = sim.hearts;
@@ -299,25 +305,40 @@ export class UI {
     was.ready = true;
   }
 
-  call(text, cls, x, y) {
+  // Coins jump out of the tower and land on the counter one by one.
+  pay(n, at) {
+    const el = this.el?.take, goal = this.game.sim.coins;
+    if (!el?.isConnected) return;
+    const b = el.querySelector('b'), many = Math.min(8, Math.ceil(n / 2));
+    fly(at, el.querySelector('.i'), many, k => { b.textContent = num(goal - n * (1 - k)); bump(el, 1.12); if (n > 2) this.game.audio.tick(k); });
+  }
+  flash(strength = 0.5) { if (!calm()) this.el?.flash.animate([{ opacity: strength }, { opacity: 0 }], { duration: 260, easing: 'ease-out' }); }
+
+  call(text, cls, x, y, size = 0) {
     const el = this.el?.call;
     if (!el?.isConnected) return;
     el.textContent = text;
     el.className = `call ${cls}`;
-    el.style.left = `${Math.max(90, Math.min(innerWidth - 90, x))}px`;
+    el.style.fontSize = size ? `${size}px` : '';
+    // Long words on a narrow phone: smaller, and always whole. It pops to 1.25 times its size.
+    const room = innerWidth - 24, fit = Math.min(1, room / (el.offsetWidth * 1.25));
+    if (fit < 1) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * fit}px`;
+    const half = (el.offsetWidth * 1.25) / 2 + 12;
+    el.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
     el.style.top = `${y}px`;
     el.getAnimations().forEach(a => a.cancel());
     el.animate(calm() ? [{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }] : [
-      { opacity: 0, transform: 'translate(-50%,-50%) scale(.5)' }, { opacity: 1, transform: 'translate(-50%,-60%) scale(1.12)', offset: 0.16 },
+      { opacity: 0, transform: 'translate(-50%,-50%) scale(.5)' }, { opacity: 1, transform: 'translate(-50%,-60%) scale(1.25)', offset: 0.14 },
       { opacity: 1, transform: 'translate(-50%,-70%) scale(1)', offset: 0.6 }, { opacity: 0, transform: 'translate(-50%,-130%) scale(1)' }], { duration: 900, easing: 'ease-out' });
   }
 
-  banner(title, line = '') {
+  banner(title, line = '', won = false) {
     const el = this.el?.banner;
     if (!el?.isConnected) return;
+    el.classList.toggle('won', won);
     el.innerHTML = `<b>${title}</b>${line ? `<small>${line}</small>` : ''}`;
     el.getAnimations().forEach(a => a.cancel());
-    el.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 1, transform: 'none', offset: 0.82 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 2400, easing: 'ease-out' });
+    el.animate([{ opacity: 0, transform: 'translateY(-14px) scale(.7)' }, { opacity: 1, transform: 'scale(1.08)', offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.12 }, { opacity: 1, transform: 'none', offset: 0.82 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 2400, easing: 'ease-out' });
   }
 
   tip(text) { const el = this.el?.tip; if (el?.isConnected && el.textContent !== text) { el.textContent = text; if (text && !calm()) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 250); } }
@@ -354,10 +375,12 @@ export class UI {
     r.seen = true;
     const s = this.save, won = r.mode === 'challenge' && r.stars, rank = rankAt(r.metresBefore);
     const title = r.mode === 'challenge' ? (won ? challenge.name : 'Not this time') : r.mode === 'zen' ? 'Nicely done' : r.isBest ? 'New best' : 'Tower down';
+    // Everything that is paid after the wage, so the total can climb with each line.
+    const trophyPay = r.trophies.reduce((n, t) => n + t.pay, 0), later = (r.streak?.pay || 0) + trophyPay + (r.rankUp?.coins || 0);
     const extra = [];
     if (r.streak?.n > 1) extra.push([icon('flame'), `${r.streak.n}-day streak${r.streak.frozen ? ', saved by a freeze' : ''}`, `+${num(r.streak.pay)}`]);
-    for (const m of r.missions) extra.push([icon('list'), `Mission done: ${mission(m.id).say(m.goal)}`, 'Collect in Today']);
-    if (r.trophies.length) extra.push([icon('cup'), r.trophies.length > 1 ? `${r.trophies.length} trophies won` : `Trophy: ${r.trophies[0].name}`, `+${num(r.trophies.reduce((n, t) => n + t.pay, 0))}`]);
+    for (const m of r.missions) extra.push([icon('gift'), mission(m.id).say(m.goal), 'Mission done']);
+    if (r.trophies.length) extra.push([icon(metal(Math.max(...r.trophies.map(t => t.pay)))), r.trophies.length > 1 ? `${r.trophies.length} trophies won` : `Trophy: ${r.trophies[0].name}`, `+${num(trophyPay)}`]);
     const main = r.mode === 'challenge'
       ? (won ? (challenge.id < CHALLENGES.length - 1 ? ['nextLevel', 'Next level'] : ['challenges', 'All levels']) : ['restart', 'Try again'])
       : ['restart', 'Build again'];
@@ -367,13 +390,13 @@ export class UI {
       <p class="figure" id="figure"><b>0</b> m</p>
       <p class="vs" id="vs">&nbsp;</p>
       <div class="stats"><span><b data-n="${r.floors}">0</b><small>Floors</small></span><span><b data-n="${r.perfects}">0</b><small>Perfects</small></span><span><b data-n="${r.combo}">0</b><small>Best streak</small></span></div>
-      <p class="earn" id="earn">${icon('coin')}<b>+0</b></p>
+      <div class="wage"><p class="earn" id="earn">${icon('coins')}<b>+0</b></p><span class="coins">${icon('coin')}<span id="coins">${num(quiet ? s.coins : Math.max(0, s.coins - r.coins - later))}</span></span></div>
       <div class="rankline" id="rank"><span><b>${RANKS[rank][1]}</b><small></small></span>${bar(0)}</div>
       ${this.nextUp(r.next, s.coins - r.coins)}
       <div class="extras" id="extras"></div>
       <div class="acts" id="acts">${canDouble ? `<button class="big gold" data-do="double">${freeDouble ? '' : icon('video')}Double your coins</button>` : ''}
       <button class="go" data-do="${main[0]}">${main[1]}</button>
-      <div class="foot"><button data-do="${r.mode === 'challenge' ? 'challenges' : 'shareRun'}">${icon(r.mode === 'challenge' ? 'map' : 'share')}<span>${r.mode === 'challenge' ? 'Levels' : 'Share'}</span></button><button data-do="shop:floors">${icon('shop')}<span>Shop</span></button><button data-do="menu">${icon('home')}<span>Home</span></button></div></div>
+      <div class="foot"><button data-do="${r.mode === 'challenge' ? 'challenges' : 'shareRun'}">${icon(r.mode === 'challenge' ? 'map' : 'share')}<span>${r.mode === 'challenge' ? 'Levels' : 'Share'}</span></button><button data-do="shop:floors">${icon('floors')}<span>Shop</span></button><button data-do="menu">${icon('home')}<span>Home</span></button></div></div>
       </div></section>`, 'on-panel');
     const audio = this.game.audio, rv = new Reveal(() => this.screen === scr);
     this.root.querySelector('.panel').addEventListener('pointerdown', e => { if (!e.target.closest('button')) rv.skip(); });
@@ -385,14 +408,14 @@ export class UI {
     if (!await rv.run(180)) return;
     const fig = this.$('#figure b');
     if (!await rv.run(Math.min(1300, 350 + r.metres * 8), count(fig, r.metres))) return;
-    if (!quiet) { bump(fig, 1.2); burst(fig, r.isBest ? 22 : 12, 90); audio.land('concrete'); this.game.haptic(30); }
+    if (!quiet) { bump(fig, 1.35); burst(fig, r.isBest ? 30 : 14, r.isBest ? 150 : 100); audio.land('concrete'); this.game.haptic(30); }
     const vs = this.$('#vs');
     if (r.mode !== 'challenge' && r.mode !== 'zen') vs.textContent = r.isBest ? (r.best ? `${num(r.metres - r.best)} m higher than before` : 'Your first record') : `${num(r.best - r.metres)} m short of your best`;
     else if (r.mode === 'challenge' && !won) vs.textContent = `${r.floors} of ${challenge.floors} floors`;
-    if (!quiet && r.isBest && r.metres > 20) { audio.fanfare(); confetti(); if (!await rv.run(450)) return; }
+    if (!quiet && r.isBest && r.metres > 20) { audio.fanfare(); confetti(90); fountain(fig, 14); if (!await rv.run(450)) return; }
     if (r.mode === 'challenge') {
       const els = this.root.querySelectorAll('.huge b');
-      for (let i = 0; i < 3; i++) if (r.stars & (1 << i)) { els[i].classList.add('on'); if (quiet) continue; els[i].animate([{ transform: 'scale(3)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.3,0,.4,1)' }); audio.star(i); this.game.haptic(40); burst(els[i], 12, 60); if (!await rv.run(300)) return; }
+      for (let i = 0; i < 3; i++) if (r.stars & (1 << i)) { els[i].classList.add('on'); if (quiet) continue; els[i].animate([{ transform: 'scale(4) rotate(-50deg)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,0,.4,1)' }); audio.star(i); this.game.haptic(40); burst(els[i], 18, 100); if (!await rv.run(300)) return; }
       if (won) vs.textContent = r.stars === 7 ? 'All three stars' : `For the next star: ${starLines(challenge)[r.stars & 2 ? 2 : 1].toLowerCase()}`;
       if (r.stars === 7 && !quiet) confetti(40);
     }
@@ -400,7 +423,7 @@ export class UI {
     const earn = this.$('#earn b');
     last = -1;
     if (!await rv.run(550, count(earn, r.coins * (r.doubled ? 2 : 1), '+'))) return;
-    if (!quiet) { bump(this.$('#earn'), 1.2); burst(earn, 14, 70); audio.coin(); this.game.haptic(25); }
+    if (!quiet) { bump(this.$('#earn'), 1.25); burst(earn, 14, 70); audio.coin(); this.game.haptic(25); fly(this.$('#earn .i'), this.$('.wage .coins .i'), 10, k => { audio.tick(k); bump(this.$('.wage .coins'), 1.14); }); if (!await rv.run(420)) return; this.countCoins(s.coins - later); }
     const up = this.$('.nextup');
     if (up) {
       const from = up.querySelector('.bar i').style.transform;
@@ -416,20 +439,22 @@ export class UI {
       fill.style.transform = `scaleX(${next ? (m - RANKS[i][0]) / (next[0] - RANKS[i][0]) : 1})`;
       label.textContent = next ? `${num(next[0] - m)} m to ${next[1]}` : `${num(m)} m built`;
     })) return;
+    let paid = 0;
     for (const [ic, text, pay] of extra.slice(0, innerHeight > 760 ? 3 : 2)) {
       const d = document.createElement('p');
       d.innerHTML = `${ic}<span>${text}</span><b>${pay[0] === '+' ? icon('coin') : ''}${pay}</b>`;
       this.$('#extras').append(d);
       d.animate([{ opacity: 0, transform: 'translateX(-20px)' }, { opacity: 1, transform: 'none' }], 200);
-      if (!quiet) { audio.coin(); this.game.haptic(15); }
+      if (!quiet) { audio.coin(); this.game.haptic(15); if (pay[0] === '+') { paid += Number(pay.replace(/\D/g, '')); this.countCoins(Math.min(s.coins, s.coins - later + paid)); } }
       if (!await rv.run(260)) return;
     }
+    if (!quiet) this.countCoins(s.coins - (r.rankUp?.coins || 0));
     if (r.rankUp && !quiet) { await rv.run(250); if (this.screen === scr) await this.reward({ title: `Promoted: ${RANKS[r.rankUp.rank][1]}`, line: `${num(r.metresAfter)} m built in total`, coins: r.rankUp.coins, art: icon('crown') }); }
   }
 
-  // A full-screen pay-off, over whatever is showing. The art lands fast, the number counts up,
-  // and only then does the button appear.
-  reward({ title, line = '', coins: n = 0, art, img, button = 'Collect' }) {
+  // A full-screen pay-off, over whatever is showing. The art lands fast (with `open` it shakes and
+  // bursts open first), the number counts up, and only then does the button appear.
+  reward({ title, line = '', coins: n = 0, art, open = '', img, button = 'Collect' }) {
     return new Promise(done => {
       const el = document.createElement('div');
       el.className = 'reward';
@@ -443,7 +468,16 @@ export class UI {
       this.game.haptic(50);
       (async () => {
         await rv.run(240);
-        burst(a, 24, 150); confetti(36);
+        if (open) {
+          if (!calm() && !rv.skipped) a.animate([0, -9, 9, -11, 11, -8, 0].map((d, i) => ({ transform: `rotate(${d}deg) scale(${1 + i * 0.03})` })), { duration: 380 });
+          for (let i = 0; i < 4; i++) { audio.tick(i / 4); this.game.haptic(12); await rv.run(95); }
+          a.innerHTML = open;
+          bump(a, 1.45);
+          audio.weld();
+          this.game.haptic(70);
+        }
+        burst(a, 34, 230); confetti(60);
+        if (n) fountain(a, Math.min(26, 8 + Math.round(n / 20)));
         if (n) { const b = el.querySelector('.figure b'); let last = -1; await rv.run(600, k => { const v = Math.round(n * (1 - (1 - k) ** 3)); if (v !== last) { last = v; b.textContent = num(v); audio.tick(k); } }); bump(b, 1.3); audio.coin(); this.game.haptic(30); }
         const btn = document.createElement('button');
         btn.className = 'go';
@@ -452,7 +486,7 @@ export class UI {
         btn.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 160);
         btn.addEventListener('click', async () => {
           btn.disabled = true;
-          if (n && this.$('#coins')) { fly(btn, this.$('#coins'), 10, () => { audio.tick(1); bump(this.$('.coins'), 1.1); }); await wait(420); }
+          if (n && this.$('#coins')) { fly(btn, this.$('#coins'), 14, () => { audio.tick(1); bump(this.$('#coins').parentElement, 1.14); }); await wait(420); }
           el.animate([{ opacity: 1 }, { opacity: 0 }], 160).onfinish = () => { el.remove(); this.countCoins(); done(); };
         });
       })();

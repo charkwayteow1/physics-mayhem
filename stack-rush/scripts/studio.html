@@ -6,6 +6,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { loadTextures } from '/src/view.js';
 import { Floors, night } from '/src/floors.js';
 import { MATERIALS, UNIT } from '/src/materials.js';
+import { Crane } from '/src/crane.js';
+import { PROPS } from './props.js';
 
 const textures = await loadTextures();
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
@@ -40,7 +42,45 @@ window.floor = kind => {
   const scene = stage(0.62), floors = new Floors(scene, textures.sets), h = MATERIALS[kind].h * UNIT;
   night.value = 0.25;
   floors.begin(); floors.add(kind, new THREE.Matrix4(), 1); floors.end();
-  return shoot(scene, 264, { dist: 9.6, y: h / 2 });
+  return shoot(scene, 528, { dist: 9.6, y: h / 2 });
+};
+// Fills the picture with whatever `group` holds. Neutral tones keep the enamel colours true.
+function portrait(scene, group, size, pitch = 0.1, ball = null) {
+  scene.add(group);
+  scene.updateMatrixWorld(true);
+  ball ||= new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere());
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const cam = new THREE.PerspectiveCamera(22, 1, 0.1, 200), d = ball.radius / Math.sin(0.19) * 1.03;
+  cam.position.set(ball.center.x, ball.center.y + Math.sin(pitch) * d, ball.center.z + Math.cos(pitch) * d);
+  cam.lookAt(ball.center);
+  renderer.setSize(size, size, false);
+  renderer.render(scene, cam);
+  const src = renderer.domElement.toDataURL('image/png');
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  return src;
+}
+window.propNames = [...Object.keys(PROPS), 'stack'];
+window.prop = (name, size = 768) => { if (name === 'stack') return pile(size); const scene = stage(0); scene.environmentIntensity = 0.8; scene.children[0].intensity = 1.9; scene.children[0].color.set(0xfff4e6); return portrait(scene, PROPS[name](), size); };
+// Three floors on top of each other: the shop.
+function pile(size) {
+  const scene = stage(0.62), floors = new Floors(scene, textures.sets), m = new THREE.Matrix4();
+  night.value = 0.25;
+  floors.begin();
+  let y = -1.35;
+  ['steel', 'timber', 'garden'].forEach((kind, i) => { floors.add(kind, m.makeRotationY((i - 1) * 0.1).setPosition((i % 2) * 0.14, y, 0), 1); y += MATERIALS[kind].h * UNIT; });
+  floors.end();
+  return shoot(scene, size, { dist: 12.5, y: 0.3 });
+}
+window.crane = (style, size = 1024) => {
+  const scene = stage(0), rig = new THREE.Scene(), crane = new Crane(rig), all = new THREE.Group();
+  crane.setStyle(style);
+  crane.update(0, 40, null, 1);
+  for (let i = 0; i < 80; i++) crane.update(0, 40, null, 0.1);
+  all.add(...rig.children);
+  all.rotation.y = -0.55 - crane.top.rotation.y;
+  all.updateMatrixWorld(true);
+  const head = crane.group.localToWorld(crane.top.position.clone()).add(new THREE.Vector3(0.7, -0.4, 0));
+  return portrait(scene, all, size, 0.06, new THREE.Sphere(head, 3));
 };
 // The icon: a floor swinging in over a leaning tower, on the evening sky colour.
 window.icon = size => {

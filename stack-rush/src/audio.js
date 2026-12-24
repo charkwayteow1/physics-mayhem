@@ -116,6 +116,10 @@ export class Audio {
     this.tone(hz(n), 0.7, { type: 'triangle', gain: 0.24, wet: 0.7 });
     this.tone(hz(n) * 2, 0.5, { gain: 0.1, wet: 0.6 });
     this.tone(hz(n + 7), 0.6, { gain: 0.09, at: 0.06, wet: 0.7 });
+    if (combo < 3) return;
+    // From three in a row there is weight underneath and a shimmer on top.
+    this.tone(110, 0.32, { gain: 0.5, to: 40 });
+    for (let k = 0; k < Math.min(combo, 7); k++) this.tone(hz(n + 12 + SCALE[k % 5]), 0.22, { gain: 0.05, at: 0.08 + k * 0.045, wet: 0.8 });
   }
 
   steady() { if (this.on) { this.tone(294, 0.3, { type: 'triangle', gain: 0.2, to: 330, wet: 0.4 }); this.tone(440, 0.45, { type: 'triangle', gain: 0.16, at: 0.09, wet: 0.5 }); } }

@@ -3,22 +3,24 @@ import './style.css';
 import { Sim, STEP } from './sim.js';
 import { View, loadTextures } from './view.js';
 import { loadPhysics } from './collapse.js';
-import { UI } from './ui.js';
+import { UI, metal } from './ui.js';
 import { Audio } from './audio.js';
 import { CRANES } from './crane.js';
 import { CHALLENGES } from './challenges.js';
-import { LANDMARKS } from './data.js';
-import { OWNABLE } from './materials.js';
+import { LANDMARKS, landmarkPay } from './data.js';
+import { MATERIALS, OWNABLE } from './materials.js';
 import { BANDS, bandAt } from './sky.js';
 import * as save from './save.js';
 import * as prog from './progress.js';
 import { ownedFloors, perks } from './perks.js';
 import { PRODUCTS } from './store.js';
 import { initNative, isNative, native, vibrate } from './platform.js';
-import { calm, num } from './juice.js';
-import { icon } from './icons.js';
+import { calm, confetti, num } from './juice.js';
+import { icon, loadArt } from './icons.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// What the game shouts as a row of Perfects grows: [from, words, style].
+const PRAISE = [[8, 'Legendary', 'hot max'], [5, 'Unstoppable', 'hot'], [3, 'On fire', 'hot'], [1, 'Perfect', '']];
 const BAND_LINES = ['', 'Above the clouds', 'Into the sunset', 'Northern lights', 'You are in orbit'];
 
 class Game {
@@ -70,7 +72,7 @@ class Game {
     this.store();
   }
   showOwed() {
-    if (this.owed) this.ui.reward({ title: 'Missions paid', line: 'You finished these last time.', coins: this.owed, art: icon('list') });
+    if (this.owed) this.ui.reward({ title: 'Missions paid', line: 'You finished these last time.', coins: this.owed, art: icon('gift'), open: icon('coins') });
     this.owed = 0;
   }
 
@@ -173,12 +175,18 @@ class Game {
       if (e.grade === 'perfect') {
         audio.perfect(e.combo);
         this.haptic(30);
-        ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `Perfect x${e.combo}` : 'Perfect', e.combo >= 3 ? 'perfect hot' : 'perfect', at.x, at.y + 64);
+        const [, words, style] = PRAISE.find(p => e.combo >= p[0]);
+        ui.call(e.heart ? 'Heart back' : e.combo > 1 ? `${words} x${e.combo}` : words, `perfect ${style}`, at.x, at.y + 64, Math.min(48, 33 + e.combo * 2) * (words.length > 9 ? 0.86 : 1));
+        // The world holds its breath for a moment and the camera leans in: a hit you can feel.
+        this.freeze = calm() ? 0 : 0.035 + Math.min(e.combo, 6) * 0.006;
+        view.punch = 1;
+        if (e.combo >= 5) ui.flash(0.28);
       } else {
         this.haptic(18);
         if (e.grade === 'steady') { audio.steady(); ui.call('Steadier', 'steady', at.x, at.y + 64); }
         if (e.grade === 'loose') ui.call('Off centre', 'loose', at.x, at.y + 64);
       }
+      ui.pay(e.coins, { x: at.x, y: at.y });
       this.teach(e);
       this.milestones();
       if (this.challenge && sim.blocks.length - (sim.o.start || 0) >= this.challenge.floors) this.win();
@@ -198,13 +206,14 @@ class Game {
     } else if (e.type === 'rescue') {
       if (!play) return;
       const at = view.project(sim.topX, sim.topY);
-      ui.call(`Saved it +${e.coins}`, 'perfect hot', at.x, at.y + 64);
+      ui.call('Saved it', 'perfect hot', at.x, at.y + 64);
+      ui.pay(e.coins, at);
       audio.fanfare();
       this.haptic(60);
     } else if (e.type === 'weld') {
       const n = Math.min(12, e.to - Math.max(0, e.from) + 1);
       for (let i = 0; i < n; i++) { const b = sim.blocks[e.to - i]; this.later(i * 0.045, () => view.fx.weld(b.x, b.y, sim.w)); }
-      if (play) { audio.weld(); this.haptic(50); if (sim.welds <= 2) ui.banner('Welded', 'Your tower is solid again'); }
+      if (play) { audio.weld(); this.haptic(50); ui.flash(0.45); view.punch = 1.6; if (sim.welds <= 2) ui.banner('Welded', 'Your tower is solid again'); }
     } else if (e.type === 'gust') { if (play && !this.gusty) { this.gusty = true; ui.banner('Wind', 'Gusts push the tower and the crane'); } }
     else if (e.type === 'brace') { audio.brace(); this.haptic(40); ui.tip(''); }
     else if (e.type === 'collapse') this.fall(e);
@@ -227,10 +236,17 @@ class Game {
     const m = this.sim.metres, before = m - this.sim.blocks.at(-1).metres;
     if (this.mode === 'challenge') return;
     const band = bandAt(m);
-    if (band > this.band) { this.band = band; this.ui.banner(BAND_LINES[band], `${BANDS[band].at} m`); this.audio.fanfare(); return; }
-    if (this.best && !this.record && m > this.best) { this.record = true; this.ui.banner('New best', `${num(m)} m and climbing`); this.audio.fanfare(); this.haptic(60); return; }
-    const mark = LANDMARKS.find(l => before < l[0] && m >= l[0]);
-    if (mark) this.ui.banner(`Taller than ${mark[1]}`, `${mark[0]} m`);
+    if (band > this.band) { this.band = band; this.ui.banner(BAND_LINES[band], `${BANDS[band].at} m`, true); this.audio.fanfare(); this.haptic(50); return; }
+    if (this.best && !this.record && m > this.best) { this.record = true; this.ui.banner('New best', `${num(m)} m and climbing`, true); this.ui.flash(0.4); confetti(50); this.audio.fanfare(); this.haptic(60); return; }
+    const i = LANDMARKS.findIndex(l => before < l[0] && m >= l[0]);
+    if (i < 0) return;
+    if (this.mode === 'zen') { this.ui.banner(`Taller than ${LANDMARKS[i][1]}`, `${LANDMARKS[i][0]} m`); return; }
+    const pay = landmarkPay(i), { x, y } = this.view.project(this.sim.topX, this.sim.topY);
+    this.sim.coins += pay;
+    this.ui.banner(`Taller than ${LANDMARKS[i][1]}`, `+${pay} coins`, true);
+    this.ui.pay(pay, { x, y });
+    this.audio.fanfare();
+    this.haptic(50);
   }
 
   win() {
@@ -322,7 +338,7 @@ class Game {
     r.doubled = true;
     this.save.coins += r.coins;
     this.store();
-    await this.ui.reward({ title: 'Coins doubled', line: `${num(r.coins)} became ${num(r.coins * 2)}`, coins: r.coins, art: icon('coin') });
+    await this.ui.reward({ title: 'Coins doubled', line: `${num(r.coins)} became ${num(r.coins * 2)}`, coins: r.coins, art: icon('coins') });
     if (this.result === r) this.showResults();
   }
 
@@ -333,8 +349,9 @@ class Game {
     if (!ownedFloors(s).includes(id)) {
       if (!prog.buyFloor(s, id)) { this.ui.refuse(el); return; }
       this.audio.coin(); this.audio.perfect(5); this.haptic(40);
-      this.trophies();
       this.ui.bought(`floor-${id}`);
+      const m = MATERIALS[id];
+      this.ui.reward({ title: `${m.name} unlocked`, line: m.line, img: id, button: 'Continue' }).then(() => this.trophies());
     } else {
       const r = prog.toggleFloor(s, id, ownedFloors(s));
       if (r === 'full') { this.ui.refuse(el); const h = this.ui.$('.hint'); h.innerHTML = 'Five is the most the crane can load. <b>Tap one to take it off.</b>'; return; }
@@ -359,7 +376,7 @@ class Game {
   }
   trophies() {
     const won = prog.takeTrophies(this.save);
-    if (won.length) this.ui.reward({ title: won[0].name, line: won[0].text, coins: won.reduce((n, t) => n + t.pay, 0), art: icon('cup') });
+    if (won.length) this.ui.reward({ title: won[0].name, line: won[0].text, coins: won.reduce((n, t) => n + t.pay, 0), art: icon(metal(Math.max(...won.map(t => t.pay)))) });
   }
 
   async gift() {
@@ -367,7 +384,7 @@ class Game {
     if (!n) return;
     this.store();
     this.giftPaid = n; // may be doubled once
-    await this.ui.reward({ title: 'Daily gift', coins: n, art: icon('gift') });
+    await this.ui.reward({ title: 'Daily gift', coins: n, art: icon('gift'), open: icon('coins') });
     this.ui.redraw();
   }
   async doubleGift(arg, el) {
@@ -378,21 +395,21 @@ class Game {
     this.giftPaid = 0;
     this.save.coins += n;
     this.store();
-    await this.ui.reward({ title: 'Gift doubled', line: `${num(n)} became ${num(n * 2)}`, coins: n, art: icon('gift') });
+    await this.ui.reward({ title: 'Gift doubled', line: `${num(n)} became ${num(n * 2)}`, coins: n, art: icon('coins') });
     this.ui.redraw();
   }
   async mission(i) {
     const n = prog.claimMission(this.save, Number(i));
     if (!n) return;
     this.store();
-    await this.ui.reward({ title: 'Mission done', coins: n, art: icon('list') });
+    await this.ui.reward({ title: 'Mission done', coins: n, art: icon('coins') });
     this.ui.redraw();
   }
   async chest() {
     const n = prog.openChest(this.save);
     if (!n) return;
     this.store();
-    await this.ui.reward({ title: 'Star chest', coins: n, art: icon('gift') });
+    await this.ui.reward({ title: 'Star chest', coins: n, art: icon('chest'), open: icon('chestopen') });
     this.ui.redraw();
   }
 
@@ -471,7 +488,8 @@ class Game {
       if (this.fallTime > Math.min(this.sim.topY > 26 ? 3.2 : 6, Math.max(2.4, this.crashAt + 1.7))) this.afterFall();
     }
     const running = this.state === 'play' || this.state === 'menu';
-    if (running) {
+    if (this.freeze > 0) this.freeze -= dt;
+    else if (running) {
       this.acc = Math.min(this.acc + dt, 0.1);
       while (this.acc >= STEP) { this.acc -= STEP; if (this.state === 'menu') this.autopilot(); sim.step(); }
       for (const e of sim.drain()) this.handle(e);
@@ -502,7 +520,7 @@ class Game {
 
 async function boot() {
   const fill = document.querySelector('#loading i');
-  const [textures] = await Promise.all([loadTextures(k => { fill.style.transform = `scaleX(${k})`; }), initNative()]);
+  const [textures] = await Promise.all([loadTextures(k => { fill.style.transform = `scaleX(${k})`; }), initNative(), loadArt()]);
   const view = new View(document.getElementById('game'), textures);
   const game = new Game(view, native?.backup);
   if (isNative || new URLSearchParams(location.search).has('debug')) globalThis.game = game;

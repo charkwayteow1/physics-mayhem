@@ -2,7 +2,7 @@
   "appId": "com.charkwayteow1.stackrush",
   "appName": "Stack Rush",
   "webDir": "dist",
-  "backgroundColor": "#a5a9a6",
+  "backgroundColor": "#124a87",
   "zoomEnabled": false,
   "ios": {
     "contentInset": "never",

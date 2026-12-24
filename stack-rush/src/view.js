@@ -55,6 +55,7 @@ export class View {
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.z = new THREE.Vector3(0, 0, 1);
     this.time = 0;
     this.shake = 0;
+    this.punch = 0; // the camera leans in on a Perfect
     this.squash = new Map(); // floor -> seconds since it landed
     this.cam = { y: 3, dist: 1, yaw: 0.42, x: 0, pitch: 0 };
     this.mode = 'menu';
@@ -198,9 +199,11 @@ export class View {
     c.lift = c.lift === undefined || this.snap ? lift : c.lift + (lift - c.lift) * ease(2);
     this.snap = false;
     this.shake *= Math.exp(-dt * 5);
+    this.punch *= Math.exp(-dt * 7);
+    const near = c.dist * (1 - (this.still ? 0 : this.punch) * 0.028);
     const sh = this.still ? 0 : this.shake, t = this.time;
     const look = this.p.set(c.x + Math.sin(t * 61) * sh * 0.12, c.y + c.lift + Math.sin(t * 73) * sh * 0.14, 0);
-    this.camera.position.set(look.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, look.y + Math.sin(c.pitch) * c.dist, Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
+    this.camera.position.set(look.x + Math.sin(c.yaw) * Math.cos(c.pitch) * near, look.y + Math.sin(c.pitch) * near, Math.cos(c.yaw) * Math.cos(c.pitch) * near);
     this.camera.lookAt(look);
   }
 

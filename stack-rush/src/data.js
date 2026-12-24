@@ -7,6 +7,8 @@ export const LANDMARKS = [
   [184, 'the Space Needle'], [207, 'Marina Bay Sands'], [330, 'the Eiffel Tower'], [443, 'the Empire State Building'],
   [508, 'Taipei 101'], [679, 'Merdeka 118'], [828, 'the Burj Khalifa'],
 ];
+// Coins for passing the landmark at place `i` of the list.
+export const landmarkPay = i => 15 + i * 10;
 
 // By metres built in total, over all runs.
 export const RANKS = [

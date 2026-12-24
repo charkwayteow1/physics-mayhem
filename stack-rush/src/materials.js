@@ -9,7 +9,7 @@ export const MATERIALS = {
   brick: { name: 'Brick', h: 3, m: 1.1, cost: 700, zone: 1.4, line: 'Easier Perfects: the target is wider.' },
   glass: { name: 'Glass', h: 4, m: 0.8, cost: 1400, limit: 0.26, perfectCoins: 2, line: 'A Perfect pays double. A bad drop shatters it.' },
   steel: { name: 'Steel', h: 5, m: 1.6, cost: 2400, stiff: 0.82, line: 'Tall, heavy and stiff: the tower sways less.' },
-  damper: { name: 'Damper', h: 2, m: 0.9, cost: 3600, calm: true, line: 'Rubber bearings stop the sway when it lands.' },
+  damper: { name: 'Damper', h: 2, m: 0.9, cost: 3600, calm: true, line: 'Rubber bearings stop the sway.' },
   ice: { name: 'Ice', h: 6, m: 1, cost: 5200, slides: true, line: 'The tallest, but slides unless it is Perfect.' },
   garden: { name: 'Garden', h: 3, m: 1, cost: 7500, heals: true, line: 'A Perfect gives you back a heart.' },
   // Never bought: the crane brings one now and then.
