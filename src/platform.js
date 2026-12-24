@@ -1,8 +1,8 @@
-// The one seam between the game and the iOS app. In a browser `native` stays null and nothing
+// The one seam between the game and the iOS app. In a browser (development and tests) `native` stays null and nothing
 // here loads; inside the app, initNative() pulls in the Capacitor side as a separate chunk.
 export const isNative = !!globalThis.Capacitor?.isNativePlatform?.();
 
-// Where shared links point: inside the app, location.href is a private capacitor:// address.
+// The website: help, privacy policy, and where shared links point (site/ in this repository).
 export const WEB_URL = 'https://charkwayteow1.github.io/physics-mayhem/';
 
 export let native = null;

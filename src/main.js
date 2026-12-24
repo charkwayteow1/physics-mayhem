@@ -37,9 +37,3 @@ async function boot() {
 }
 
 boot();
-
-// Cache the game for instant repeat loads and offline play (production builds only).
-// The iOS app has every file on the device already.
-if (import.meta.env.PROD && !isNative && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-}

@@ -1,6 +1,6 @@
 # Physics Mayhem
 
-A physics destruction game for the browser, built with [Three.js](https://threejs.org) and the [Rapier](https://rapier.rs) physics engine.
+A physics destruction game for iPhone and iPad, built with [Three.js](https://threejs.org), the [Rapier](https://rapier.rs) physics engine and [Capacitor](https://capacitorjs.com). It runs in a browser for development and tests only.
 
 Smash floating fortresses off their sky islands. Wood splinters, stone cracks into chunks, glass shatters, TNT sets off chain reactions and gold pays out big. Earn coins, buy upgrades and new weapons, and keep pushing through endless procedurally generated levels.
 
@@ -22,13 +22,13 @@ Smash floating fortresses off their sky islands. Wood splinters, stone cracks in
 - **Star chests**: every 10 stars fills a chest with coins and sometimes a free weapon unlock.
 - **Bonus balloons**: hot-air balloons drift past some levels. Pop them for coins. Over the holidays (15 Dec to 6 Jan) they carry presents worth double.
 - **So close!**: narrowly miss the target and you can buy two more shots with coins.
-- **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, a career level (XP from every block knocked off, new titles every five levels and coin rewards), 44 trophies, a win streak that pays up to +50% coins, a free daily prize wheel, six cannon finishes (Bronze, Chrome, Jungle Camo, Gilded, Magma) earned through play plus a limited Candy Cane finish during the holiday event, and shot trails (Contrail, Embers, Neon, Rainbow, Gold Dust) to buy. Progress saves in the browser (localStorage), and Settings can copy a save code to move progress to another device. Settings also has Reduce flashing (softer blast lights and lightning) and a screen shake and vibration switch.
+- **Progression**: 9 upgrade tracks including the 50-tier Mayhem Rank, weapon unlocks, a career level (XP from every block knocked off, new titles every five levels and coin rewards), 44 trophies, a win streak that pays up to +50% coins, a free daily prize wheel, six cannon finishes (Bronze, Chrome, Jungle Camo, Gilded, Magma) earned through play plus a limited Candy Cane finish during the holiday event, and shot trails (Contrail, Embers, Neon, Rainbow, Gold Dust) to buy. Progress saves on the device, and Settings can copy a save code to move progress to another device. Settings also has Reduce flashing (softer blast lights and lightning) and a screen shake and vibration switch.
 - **Realistic rendering**: physical sky and image-based lighting, seven lighting moods, procedural PBR materials, glass and ice with refraction, ambient occlusion, HDR bloom, lens flare and a filmic lens finish, soft smoke, dust and fire, bird flocks that scatter when things explode.
 - **Adaptive soundtrack**: generative music with pads, arpeggios and bass. Drums swell in when explosions and combos stack up. Synthesised live, so there are no audio files to download.
 - **Trick shots**: style bonuses for Multi-Island hits, Avalanches (half the structure in one shot), Chain Reactions (4+ TNT), Long Shots from far away and Clean Sweeps that empty an island.
 - **Ghost trail**: a faint dashed line shows where your last shot flew, so you can correct your aim.
 - **Best moment**: the game grabs a frame at the peak of your biggest blast. It shows on the results card, and Share sends it as a captioned picture on phones.
-- **Mobile ready**: tap to aim (the flight path shows where the shot lands), press FIRE to shoot, drag to orbit, pinch to zoom. Graphics quality adapts automatically. Add it to the home screen to play full screen, and it works offline after the first visit.
+- **Mobile ready**: tap to aim (the flight path shows where the shot lands), press FIRE to shoot, drag to orbit, pinch to zoom. Graphics quality adapts automatically. It works offline.
 
 ## Controls
 
@@ -57,69 +57,16 @@ npm run test:e2e # browser smoke test of the built game (needs `playwright`, run
 
 CI runs `npm test` and the build on every push, then the browser smoke test.
 
-## Hosting on your website
+## Website
 
-`npm run build` produces a fully static `dist/` folder (HTML, JS, CSS, no server code). The build uses relative paths, so it works from any URL path.
-
-1. Run `npm install` then `npm run build`.
-2. Upload the **contents** of `dist/` to any folder on your web host, for example `yoursite.com/game/`.
-3. Open that URL. That's it.
-
-### GitHub Pages
-
-`.github/workflows/pages.yml` publishes every push to `main` to
-`https://charkwayteow1.github.io/physics-mayhem/`. One-time setup: Settings, Pages, Source:
-**GitHub Actions** (the repo must be public on a free plan).
-
-### Offline play and installing
-
-`public/sw.js` is a small service worker: pages are fetched network-first so a new deploy shows
-up straight away, and the hashed assets, textures and fonts are served from cache, so repeat
-visits load instantly and the game works offline. If you ever replace a texture file without
-renaming it, bump `CACHE` in `sw.js`. `public/manifest.webmanifest` lets players add the game to
-their home screen, where it opens full screen with its own icon.
-
-### With nginx
-
-`deploy/nginx.conf` is a ready server block: gzip for the JS bundles, long-lived caching for
-the fingerprinted `assets/`, no-cache on `index.html` so players always get the latest version.
-
-**Docker** (builds the game and serves it with nginx):
-
-```bash
-docker build -t physics-mayhem .
-docker run -d --restart unless-stopped -p 80:80 --name physics-mayhem physics-mayhem
-```
-
-**Existing nginx server:**
-
-```bash
-npm ci && npm run build
-sudo mkdir -p /var/www/physics-mayhem && sudo cp -r dist/* /var/www/physics-mayhem/
-sudo cp deploy/nginx.conf /etc/nginx/conf.d/physics-mayhem.conf
-# edit server_name and set root to /var/www/physics-mayhem in that file, then:
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-For HTTPS, run `sudo certbot --nginx -d your.domain` afterwards. To serve it under a sub-path
-of an existing site instead (e.g. `/game/`), copy `dist/` there and add only the `location`
-rules; the build uses relative paths, so no rebuild is needed.
-
-Every push to `main` also builds the game in GitHub Actions and attaches the ready-to-upload `dist` folder as a downloadable artifact on the run (Actions tab, latest run, "physics-mayhem-dist").
-
-To embed it inside an existing page, use an iframe:
-
-```html
-<iframe src="/game/index.html" style="width:100%;height:80vh;border:0" allow="fullscreen; autoplay"></iframe>
-```
-
-No special server headers are needed; the physics engine's WebAssembly is bundled inline.
-
-Link previews: `index.html` points `og:image` at `./og-image.jpg`. Some sites (Facebook, X) only read absolute URLs, so once you know the final address, change it to the full URL, for example `https://yoursite.com/game/og-image.jpg`.
+`site/` is a small static site: a front page, the help page and the privacy policy. The App Store
+requires the last two. `.github/workflows/pages.yml` publishes it to
+`https://charkwayteow1.github.io/physics-mayhem/` when it changes on `main`. The front page lets
+people who played the old web game copy their save code into the app.
 
 ## iPhone and iPad app
 
-`ios/` is a native project (Capacitor) with the whole game bundled inside, plus AdMob ads. The website has no ads.
+`ios/` is a native project (Capacitor) with the whole game bundled inside, plus AdMob ads and one-time purchases.
 
 ```bash
 npm run ios:sync     # build the game and copy it into the iOS project
