@@ -79,11 +79,6 @@ export class Sky {
     this.dome.renderOrder = -10;
     scene.add(this.dome);
 
-    // The same sky without tone mapping, for reflections.
-    this.envScene = new THREE.Scene();
-    this.envScene.add(new THREE.Mesh(this.dome.geometry, material));
-    this.pmrem = new THREE.PMREMGenerator(renderer);
-
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -96,7 +91,7 @@ export class Sky {
     scene.add(this.fill, this.fill.target);
 
     this.look = { night: 0, power: 3 };
-    this.envKey = null;
+    this.bakeReflections();
     this.set(0);
   }
 
@@ -118,17 +113,52 @@ export class Sky {
     this.look.space = mix('space');
     this.look.power = mix('power');
     this.scene.environmentIntensity = mix('env');
-    const key = `${k}:${Math.round(f * 6)}`;
-    if (key !== this.envKey) { this.envKey = key; this.updateReflections(); }
+    this.blendReflections(k, f);
   }
 
-  updateReflections() {
-    const old = this.env, tone = this.renderer.toneMapping;
-    this.renderer.toneMapping = THREE.NoToneMapping;
-    this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 10, { size: 128 });
-    this.renderer.toneMapping = tone;
+  // Working out what a sky lights and reflects takes a phone about 0.1 s. So each look is done once,
+  // while loading, and a run only blends two finished ones.
+  bakeReflections() {
+    const { renderer } = this, tone = renderer.toneMapping, scene = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
+    scene.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
+    renderer.toneMapping = THREE.NoToneMapping;
+    this.baked = BANDS.map(b => {
+      this.set(b.at);
+      return pmrem.fromScene(scene, 0, 0.1, 10, { size: 256 });
+    });
+    renderer.toneMapping = tone;
+    pmrem.dispose();
+
+    // The blend goes into a reflection map of the same shape: a cube with a level for every roughness.
+    const { width, texture: { mipmaps } } = this.baked[0];
+    this.env = new THREE.WebGLCubeRenderTarget(width, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, depthBuffer: false });
+    this.env.texture.mipmaps = mipmaps.map(m => ({ ...m }));
+    this.env.texture.isPMREMTexture = true;
+    this.mixer = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), new THREE.ShaderMaterial({
+      uniforms: { a: { value: null }, b: { value: null }, k: { value: 0 }, lod: { value: 0 } },
+      side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+      vertexShader: THREE.ShaderChunk.cube_vert,
+      fragmentShader: `uniform samplerCube a, b; uniform float k, lod; varying vec3 vWorldDirection;
+        void main(){ vec3 d = normalize(vWorldDirection); gl_FragColor = mix(textureLod(a, d, lod), textureLod(b, d, lod), k); }`,
+    }));
+    this.mixCamera = new THREE.CubeCamera(1, 10, this.env);
     this.scene.environment = this.env.texture;
-    old?.dispose();
+  }
+
+  blendReflections(band, f) {
+    const key = `${band}:${Math.round(f * 24)}`;
+    if (!this.env || key === this.envKey) return;
+    this.envKey = key;
+    const { env, mixCamera, mixer: { material: { uniforms: u } } } = this;
+    u.a.value = this.baked[band].texture;
+    u.b.value = this.baked[Math.min(band + 1, BANDS.length - 1)].texture;
+    u.k.value = f;
+    env.texture.mipmaps.forEach((m, lod) => {
+      u.lod.value = mixCamera.activeMipmapLevel = lod;
+      env.viewport.set(0, 0, m.width, m.width);
+      mixCamera.update(this.renderer, this.mixer);
+    });
+    env.viewport.set(0, 0, env.width, env.width);
   }
 
   follow(y, camera, time) {

@@ -224,6 +224,12 @@ export class View {
     shown.forEach(o => { o.visible = true; });
     this.scene.traverse(o => { if (o.isInstancedMesh && !o.visible) { o.visible = true; o.userData.warm = true; } });
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
+    // Draw it all once, behind the loading screen: textures and models only reach the graphics chip when first drawn.
+    for (const photo of Object.values(this.sky.photos)) this.renderer.initTexture(photo);
+    this.floors.begin();
+    for (const kind of Object.keys(this.floors.kinds)) this.draw(kind, 0, 0, 0, 1, 0.5);
+    this.floors.end();
+    this.renderer.render(this.scene, this.camera);
     shown.forEach((o, i) => { o.visible = was[i]; });
     this.scene.traverse(o => { if (o.userData.warm) { o.visible = false; delete o.userData.warm; } });
   }

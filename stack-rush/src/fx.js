@@ -4,6 +4,25 @@ import { WIDTH } from './materials.js';
 
 const MAX = 420;
 
+// Four ragged puffs of dust: shade in red, cover in green. A collapse stacks hundreds of them, so
+// working out the noise for every pixel on screen would be slow.
+function puffTexture(size = 128) {
+  const data = new Uint8Array(size * size * 16), fract = v => v - Math.floor(v), mix = (a, b, k) => a + (b - a) * k;
+  const h = (x, y) => fract(Math.sin(x * 12.9 + y * 78.2) * 43758.5);
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = (x - i) ** 2 * (3 - 2 * (x - i)), v = (y - j) ** 2 * (3 - 2 * (y - j)); return mix(mix(h(i, j), h(i + 1, j), u), mix(h(i, j + 1), h(i + 1, j + 1), u), v); };
+  for (let y = 0; y < size * 2; y++) for (let x = 0; x < size * 2; x++) {
+    const seed = 10 * (Math.floor(x / size) + 2 * Math.floor(y / size)), px = (x % size + 0.5) / size - 0.5, py = (y % size + 0.5) / size - 0.5;
+    const k = noise(px * 5 + seed, py * 5 + seed) * 0.6 + noise(px * 11 + seed / 2, py * 11 + seed / 2) * 0.4;
+    const o = (y * size * 2 + x) * 4;
+    data[o] = (0.82 + 0.35 * k - py * 0.35) / 1.5 * 255;
+    data[o + 1] = (1 - THREE.MathUtils.smoothstep(Math.hypot(px, py) * 2 + (k - 0.5) * 0.7, 0.1, 1)) * 255;
+    data[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size * 2, size * 2);
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
 class Puffs {
   constructor(scene, additive) {
     this.n = 0;
@@ -13,17 +32,15 @@ class Puffs {
     this.data = new THREE.BufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage); // colour + alpha
     this.size = new THREE.BufferAttribute(new Float32Array(MAX * 2), 2).setUsage(THREE.DynamicDrawUsage); // size, seed
     this.geo.setAttribute('position', this.pos).setAttribute('data', this.data).setAttribute('size', this.size);
-    this.u = { scale: { value: 500 } };
+    this.u = { scale: { value: 500 }, puffs: { value: additive ? null : puffTexture() } };
     this.mesh = new THREE.Points(this.geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: this.u,
       vertexShader: 'attribute vec4 data; attribute vec2 size; uniform float scale; varying vec4 vC; varying float vS; void main(){ vC = data; vS = size.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(size.x * scale / -mv.z, 380.0); }',
       fragmentShader: additive
         ? 'varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(1.0 - d, 0.0), 2.2); gl_FragColor = vec4(vC.rgb * (0.6 + a), a * vC.a);\n#include <colorspace_fragment>\n}'
-        : `varying vec4 vC; varying float vS;
-           float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
-           float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-           void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; float k = n(p * 5.0 + vS * 40.0) * 0.6 + n(p * 11.0 + vS * 20.0) * 0.4;
-             float a = smoothstep(1.0, 0.1, d + (k - 0.5) * 0.7); gl_FragColor = vec4(vC.rgb * (0.82 + 0.35 * k - p.y * 0.35), a * vC.a);
+        : `varying vec4 vC; varying float vS; uniform sampler2D puffs;
+           void main(){ vec2 cell = vec2(mod(floor(vS * 4.0), 2.0), floor(vS * 2.0)); vec2 k = texture2D(puffs, (clamp(gl_PointCoord, 0.02, 0.98) + cell) * 0.5).rg;
+             gl_FragColor = vec4(vC.rgb * k.r * 1.5, k.g * vC.a);
              #include <colorspace_fragment>
            }`,
     }));

@@ -29,12 +29,18 @@ export async function runPerf(game) {
   say('boot', { ready: Math.round(performance.now()), dpr: devicePixelRatio, screen: [innerWidth, innerHeight], top: style.getPropertyValue('--top'), programs: r.info.programs.length });
 
   // The gap between frames is what the player sees; js is the main-thread part of it.
-  let js = [], gaps = [], last = 0, skill = 0;
+  let js = [], gaps = [], last = 0, skill = 0, slow = [], events = [], textures = 0;
+  const handle = game.handle.bind(game);
+  game.handle = e => { if (e.type !== 'release') events.push(e.type === 'land' ? `${e.grade} ${e.block.mat}` : e.type); handle(e); };
   const frame = game.frame.bind(game);
   game.frame = dt => {
     const a = performance.now();
     if (last) gaps.push(a - last);
+    // What happened in the frame before a slow one.
+    if (last && a - last > 34) slow.push({ ms: Math.round(a - last), js: Math.round(js.at(-1) ?? 0), metres: game.sim.metres, state: game.state, look: view.sky.envKey, textures: r.info.memory.textures - textures, events });
     last = a;
+    events = [];
+    textures = r.info.memory.textures;
     const b = game.sim.block;
     if (skill && game.state === 'play' && b?.state === 'hanging' && Math.abs(b.x - game.sim.topX) < skill) game.press();
     frame(dt);
@@ -44,8 +50,10 @@ export async function runPerf(game) {
     const q = (list, p) => Math.round((list.slice().sort((a, b) => a - b)[Math.floor(list.length * p)] ?? 0) * 10) / 10;
     const total = gaps.reduce((a, b) => a + b, 0);
     say(name, { fps: Math.round(gaps.length / total * 1000), gap: q(gaps, 0.5), gap95: q(gaps, 0.95), worst: q(gaps, 0.9999), over34ms: gaps.filter(g => g > 34).length, js: q(js, 0.5), js95: q(js, 0.95), ratio: view.ratio, halfShadows: !r.shadowMap.autoUpdate, metres: game.sim.metres, programs: r.info.programs.length });
+    if (slow.length) say(`slow:${name}`, slow.slice(0, 12));
   };
-  const measure = async (name, ms) => { js = []; gaps = []; last = 0; await sleep(ms); report(name); };
+  const clear = () => { js = []; gaps = []; last = 0; slow = []; };
+  const measure = async (name, ms) => { clear(); await sleep(ms); report(name); };
   const fit = async name => { await sleep(700); say(`fits:${name}`, misfits()); };
 
   await sleep(3000);
@@ -68,7 +76,7 @@ export async function runPerf(game) {
   await sleep(2500);
   skill = 0.05;
   await sleep(4000);
-  js = []; gaps = []; last = 0;
+  clear();
   for (let i = 0; i < 40 && game.state === 'play'; i++) { skill = 0; if (game.sim.block?.state === 'hanging' && game.sim.block.x - game.sim.topX > 0.9) game.press(); await sleep(60); if (i === 39) i = game.sim.over ? 39 : 0; }
   say('fell', { engine: !!view.debris.world, after: await until(() => ['offer', 'results'].includes(game.state), 12000), state: game.state });
   report('collapse');
