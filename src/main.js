@@ -33,7 +33,7 @@ async function boot() {
   ui.maybeShowNews();
   ui.welcomeBack();
   ui.startAds();
-  setTimeout(() => game.prewarm(), 600);
+  setTimeout(() => game.prewarm(), 100);
   setTimeout(() => document.getElementById('loading').remove(), 800);
   window.__game = game;
   if (import.meta.env.VITE_PERF) import('./perf.js').then(m => m.runPerf(game));

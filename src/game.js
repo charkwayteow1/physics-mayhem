@@ -231,11 +231,17 @@ export class Game {
     return low || (this.isTouch && this.save.settings.quality !== 'high');
   }
 
+  wantsLightGround() {
+    return this.isTouch && this.save.settings.quality !== 'high';
+  }
+
   setQuality(low) {
     if (low === this.lowQuality && this.wantsSimpleGlass(low) === this.simpleGlass) return;
     this.lowQuality = low;
     this.applyQuality();
-    if (this.blockMats) {
+    // Rebuilding throws the shaders away and makes the same ones again, which froze a hot phone for
+    // seconds in the middle of a level. Only do it when a material really changes.
+    if (this.blockMats && (this.wantsSimpleGlass() !== this.simpleGlass || this.wantsLightGround() !== this.lightGround)) {
       this.buildMaterials();
       if (this.levelData && this.state !== 'menu') {
         for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
@@ -397,7 +403,7 @@ export class Game {
       });
     }
     this.projModels = this.buildProjModels(P);
-    const light = this.isTouch && this.save.settings.quality !== 'high';
+    const light = this.lightGround = this.wantsLightGround();
     this.groundMat = makeGroundMaterial(P, light);
     this.rockMat = makeRockMaterial(P);
     ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P, light));
@@ -854,6 +860,9 @@ export class Game {
       const shadeK = SHADE[spec.mat];
       this.blocks.push({ body, mat: spec.mat, key: spec.key, bm: this.instMeshes[spec.mat], bid: this.instMeshes[spec.mat].addInstance(this.geoIds[spec.key]), shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
         shade: shadeK ? 1 - Math.random() * shadeK : 1 });
+      const b = this.blocks[this.blocks.length - 1];
+      // Tint every block from the start: the first tint in a batch switches it to another shader.
+      b.bm.setColorAt(b.bid, _c.copy(_white).multiplyScalar(b.shade));
       if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
     }
@@ -2945,6 +2954,8 @@ export class Game {
     });
     this.cannon.barrel.visible = false; // updateCannon shows it when a level starts
     this.extras = groups;
+    // Levels wait for this: starting one now would freeze while these are built on the spot.
+    this.settling = new Promise(r => { this.settled = () => { this.settling = null; r(); }; });
   }
 
   async showExtras() {
@@ -2959,6 +2970,7 @@ export class Game {
       }
     } finally {
       for (const { hidden, keep } of steps) if (!keep) for (const o of hidden) o.visible = true;
+      this.settled?.();
     }
   }
 
@@ -3001,6 +3013,11 @@ export class Game {
     shard.setAttribute('color', new THREE.BufferAttribute(new Float32Array(shard.attributes.position.count * 3).fill(1), 3));
     for (const mat of Object.keys(this.fragMats)) {
       if (this.fragBatches[mat]) continue;
+      const probe = new THREE.BatchedMesh(1, shard.attributes.position.count, 0, this.fragMats[mat]);
+      probe.addInstance(probe.addGeometry(shard));
+      try { await this.compileFor(probe); } catch (e) { /* it compiles on first use instead */ }
+      probe.dispose();
+      if (this.fragBatches[mat]) continue; // a level broke something meanwhile
       const slot = this.allocShard(mat, shard), { bm, free } = this.fragBatches[mat];
       bm.setMatrixAt(slot, _m.makeTranslation(0, -5000, 0));
       bm.perObjectFrustumCulled = false;

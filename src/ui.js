@@ -408,7 +408,15 @@ export class UI {
   // iOS app: between runs is the one place an interstitial can appear (see ads.js for the limits).
   // The results card stays up until the ad is closed, then the button does its job.
   async handle(act, data) {
-    if (this.adBusy) return;
+    if (this.adBusy || this.starting) return;
+    // Right after the very first launch the phone is still building the cannon and scenery.
+    if (this.game.settling && ['play', 'daily', 'rampage', 'oneshot', 'gauntlet', 'sb-start'].includes(act)) {
+      this.starting = true;
+      const btn = this.modal?.querySelector(`[data-act="${act}"]`);
+      if (btn) { btn.textContent = 'Getting ready…'; btn.disabled = true; }
+      await Promise.race([this.game.settling, new Promise(r => setTimeout(r, 12000))]);
+      this.starting = false;
+    }
     if (native && this.game.state === 'result' && ['next', 'retry', 'rampage', 'oneshot', 'gauntlet'].includes(act)) {
       this.adBusy = true;
       try { await native.ads.maybeInterstitial(this.save.level); } finally { this.adBusy = false; }

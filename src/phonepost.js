@@ -28,6 +28,7 @@ export class PhonePost {
   compile() {
     const r = this.renderer, b = this.bloom, prev = r.getRenderTarget();
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry());
+    mesh.geometry.deleteAttribute('normal'); // like the quad they are drawn with, or it would be a different shader
     const steps = [[this.final, null]];
     if (b.enabled) steps.push([b.materialHighPassFilter, b.renderTargetBright], ...b.separableBlurMaterials.map((m, i) => [m, b.renderTargetsVertical[i]]), [b.compositeMaterial, b.renderTargetsHorizontal[0]]);
     const waits = steps.map(([material, target]) => {
