@@ -49,12 +49,28 @@ final class AppTests: XCTestCase {
     }
 
     /// Taps where an element is, if it is there. Unlike tap(), it can't fail the test when the
-    /// element disappears at that very moment. Wide controls are tapped at the given fraction.
+    /// element disappears at that very moment.
     @discardableResult
-    private func poke(_ element: XCUIElement, at x: CGFloat = 0.5) -> Bool {
+    private func poke(_ element: XCUIElement) -> Bool {
         guard let frame = try? element.snapshot().frame, !frame.isEmpty else { return false }
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * x, dy: frame.midY)).tap()
+        press(frame)
         return true
+    }
+
+    private func press(_ frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    /// Where everything with this label is, from one snapshot of the whole screen: controls inside
+    /// an ad's web page are listed there but often can't be looked up one by one.
+    private func frames(_ label: String) -> [CGRect] {
+        var found: [CGRect] = []
+        func walk(_ e: XCUIElementSnapshot) {
+            if e.label.lowercased() == label, !e.frame.isEmpty, !found.contains(e.frame) { found.append(e.frame) }
+            e.children.forEach(walk)
+        }
+        if let snapshot = try? app.snapshot() { walk(snapshot) }
+        return found
     }
 
     private func waitFor(_ what: String, _ timeout: TimeInterval, _ found: () -> Bool) {
@@ -114,20 +130,17 @@ final class AppTests: XCTestCase {
         tap(button("One more spin"), until: "the ad to cover the game", 60) { !button("One more spin").isHittable }
         Thread.sleep(forTimeInterval: 35)
         keep("ad")
-        // Closing the ad: Google's test ads differ in how they label the control, in its element type
-        // and in how many they show, and some only respond in one spot. Try each in turn.
+        // Closing the ad: Google's test ads differ in how they label the control and in how many they
+        // show, and not every one responds. Press each in turn, the ad's own "Close" first.
         var attempt = 0
-        waitFor("the bonus spin after closing the ad", 90) {
-            let labels = ["Close Advertisement", "Close ad", "Close"]
-            let query = app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] %@", labels))
-            let count = query.count
-            if count > 0 {
-                let closer = query.element(boundBy: attempt % count), round = attempt / count
-                let seen = try? closer.snapshot()
-                print("closing the ad, try \(attempt): \(count) controls, this one \(seen?.label ?? "unreadable") at \(String(describing: seen?.frame)) hittable \(closer.isHittable)")
-                // By turns through the element itself and at a point on the screen.
-                if round % 2 == 0, closer.isHittable { closer.tap() } else { poke(closer, at: [0.5, 0.95, 0.05][(round / 2) % 3]) }
+        waitFor("the bonus spin after closing the ad", 150) {
+            let controls = ["close", "close ad", "close advertisement"].flatMap(frames)
+            if !controls.isEmpty {
+                let frame = controls[attempt % controls.count]
+                print("closing the ad, try \(attempt): \(controls) pressing \(frame)")
+                press(frame)
                 attempt += 1
+                Thread.sleep(forTimeInterval: 2)
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'bonus spin'")).firstMatch.exists
         }
