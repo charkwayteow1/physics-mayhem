@@ -13,6 +13,8 @@ import { generateLevel, ONE_SHOT_KINDS, GAUNTLET_TWISTS } from './level.js';
 import { Airstrike } from './airstrike.js';
 import { hashString, mulberry32 } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
+import { PhonePost } from './phonepost.js';
+import { coinsFor, rescueCost } from './economy.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
@@ -23,9 +25,13 @@ import { loadRealTextures } from './realtex.js';
 import { Environment, THEMES, mesaGeometry, topGeometry, grassTufts, rockGeometry, waterfallMesh, tickWater } from './environment.js';
 import { voronoiBox, fractureSeeds, shardGeometry, shapePlanes } from './fracture.js';
 import { writeSave, todayKey, weekKey } from './save.js';
+import { native, vibrate } from './platform.js';
+import { equip, fillLoadout, loadout } from './loadout.js';
+import { hasWeapon } from './perks.js';
 import { TEX_SCALE, FACE_UV, blockGeometry, colliderFor } from './blocks.js';
+import { PathRibbon, AimMarker } from './aim.js';
 import { buildCannonModel, applyCannonFinish } from './cannon.js';
-import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture, dotTexture } from './proctex.js';
+import { makeCrackTexture, makeCamoTexture, makeCandyTexture, makeWindowTexture } from './proctex.js';
 import { progressMission, missionText } from './missions.js';
 
 const CLUSTER_MIN_SPLIT = 0.18;
@@ -42,7 +48,10 @@ const STEP = 1 / 60;
 const BASE_SPEED = 30;
 const KILL_Y = -2.2;
 const CLOUD_TOP = -30; // height of the upper cloud-sea layer
-const MAX_FRAGMENTS = 360;
+const AIM_ON = 0xffb347, AIM_OFF = 0xff5a4a;
+const MAX_FRAGMENTS = 360, MAX_FRAGMENTS_TOUCH = 220;
+const SHARD_GROUPS = 0x0002fffd; // member of group 2, collides with everything except group 2
+const FRACTURE_MS = 5; // time per physics step for breaking blocks; the rest wait for the next step
 const SHARD_VERTS = 144; // slot size in the shard batches; nearly every Voronoi shard fits (p99 ~108)
 
 // How each material breaks apart.
@@ -90,24 +99,24 @@ export class Game {
     this.fpsSamples = [];
     this.lowQuality = save.settings.quality === 'low';
     this.isTouch = window.matchMedia?.('(pointer: coarse)').matches;
+    this.maxFragments = this.isTouch ? MAX_FRAGMENTS_TOUCH : MAX_FRAGMENTS;
+    this.breaking = [];
   }
 
   async init(onProgress = () => {}) {
     const T = this.bootTimes = {};
     let t0 = performance.now();
     const lap = k => { const t = performance.now(); T[k] = Math.round(t - t0); t0 = t; };
-    onProgress('Starting physics engine…');
-    await RAPIER.init();
-    lap('rapier');
+    onProgress('Loading…');
     this.setupRenderer();
+    // The download and the physics engine don't depend on each other: do both at once.
+    const [real] = await Promise.all([loadRealTextures(this.renderer), RAPIER.init()]);
+    lap('assets');
     onProgress('Generating materials…');
     await new Promise(r => setTimeout(r, 30));
     t0 = performance.now();
-    this.pbr = generatePBR(this.lowQuality ? 'low' : 'high');
+    this.pbr = generatePBR(this.lowQuality ? 'low' : 'high', real);
     lap('pbr');
-    onProgress('Loading textures…');
-    await loadRealTextures(this.pbr, this.renderer);
-    lap('textures');
     onProgress('Building the world…');
     await new Promise(r => setTimeout(r, 30));
     t0 = performance.now();
@@ -183,7 +192,14 @@ export class Game {
     this.lens = makeLensPass();
     composer.addPass(this.lens);
     this.composer = composer;
+    if (this.isTouch) this.phonePost = new PhonePost(this.renderer, this.scene, this.camera, this.bloom, this.lens);
     this.applyQuality();
+  }
+
+  // Draws the picture. Ambient occlusion (Graphics on HIGH) and photo blur need the composer.
+  draw(dt) {
+    if (this.phonePost && !this.gtao.enabled && !this.dof.enabled) this.phonePost.render();
+    else this.composer.render(dt);
   }
 
   applyQuality() {
@@ -197,6 +213,9 @@ export class Game {
       this.env.sun.shadow.map?.dispose();
       this.env.sun.shadow.map = null;
     }
+    // Phones redraw the shadows only when needed: see updateShadows.
+    this.renderer.shadowMap.autoUpdate = !(low || this.isTouch);
+    this.renderer.shadowMap.needsUpdate = true;
     if (this.gtao) this.gtao.enabled = !low && !(this.isTouch && this.save.settings.quality === 'auto');
     if (this.bloom) this.bloom.enabled = !low;
     // the cloud sea is full-screen and drawn in layers: phones get the cheaper version
@@ -206,8 +225,14 @@ export class Game {
     this.resize?.();
   }
 
+  // Glass that bends the light behind it makes three.js draw the whole scene twice, which halves
+  // the frame rate on phones. They get plain see-through glass unless Graphics is set to HIGH.
+  wantsSimpleGlass(low = this.lowQuality) {
+    return low || (this.isTouch && this.save.settings.quality !== 'high');
+  }
+
   setQuality(low) {
-    if (low === this.lowQuality) return;
+    if (low === this.lowQuality && this.wantsSimpleGlass(low) === this.simpleGlass) return;
     this.lowQuality = low;
     this.applyQuality();
     if (this.blockMats) {
@@ -215,8 +240,8 @@ export class Game {
       if (this.levelData && this.state !== 'menu') {
         for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
         for (const f of this.fragments) if (f.mesh) f.mesh.material = this.fragMats[f.mat];
-        for (const [mat, fb] of Object.entries(this.fragBatches)) fb.bm.material = this.fragMats[mat];
       }
+      for (const [mat, fb] of Object.entries(this.fragBatches)) fb.bm.material = this.fragMats[mat];
     }
   }
 
@@ -239,27 +264,11 @@ export class Game {
     this.particles = new Particles(scene);
 
     // Aim helpers
-    const reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.22, 0.32, 40),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide }),
-    );
-    reticle.renderOrder = 10;
-    reticle.visible = false;
-    scene.add(reticle);
-    this.reticle = reticle;
-    const trajGeo = new THREE.BufferGeometry();
-    trajGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(60 * 3), 3));
-    this.traj = new THREE.Points(trajGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.13, map: dotTexture(), alphaTest: 0.3, transparent: true, opacity: 0.9, depthWrite: false }));
-    this.traj.visible = false;
-    this.traj.frustumCulled = false;
-    scene.add(this.traj);
-    // Ghost of the previous shot's flight path, to help the player correct their aim.
-    const ghostGeo = new THREE.BufferGeometry();
-    ghostGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240 * 3), 3));
-    this.ghost = new THREE.Line(ghostGeo, new THREE.LineDashedMaterial({ color: 0xffc46b, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.6, depthWrite: false }));
-    this.ghost.visible = false;
-    this.ghost.frustumCulled = false;
-    scene.add(this.ghost);
+    this.reticle = new AimMarker(scene);
+    this.traj = new PathRibbon(scene, 42, { color: AIM_ON, width: this.isTouch ? 5 : 4.5 });
+    this.trajPts = Array.from({ length: 42 }, () => new THREE.Vector3());
+    // The previous shot's flight path, to help the player correct their aim.
+    this.ghost = new PathRibbon(scene, 240, { color: 0xffffff, opacity: 0.38, width: 2.6, flow: 0 });
 
     scene.add(this.camera);
     this.buildCannon();
@@ -276,10 +285,10 @@ export class Game {
   }
 
   buildCannon() {
-    const { group, barrel, mat } = buildCannonModel(this.pbr);
+    const { group, barrel, mat, fill } = buildCannonModel(this.pbr);
     this.cannonMat = mat;
     this.camera.add(group);
-    this.cannon = { group, barrel, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
+    this.cannon = { group, barrel, fill, fillI: fill.intensity, recoil: 0, dir: new THREE.Vector3(0, 0, -1) };
     this.setCannonSkin(this.save.cannonSkin || 'iron');
   }
 
@@ -296,8 +305,12 @@ export class Game {
   updateCannon(dt) {
     const c = this.cannon;
     const show = this.state === 'playing' || this.state === 'paused';
-    c.group.visible = show && !this.intro && !this.chase && !this.photo;
-    if (!c.group.visible) return;
+    const visible = show && !this.intro && !this.chase && !this.photo;
+    // Dim the cannon's lamp rather than hiding it: a change in the number of lights makes three.js
+    // rebuild every shader in the scene, which freezes phones for a moment.
+    c.barrel.visible = visible;
+    c.fill.intensity = visible ? c.fillI : 0;
+    if (!visible) return;
     // aim: towards the hovered target, else the screen centre
     if (!this.hasHover) this.pointer.set(0, 0);
     if (this.lastAim) {
@@ -346,8 +359,9 @@ export class Game {
       };
       m.customProgramCacheKey = () => 'cracks';
     }
-    if (this.lowQuality) {
-      mats.glass = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, envMapIntensity: 2 });
+    this.simpleGlass = this.wantsSimpleGlass();
+    if (this.simpleGlass) {
+      mats.glass = new THREE.MeshStandardMaterial({ color: 0x86cfcc, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.5, envMapIntensity: 2 });
       mats.ice = new THREE.MeshStandardMaterial({ color: 0xdaf3ff, roughnessMap: P.ice.ormMap, normalMap: P.ice.normalMap, roughness: 1, metalness: 0, transparent: true, opacity: 0.75 });
     } else {
       mats.glass = new THREE.MeshPhysicalMaterial({
@@ -383,9 +397,10 @@ export class Game {
       });
     }
     this.projModels = this.buildProjModels(P);
-    this.groundMat = makeGroundMaterial(P);
+    const light = this.isTouch && this.save.settings.quality !== 'high';
+    this.groundMat = makeGroundMaterial(P, light);
     this.rockMat = makeRockMaterial(P);
-    ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P));
+    ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P, light));
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -495,16 +510,8 @@ export class Game {
     return out;
   }
 
-  // Studio-lit 3D thumbnails of each weapon for the HUD and shop, rendered once with the real
-  // materials. Returns a data URL, or null if this device can't read back float render targets.
-  projThumb(id) {
-    if (this.projThumbs === undefined) {
-      this.projThumbs = null;
-      try { this.projThumbs = this.renderProjThumbs(); } catch (e) { console.warn('thumbs', e); }
-    }
-    return this.projThumbs?.[id] ?? null;
-  }
-
+  // Studio-lit 3D pictures of each weapon as data URLs. Slow (a dozen renders with their own shaders),
+  // so scripts/weapon-icons.mjs calls this ahead of time and the game ships the results.
   renderProjThumbs() {
     const S = 128, out = {};
     const scene = new THREE.Scene();
@@ -553,7 +560,7 @@ export class Game {
         }
       }
       g.putImageData(img, 0, 0);
-      out[p.id] = c.toDataURL('image/png');
+      out[p.id] = c.toDataURL('image/webp', 0.9);
     }
     r.setRenderTarget(prevRT);
     r.setClearColor(prevClear, prevAlpha);
@@ -566,6 +573,8 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.composer?.setSize(w, h);
+    this.traj?.setView(w, h);
+    this.ghost?.setView(w, h);
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 68 : 50;
     this.applyMenuOffset(w, h);
@@ -586,6 +595,9 @@ export class Game {
     const c = this.canvas;
     this.pointer = new THREE.Vector2();
     this.hasHover = false;
+    this.lastTouch = 0;
+    const touched = () => { this.lastTouch = performance.now(); };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) window.addEventListener(type, touched, { capture: true, passive: true });
     let down = null;
     c.addEventListener('pointerdown', e => {
       this.audio.unlock();
@@ -626,7 +638,7 @@ export class Game {
       if (e.key === 'Escape' && this.state === 'playing') { if (this.photo) this.setPhoto(false); else this.ui?.showPause(); }
       if (this.state !== 'playing') return;
       const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= PROJECTILES.length) this.selectProjectile(PROJECTILES[n - 1].id);
+      if (n >= 1 && n <= this.loadout.length) this.selectProjectile(this.loadout[n - 1]);
       if (this.mode === 'sandbox' && (e.key === 'r' || e.key === 'R')) this.sandboxRebuild();
       if (this.mode === 'sandbox' && (e.key === 't' || e.key === 'T')) this.toggleSandboxSlow();
       if (e.key === 'p' || e.key === 'P') this.setPhoto(!this.photo);
@@ -702,8 +714,12 @@ export class Game {
       this.scene.remove(f.mesh);
       f.mesh.geometry.dispose();
     }
-    for (const fb of Object.values(this.fragBatches)) { this.scene.remove(fb.bm); fb.bm.dispose(); }
-    this.fragBatches = {};
+    // The shard pools stay for the next level: allocating them mid-explosion causes a visible hitch.
+    for (const fb of Object.values(this.fragBatches)) {
+      fb.free = [];
+      for (let i = 0; i < fb.n; i++) { fb.bm.setVisibleAt(i, false); fb.free.push(i); }
+    }
+    this.breaking = [];
     if (this.island) {
       this.scene.remove(this.island);
       this.island.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.isShaderMaterial) o.material.dispose(); } });
@@ -849,11 +865,8 @@ export class Game {
     this.shotsLeft = endless ? Infinity : oneshot ? 1 : gauntlet ? this.gauntletShots : L.shots + (up.shots || 0) - (L.modifier === 'giant' ? 2 : 0);
     if (L.modifier === 'giant' && !endless && !gauntlet) this.shotsLeft = Math.max(3, this.shotsLeft);
     this.shotsTotal = this.shotsLeft;
-    this.charges = {};
-    for (const p of PROJECTILES) {
-      if (p.charges != null) this.charges[p.id] = this.save.unlocked[p.id] && !oneshot ? (sandbox ? Infinity : rampage ? 1 : p.charges + (up.charges || 0)) : 0;
-    }
-    if (!this.save.unlocked[this.selected] || this.charges[this.selected] === 0) this.selected = 'cannonball';
+    this.loadWeapons();
+    if (this.charges[this.selected] === 0) this.selected = 'cannonball';
 
     this.knocked = 0;
     this.anyDamage = this.blocks.some(b => b.shade !== 1); // shaded blocks need instance colours every frame
@@ -935,9 +948,11 @@ export class Game {
       if (!m) continue;
       const glow = t.windows ?? (t.night ? 0.45 : 0);
       m.emissive.set(glow ? 0xffb35a : 0x000000);
-      m.emissiveIntensity = glow || 1;
-      m.emissiveMap = glow ? (this.windowTex ??= makeWindowTexture()) : null;
-      m.needsUpdate = true;
+      m.emissiveIntensity = (glow || 1) / m.opacity; // see-through glass would dim its own glow
+      if (!m.emissiveMap) { // stays bound by day too (black emissive hides it), so the shader never changes
+        m.emissiveMap = this.windowTex ??= makeWindowTexture();
+        m.needsUpdate = true;
+      }
     }
   }
 
@@ -1031,8 +1046,40 @@ export class Game {
 
   // ---------------------------------------------------------------- shooting
 
+  // How many of a special weapon a run starts with.
+  fullCharges(p) {
+    return this.mode === 'oneshot' ? 0 : this.mode === 'sandbox' ? Infinity : this.mode === 'rampage' ? 1 : p.charges + (this.save.upgrades.charges || 0);
+  }
+
+  loadWeapons() {
+    this.loadout = loadout(this.save);
+    this.charges = {};
+    for (const p of PROJECTILES) if (p.charges != null) this.charges[p.id] = this.loadout.includes(p.id) ? this.fullCharges(p) : 0;
+    if (!this.loadout.includes(this.selected)) this.selected = 'cannonball';
+  }
+
+  // The loadout changed. A level already under way keeps the weapons it started with, so spent ones
+  // can't be swapped for full ones, but new weapons can still go into free slots.
+  loadoutChanged() {
+    writeSave(this.save);
+    if (!this.charges) return true;
+    const now = loadout(this.save);
+    if (!this.shotsFired) this.loadWeapons();
+    else if (this.loadout.every(id => now.includes(id))) {
+      for (const id of now) if (!this.loadout.includes(id) && this.charges[id] === 0) this.charges[id] = this.fullCharges(PROJECTILES.find(p => p.id === id));
+      this.loadout = now;
+    } else return false;
+    this.ui?.updateHUD(this);
+    return true;
+  }
+
+  weaponsBought() {
+    fillLoadout(this.save);
+    this.loadoutChanged();
+  }
+
   selectProjectile(id) {
-    if (!this.save.unlocked[id]) return;
+    if (!this.loadout.includes(id)) return;
     if (this.charges[id] === 0) return;
     this.selected = id;
     this.audio.click();
@@ -1108,7 +1155,7 @@ export class Game {
     if (!aim) return;
     this.shotsLeft--;
     this.shotsFired++;
-    if (navigator.vibrate && this.isTouch) navigator.vibrate(25);
+    this.buzz(25);
     if (type.charges != null) {
       this.charges[type.id]--;
       if (this.charges[type.id] <= 0) this.selected = 'cannonball';
@@ -1258,17 +1305,12 @@ export class Game {
       }
       if (done) {
         if (p.alive) R.pts.push(p.mesh.position.clone());
-        const arr = this.ghost.geometry.attributes.position.array;
-        R.pts.forEach((v, i) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; });
-        this.ghost.geometry.setDrawRange(0, R.pts.length);
-        this.ghost.geometry.attributes.position.needsUpdate = true;
-        this.ghost.geometry.computeBoundingSphere();
-        this.ghost.computeLineDistances();
+        this.ghost.set(R.pts);
         this.ghostPts = R.pts.length;
         this.ghostRec = null;
       }
     }
-    this.ghost.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
+    this.ghost.mesh.visible = this.ghostPts > 1 && this.state === 'playing' && !this.photo && !this.chase && this.mode !== 'sandbox';
   }
 
   startShockwave(pos, radius) {
@@ -1443,15 +1485,15 @@ export class Game {
     S.url = null;
   }
 
-  momentURL() {
-    const S = this.snap;
-    if (!S?.canvas) return null;
-    S.url ??= S.canvas.toDataURL('image/jpeg', 0.85);
-    return S.url;
-  }
-
   savePhoto() {
-    this.composer.render(0);
+    this.draw(0);
+    this.audio.click();
+    if (native) { // downloads don't exist in the app: the share sheet offers "Save Image"
+      this.renderer.domElement.toBlob(blob => {
+        native.share({ blob, name: `physics-mayhem-${Date.now()}.jpg` }).catch(() => this.ui?.toast('Could not share the photo'));
+      }, 'image/jpeg', 0.92);
+      return;
+    }
     const url = this.renderer.domElement.toDataURL('image/jpeg', 0.92);
     const a = document.createElement('a');
     a.href = url;
@@ -1459,7 +1501,6 @@ export class Game {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    this.audio.click();
     this.ui?.toast('Photo saved', 'good');
   }
 
@@ -1549,7 +1590,7 @@ export class Game {
     }
     const [lo, hi] = F.pieces;
     let count = Math.round(lo + Math.random() * (hi - lo) * Math.min(1, vol / 0.6 + 0.3));
-    const budget = (this.lowQuality ? 180 : MAX_FRAGMENTS) - this.fragments.length;
+    const budget = (this.lowQuality ? 180 : this.maxFragments) - this.fragments.length;
     if (budget < count) this.trimFragments(count - budget);
     // Splinters along the longest axis for wood
     const stretch = new THREE.Vector3(1, 1, 1);
@@ -1570,6 +1611,9 @@ export class Game {
       const cd = RAPIER.ColliderDesc.convexHull(flat);
       if (!cd) continue;
       cd.setDensity(m.density).setFriction(m.friction).setRestitution(0.08);
+      // Shards hitting shards is most of the physics cost of an explosion: on phones they only
+      // collide with blocks, shots and the ground.
+      if (this.isTouch) cd.setCollisionGroups(SHARD_GROUPS);
       const off = c.centroid.clone().applyQuaternion(quat);
       const wp = pos.clone().add(off);
       // inherit rigid motion + burst away from the impact
@@ -1616,6 +1660,23 @@ export class Game {
     }
   }
 
+  // Breaking a block takes a few milliseconds, and one blast can break dozens. Queue them and
+  // work through as many per step as the time allows; the fireball hides the short wait.
+  queueFracture(b, hit = null, push = null) {
+    if (b.breaking) return;
+    b.breaking = true;
+    this.breaking.push([b, hit && new THREE.Vector3(hit.x, hit.y, hit.z), push]);
+  }
+
+  breakQueued() {
+    const t0 = performance.now();
+    while (this.breaking.length) {
+      const [b, hit, push] = this.breaking.shift();
+      if (b.alive) this.fractureBlock(b, hit, push);
+      if (performance.now() - t0 > FRACTURE_MS) break;
+    }
+  }
+
   trimFragments(n) {
     // Remove the oldest shards first
     const sorted = this.fragments.slice().sort((a, b) => b.age - a.age);
@@ -1641,11 +1702,12 @@ export class Game {
   allocShard(mat, geo) {
     let fb = this.fragBatches[mat];
     if (!fb) {
-      const cap = MAX_FRAGMENTS + 8;
+      const cap = this.maxFragments + 8;
       const bm = new THREE.BatchedMesh(cap, cap * SHARD_VERTS, 0, this.fragMats[mat]);
       bm.castShadow = true;
       bm.receiveShadow = true;
       bm.sortObjects = false;
+      bm.frustumCulled = false; // shards fly everywhere; each one is still culled on its own
       this.scene.add(bm);
       fb = this.fragBatches[mat] = { bm, free: [], n: 0, cap };
     }
@@ -1679,14 +1741,13 @@ export class Game {
     }
     this.fx.explosion(pos, radius);
     this.startShockwave(pos, radius);
-    this.particles.explosion(pos, radius * 0.7);
+    this.particles.explosion(pos, radius * 0.7, this.isTouch);
     this.scorch(pos, radius);
     this.audio.explosion(Math.min(1.5, radius / 4));
     this.shake = Math.max(this.shake, Math.min(1.2, radius * 0.12));
     const r2 = radius * radius;
-    const toFracture = [];
     for (const b of this.blocks) {
-      if (!b.alive) continue;
+      if (!b.alive || b.breaking) continue;
       const t = b.body.translation();
       const dx = t.x - pos.x, dy = t.y - pos.y, dz = t.z - pos.z;
       const d2 = dx * dx + dy * dy + dz * dz;
@@ -1702,7 +1763,7 @@ export class Game {
       const nx = dx / d, ny = dy / d + 0.35, nz = dz / d;
       const dv = power * fall / (0.7 + 0.3 * m.density);
       if (FRACTURE[b.mat] && fall > (m.shatter ? 0.3 : 0.55)) {
-        toFracture.push([b, new THREE.Vector3(nx * dv, ny * dv, nz * dv)]);
+        this.queueFracture(b, pos, new THREE.Vector3(nx * dv, ny * dv, nz * dv).multiplyScalar(0.6).clampLength(0, 12));
         continue;
       }
       const mass = b.body.mass();
@@ -1711,7 +1772,6 @@ export class Game {
       // TNT blasts can leave nearby timber smouldering
       if (source === 'tnt' && b.mat === 'wood' && fall > 0.25 && Math.random() < 0.3) this.setOnFire(b, 0.5);
     }
-    for (const [b, push] of toFracture) this.fractureBlock(b, pos, push.multiplyScalar(0.6).clampLength(0, 12));
     const pushBody = (body, scale) => {
       const t = body.translation();
       const d = Math.hypot(t.x - pos.x, t.y - pos.y, t.z - pos.z);
@@ -1725,10 +1785,7 @@ export class Game {
     if (radius > 5) { this.slowmo(0.45, 0.5); this.buzz(40); }
   }
 
-  scorch(pos, radius) {
-    if (pos.y > 2.5 || !this.levelData) return;
-    const on = this.levelData.islands.some(is => Math.hypot(pos.x - is.x, pos.z - is.z) < is.r - 0.3);
-    if (!on) return;
+  scorchMaterial() {
     if (!this.scorchTex) {
       const c = document.createElement('canvas');
       c.width = c.height = 128;
@@ -1744,9 +1801,16 @@ export class Game {
       }
       this.scorchTex = new THREE.CanvasTexture(c);
     }
+    return new THREE.MeshStandardMaterial({ map: this.scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+  }
+
+  scorch(pos, radius) {
+    if (pos.y > 2.5 || !this.levelData) return;
+    const on = this.levelData.islands.some(is => Math.hypot(pos.x - is.x, pos.z - is.z) < is.r - 0.3);
+    if (!on) return;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshStandardMaterial({ map: this.scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }),
+      this.scorchMaterial(),
     );
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = Math.random() * 6.28;
@@ -1803,6 +1867,7 @@ export class Game {
     if (b.shape === 'wedge' && this.mode !== 'sandbox') this.save.stats.curved = (this.save.stats.curved || 0) + 1;
     if (how === 'shattered') { this.glassHit++; this.mission('glass'); }
     if (this.combo > 1 && this.combo % 3 === 0) this.audio.combo(this.combo);
+    if (this.combo % 5 === 0) this.buzz(this.combo >= 20 ? 30 : 12);
     // Big collapse: many blocks lost in a short window gets a dramatic slow-motion beat
     const now = performance.now();
     this.recentKills = (this.recentKills || []).filter(t => now - t < 600);
@@ -1815,6 +1880,7 @@ export class Game {
       this.ui?.banner('COLLAPSE!');
       this.buzz([30, 40, 60]);
       this.score += 200;
+      this.ui?.floatText(b.pos, 'COLLAPSE +200', 'big');
       this.save.stats.collapses = (this.save.stats.collapses || 0) + 1;
       this.mission('collapse');
     }
@@ -1829,12 +1895,11 @@ export class Game {
         this.audio.win(1);
       } else this.ui?.banner(`x${this.combo} COMBO!`);
     }
-    this.ui?.updateHUD(this);
+    this.hudDirty = true;
     const pct = this.knocked / this.totalBlocks;
     if (!this.targetReachedAnnounced && pct >= this.levelData.target && this.state === 'playing' && this.mode !== 'rampage' && this.mode !== 'sandbox') {
       this.targetReachedAnnounced = true;
       this.ui?.banner('TARGET REACHED!');
-      this.ui?.updateHUD(this);
     }
   }
 
@@ -1866,11 +1931,12 @@ export class Game {
 
   updateFireLight(dt) {
     const L = this.fireLight;
-    const n = this.burning?.length || 0;
+    const lit = (this.burning ?? []).filter(b => b.alive); // a broken block has no body to read
+    const n = lit.length;
     let target = 0;
     if (n) {
       let x = 0, y = 0, z = 0;
-      for (const b of this.burning) { const t = b.body.translation(); x += t.x; y += t.y; z += t.z; }
+      for (const b of lit) { const t = b.body.translation(); x += t.x; y += t.y; z += t.z; }
       L.position.set(x / n, y / n + 0.6, z / n);
       L.distance = 6 + Math.min(10, Math.sqrt(n) * 2);
       target = Math.min(40, 6 + n * 2.5) * (0.75 + Math.random() * 0.25 + Math.sin(this.time * 23) * 0.08);
@@ -2056,7 +2122,7 @@ export class Game {
 
   // Phone haptics for the big moments; follows the screen-shake setting.
   buzz(pattern) {
-    if (this.isTouch && navigator.vibrate && this.save.settings.shake) navigator.vibrate(pattern);
+    if (this.isTouch && this.save.settings.shake) vibrate(pattern);
   }
 
   slowmo(scale, dur) {
@@ -2113,7 +2179,6 @@ export class Game {
     w.step(this.eventQueue);
 
     // Block impacts: detect sudden velocity change
-    const toFracture = [];
     for (const b of this.blocks) {
       if (!b.alive) continue;
       const body = b.body;
@@ -2135,7 +2200,7 @@ export class Game {
       if (dv > 1.6) {
         const F = FRACTURE[b.mat];
         if (F && dv > F.dv && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
-          toFracture.push([b, this.nearestProjectile(t, 1.5)]);
+          this.queueFracture(b, this.nearestProjectile(t, 1.5));
           continue;
         }
         // Hard knocks that don't break a block still weaken it: it darkens and cracks sooner next time.
@@ -2143,7 +2208,7 @@ export class Game {
           b.damage = (b.damage || 0) + (dv / F.dv) * 0.45;
           this.anyDamage = true;
           if (b.damage >= 1 && Math.min(b.size.x, b.size.y, b.size.z) > 0.12) {
-            toFracture.push([b, this.nearestProjectile(t, 1.5)]);
+            this.queueFracture(b, this.nearestProjectile(t, 1.5));
             continue;
           }
         }
@@ -2169,7 +2234,7 @@ export class Game {
         this.world.removeRigidBody(body);
       }
     }
-    for (const [b, hit] of toFracture) this.fractureBlock(b, hit);
+    this.breakQueued();
 
     // Fragments: age out, fall away
     for (const f of this.fragments) {
@@ -2224,7 +2289,7 @@ export class Game {
             const d = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 6);
             this.particles.emit('fire', { x: t.x, y: t.y, z: t.z, vx: d.x, vy: d.y, vz: d.z, size: 0.08, grow: 0, life: 0.3 + Math.random() * 0.3, r: 1, g: 0.8, b: 0.5, r2: 1, g2: 0.4, b2: 0.1, drag: 1, lift: -10, fadeIn: 0.01 });
           }
-          if (navigator.vibrate && this.isTouch) navigator.vibrate(15);
+          this.buzz(15);
         }
         if (p.type.id === 'meteor') {
           this.explode(new THREE.Vector3(t.x, t.y, t.z), p.type.explosive.radius, p.type.explosive.power, 'proj');
@@ -2289,24 +2354,48 @@ export class Game {
     this.fx.implode(pos, 8);
   }
 
+  // Drawing the shadows costs nearly as much as drawing the scene. While things are moving, every
+  // other frame is enough; while only the clouds, balloons and floating rocks drift, every sixth.
+  updateShadows() {
+    const sm = this.renderer.shadowMap;
+    if (sm.autoUpdate) return;
+    const busy = this.moving || this.projectiles.length || this.singularities.length || this.airstrike.bomber || this.airstrike.drops.length;
+    this.shadowAge = (this.shadowAge ?? 0) + 1;
+    if (this.shadowAge >= (busy ? 2 : 6)) sm.needsUpdate = true;
+    if (sm.needsUpdate) this.shadowAge = 0;
+  }
+
   syncVisuals(dt) {
+    this.moving = false;
+    this.falling = false; // moving enough to see, not just settling
+    // Things that dropped through the clouds are out of sight already.
+    const seen = b => { const v = b.linvel(); return v.x * v.x + v.y * v.y + v.z * v.z > 0.09 && b.translation().y > -12; };
     for (const b of this.blocks) {
       const bm = b.bm;
       if (!b.alive) {
-        if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; }
+        if (!b.hidden) { bm.setVisibleAt(b.bid, false); b.hidden = true; this.moving = true; }
         continue;
       }
+      // A block at rest is already drawn in the right place.
+      const asleep = b.body.isSleeping();
+      if (asleep && b.settled && b.shownDamage === b.damage) continue;
+      b.settled = asleep;
+      b.shownDamage = b.damage;
+      if (!asleep) this.moving = true;
+      bm.boundsDirty = true;
       const t = b.body.translation();
       const r = b.body.rotation();
+      if (!asleep && !this.falling) this.falling = seen(b.body);
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
       if (this.anyDamage) bm.setColorAt(b.bid, (b.damage ? _c.copy(_white).lerp(_dmg, Math.min(1, b.damage) * 0.8) : _c.copy(_white)).multiplyScalar(b.shade ?? 1));
       bm.setMatrixAt(b.bid, _m);
     }
-    for (const bm of Object.values(this.instMeshes)) bm.boundsDirty = true;
+    if (this.fragments.length) this.moving = true;
     for (const f of this.fragments) {
       if (f.alive === false) continue;
+      if (!this.falling && !f.body.isSleeping()) this.falling = seen(f.body);
       const t = f.body.translation();
       const r = f.body.rotation();
       const sc = f.age > f.life ? Math.max(0.01, 1 - (f.age - f.life)) : 1;
@@ -2322,6 +2411,7 @@ export class Game {
     }
     for (const fb of Object.values(this.fragBatches)) fb.bm.boundsDirty = true;
     for (const p of this.projectiles) {
+      if (!this.falling) this.falling = seen(p.body);
       const t = p.body.translation();
       const r = p.body.rotation();
       p.mesh.position.set(t.x, t.y, t.z);
@@ -2360,32 +2450,31 @@ export class Game {
 
   updateAimPreview() {
     const show = this.state === 'playing' && (this.hasHover || !!this.aimPoint) && this.shotsLeft > 0 && !this.photo && !this.intro;
-    this.reticle.visible = show;
-    this.traj.visible = show;
+    this.reticle.mesh.visible = show;
+    this.traj.mesh.visible = show;
     if (!show) return;
     const aim = this.computeAim();
     if (!aim) return;
-    this.reticle.position.copy(aim.target).add(new THREE.Vector3(0, 0.03, 0));
-    this.reticle.lookAt(this.camera.position);
-    this.reticle.material.color.set(aim.hit === false ? 0xff6666 : 0xffffff);
-    const arr = this.traj.geometry.attributes.position.array;
-    const p = aim.origin.clone();
-    const v = aim.velocity.clone();
-    const g = this.gravity * aim.gScale;
-    let n = 0;
-    const tTotal = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.05;
-    const dt = Math.max(0.01, tTotal / 40);
-    for (let i = 0; i < 60; i++) {
-      if (i > 2 && i < 42) {
-        arr[n * 3] = p.x; arr[n * 3 + 1] = p.y; arr[n * 3 + 2] = p.z;
-        n++;
-      }
-      v.y += g * dt;
-      if (this.wind) { v.x += this.wind.x * dt; v.z += this.wind.z * dt; }
-      p.addScaledVector(v, dt);
+    const time = this.clock.elapsedTime, hit = aim.hit !== false;
+    const color = _c.setHex(hit ? AIM_ON : AIM_OFF).multiplyScalar(2.2); // lifted, since tone mapping darkens it
+    this.reticle.update(aim.target, this.camera, time, hit, color);
+    this.traj.mat.uniforms.color.value.copy(color);
+    this.traj.mat.uniforms.time.value = time;
+    // Follow the flight up to its closest pass by the target, and end exactly on it. Points sit closer
+    // together near the cannon, where the camera is, so they come out evenly spaced on screen.
+    const tEnd = aim.origin.distanceTo(aim.target) / Math.max(1, aim.velocity.length()) * 1.3;
+    const pull = _v2.set(this.wind?.x ?? 0, this.gravity * aim.gScale, this.wind?.z ?? 0).multiplyScalar(0.5);
+    let n = 0, best = Infinity;
+    while (n < 42) {
+      const t = tEnd * (n / 41) ** 2;
+      const p = this.trajPts[n].copy(aim.origin).addScaledVector(aim.velocity, t).addScaledVector(pull, t * t);
+      const d = p.distanceToSquared(aim.target);
+      if (d > best) break;
+      best = d;
+      n++;
     }
-    this.traj.geometry.setDrawRange(0, n);
-    this.traj.geometry.attributes.position.needsUpdate = true;
+    this.trajPts[Math.max(1, n - 1)].copy(aim.target);
+    this.traj.set(this.trajPts.slice(0, Math.max(2, n)));
   }
 
   // ---------------------------------------------------------------- level end
@@ -2438,8 +2527,13 @@ export class Game {
     if ((moving < 2 && this.endTimer > 1.5) || since > 9) this.finishLevel();
   }
 
+  // Points for the shots left over when a level is finished early.
+  shotBonus() {
+    return this.shotsLeft * Math.round(150 + (this.daily ? 40 : this.levelNum) * 15);
+  }
+
   rescueCost() {
-    return 60 + Math.round((this.daily ? 30 : this.levelNum) * 12 / 10) * 10;
+    return rescueCost(this.daily ? 30 : this.levelNum);
   }
 
   buyRescue() {
@@ -2447,6 +2541,11 @@ export class Game {
     if (this.save.coins < cost) return false;
     this.save.coins -= cost;
     writeSave(this.save);
+    this.grantRescue();
+    return true;
+  }
+
+  grantRescue() {
     this.shotsLeft += 2;
     this.shotsTotal += 2;
     this.endTimer = 0;
@@ -2454,7 +2553,6 @@ export class Game {
     this.state = 'playing';
     this.ui?.updateHUD(this);
     this.ui?.banner('+2 SHOTS');
-    return true;
   }
 
   finishLevel() {
@@ -2462,8 +2560,8 @@ export class Game {
     this.evalTrick();
     const L = this.levelData;
     const pct = this.knocked / this.totalBlocks;
-    // Narrow miss: offer two more shots for coins once per attempt.
-    if (this.mode === 'campaign' && !this.offeredRescue && pct < L.target && pct >= L.target - 0.18 && this.save.coins >= this.rescueCost()) {
+    // Narrow miss: offer two more shots once per attempt, for coins or (in the iOS app) an ad.
+    if (this.mode === 'campaign' && !this.offeredRescue && pct < L.target && pct >= L.target - 0.18 && (this.save.coins >= this.rescueCost() || native?.ads.canReward())) {
       this.offeredRescue = true;
       this.state = 'paused';
       this.ui?.showRescue(pct, L.target, this.rescueCost());
@@ -2479,10 +2577,10 @@ export class Game {
     const passed = pct >= L.target;
     let stars = 0;
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
-    const shotBonus = passed ? this.shotsLeft * Math.round(150 + (this.daily ? 40 : this.levelNum) * 15) : 0;
+    const shotBonus = passed ? this.shotBonus() : 0;
     const finalScore = this.score + shotBonus;
-    const coinMul = (1 + 0.2 * (this.save.upgrades.coins || 0)) * (L.boss ? 2 : 1);
-    let coins = Math.round((finalScore / 6) * coinMul * (passed ? 1 : 0.5)) + this.goldHit * MATERIALS.gold.coins;
+    const pay = coinsFor(finalScore / 6, this.levelNum || this.save.level, this.save.upgrades.coins);
+    let coins = Math.round(pay * (L.boss ? 2 : 1) * (passed ? 1 : 0.5)) + this.goldHit * MATERIALS.gold.coins;
     if (passed) coins += stars * 20;
 
     const s = this.save;
@@ -2538,7 +2636,8 @@ export class Game {
         chestGain = Math.max(0, stars - (s.stars[n] || 0));
         this.addChestStars(chestGain);
         s.stars[n] = Math.max(s.stars[n] || 0, stars);
-        if (n >= s.level) s.level = n + 1;
+        // Clearing a stage further ahead (all stages bought) counts once the player gets there.
+        if (n === s.level) do s.level++; while (s.stars[s.level] > 0);
       }
       if (finalScore > (s.best[n] || 0)) {
         s.best[n] = finalScore;
@@ -2551,9 +2650,9 @@ export class Game {
     const unlockedAch = this.checkAchievements();
     writeSave(s);
 
-    if (passed) this.audio.win(stars); else this.audio.lose();
+    if (passed) this.audio.win(0); else this.audio.lose(); // the stars bring their own notes (ui.tallyUp)
     this.ui?.showResult({
-      passed, stars, pct, score: this.score, shotBonus, finalScore, coins, newBest, bestCombo: this.bestCombo,
+      passed, stars, pct, score: this.score, shotBonus, shotsLeft: this.shotsLeft, finalScore, coins, newBest, bestCombo: this.bestCombo,
       level: this.levelNum, daily: this.daily, boss: L.boss, dailyBonus, achievements: unlockedAch, chestGain, coreBonus: this.coreBonus, career, streak: s.winStreak || 0, streakBonus, lostStreak,
     });
   }
@@ -2577,10 +2676,12 @@ export class Game {
     if (jackpot) coins *= 3;
     // Sometimes a weapon the player could already buy comes free.
     let unlock = null;
-    const avail = PROJECTILES.filter(p => !s.unlocked[p.id] && (p.unlockLevel || 0) <= lvl);
+    const avail = PROJECTILES.filter(p => !hasWeapon(s, p.id) && (p.unlockLevel || 0) <= lvl);
     if (avail.length && Math.random() < 0.2) {
       unlock = avail[Math.floor(Math.random() * avail.length)];
       s.unlocked[unlock.id] = true;
+      equip(s, unlock.id);
+      this.loadoutChanged();
     }
     s.coins += coins;
     s.stats.coinsEarned += coins;
@@ -2594,8 +2695,7 @@ export class Game {
   finishRampage() {
     const s = this.save;
     const st = s.stats;
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    const coins = Math.round((this.score / 5) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    const coins = coinsFor(this.score / 5, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     st.blocks += this.knockedTotal + this.knocked;
     st.tnt += this.tntHit;
     st.gold += this.goldHit;
@@ -2633,8 +2733,7 @@ export class Game {
     const s = this.save;
     const st = s.stats;
     const streak = this.round - 1;
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    const coins = Math.round((40 * streak + this.score / 10) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    const coins = coinsFor(40 * streak + this.score / 10, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     st.blocks += this.knockedTotal + this.knocked;
     st.tnt += this.tntHit;
     st.gold += this.goldHit;
@@ -2668,7 +2767,6 @@ export class Game {
     s.career.lvl = Math.max(s.career.lvl, now.lvl);
     s.coins += coins;
     s.stats.coinsEarned += coins;
-    if (up) this.audio.coin();
     return { gained, before, now, up, coins };
   }
 
@@ -2704,8 +2802,7 @@ export class Game {
     const newBest = this.score > G.best;
     G.best = Math.max(G.best, this.score);
     G.bestRounds = Math.max(G.bestRounds, rounds);
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    let coins = Math.round((this.score / 8) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    let coins = coinsFor(this.score / 8, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     // First full clear of the week pays a star chest on top.
     const chest = won && !G.cleared;
     if (won) G.cleared = true;
@@ -2772,9 +2869,11 @@ export class Game {
 
   buyProjectile(id) {
     const p = PROJECTILES.find(x => x.id === id);
-    if (this.save.unlocked[id] || this.save.level < p.unlockLevel || this.save.coins < p.cost) return false;
+    if (hasWeapon(this.save, id) || this.save.level < p.unlockLevel || this.save.coins < p.cost) return false;
     this.save.coins -= p.cost;
     this.save.unlocked[id] = true;
+    equip(this.save, id);
+    this.loadoutChanged();
     this.checkAchievements();
     writeSave(this.save);
     this.audio.coin();
@@ -2802,20 +2901,83 @@ export class Game {
     this.controls.autoRotateSpeed = 0.5;
   }
 
+  // Shaders depend on where they draw to, so point the renderer at the composer's buffer first.
+  // Compiling for the screen instead would build a second set that nothing ever uses.
+  compileFor(object) {
+    const r = this.renderer, prev = r.getRenderTarget();
+    r.setRenderTarget(this.composer.renderTarget1);
+    try { return r.compileAsync(object, this.camera, this.scene); } finally { r.setRenderTarget(prev); }
+  }
+
+  // Once the menu is up, quietly build the shaders for blocks, shards and weapons that aren't in
+  // view yet, one at a time, so they don't cause a hitch the first time they appear.
+  async prewarm() {
+    const geo = new THREE.BoxGeometry(), n = geo.attributes.position.count;
+    const batch = (mat, tinted) => {
+      const bm = new THREE.BatchedMesh(1, n, geo.index.count, mat);
+      bm.addInstance(bm.addGeometry(geo));
+      if (tinted) bm.setColorAt(0, new THREE.Color());
+      return bm;
+    };
+    const jobs = [
+      ...Object.values(this.blockMats).map(m => () => batch(m, true)),
+      ...Object.values(this.projModels).map(m => () => m),
+      () => new THREE.Mesh(geo, this.scorchMaterial()),
+    ];
+    // Drawing something once, far below the clouds, makes the phone finish preparing it: the
+    // graphics chip leaves part of that work until the first real draw.
+    const drawOnce = async o => {
+      try { await this.compileFor(o); } catch (e) { /* it compiles on first use instead */ }
+      const meshes = [];
+      o.traverse(m => { if (m.isMesh) meshes.push([m, m.frustumCulled]); m.frustumCulled = false; if (m.isBatchedMesh) m.perObjectFrustumCulled = false; });
+      o.position.y -= 5000;
+      this.scene.add(o);
+      await new Promise(r => setTimeout(r, 60));
+      this.scene.remove(o);
+      o.position.y += 5000;
+      for (const [m, culled] of meshes) m.frustumCulled = culled;
+    };
+    for (const job of jobs) {
+      const o = job();
+      await drawOnce(o);
+      if (o.isBatchedMesh) o.dispose();
+    }
+    // The shard pools are a few megabytes each: allocate and upload them now, not in a fireball.
+    const shard = geo.toNonIndexed();
+    shard.setAttribute('color', new THREE.BufferAttribute(new Float32Array(shard.attributes.position.count * 3).fill(1), 3));
+    for (const mat of Object.keys(this.fragMats)) {
+      if (this.fragBatches[mat]) continue;
+      const slot = this.allocShard(mat, shard), { bm, free } = this.fragBatches[mat];
+      bm.setMatrixAt(slot, _m.makeTranslation(0, -5000, 0));
+      bm.perObjectFrustumCulled = false;
+      await new Promise(r => setTimeout(r, 60));
+      bm.perObjectFrustumCulled = true;
+      if (!free.includes(slot)) { bm.setVisibleAt(slot, false); free.push(slot); } // unless a new level already took it back
+    }
+    // Smoke, fire and debris likewise.
+    const deep = new THREE.Vector3(0, -50, 0);
+    for (const layer of ['smoke', 'fire']) this.particles.emit(layer, { x: 0, y: -5000, z: 0, size: 0.01, life: 0.3 });
+    this.fx.debris(deep, 0xffffff, 1, 0, 0.001);
+    shard.dispose();
+    geo.dispose();
+  }
+
   // Compile the scene's shaders in the background while the loading screen is still up, so the
   // first frames don't stall. Gives up after a few seconds rather than holding the game back.
   async warmup() {
     const t0 = performance.now();
     try {
-      await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise(r => setTimeout(r, 4000))]);
+      await Promise.race([this.compileFor(this.scene), new Promise(r => setTimeout(r, 4000))]);
     } catch (e) { /* compiling on first draw is fine too */ }
     // One full frame uploads textures and builds the shadow, AO and post shaders too.
     await new Promise(r => setTimeout(r, 0));
-    try { this.composer.render(0); } catch (e) { /* the loop will try again */ }
+    try { this.draw(0); } catch (e) { /* the loop will try again */ }
     if (this.bootTimes) this.bootTimes.warmup = Math.round(performance.now() - t0);
   }
 
   frame() {
+    // Half the frames are plenty while nothing happens, and keep a phone cooler.
+    if (this.resting() && (this.skipFrame = !this.skipFrame)) return;
     const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
     const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : this.levelData?.modifier === 'bullet' ? 0.5 : 1;
@@ -2833,12 +2995,14 @@ export class Game {
       if (this.state === 'playing') this.time += sdt;
       this.accum += sdt;
       let steps = 0;
-      while (this.accum >= STEP && steps < 4) {
+      // When a phone can't keep up, a moment of slow motion beats piling on more physics per frame.
+      const maxSteps = this.isTouch ? 2 : 4;
+      while (this.accum >= STEP && steps < maxSteps) {
         this.physicsStep();
         this.accum -= STEP;
         steps++;
       }
-      if (steps === 4) this.accum = 0;
+      if (steps === maxSteps) this.accum = Math.min(this.accum, STEP * 0.99);
       this.syncVisuals(sdt);
       if (this.frenzyT > 0) {
         this.frenzyT -= dt;
@@ -2905,16 +3069,30 @@ export class Game {
       this.lens.uniforms.time.value = (this.lens.uniforms.time.value + dt * 7.3) % 100;
       this.updateShockwave(sdt);
     }
-    this.composer.render(dt);
+    this.updateShadows();
+    this.autoQuality(dt); // before drawing: a new resolution clears the picture
+    this.draw(dt);
     this.captureMoment();
     cam.position.copy(saved);
 
+    if (this.hudDirty) { this.hudDirty = false; if (this.levelData) this.ui?.updateHUD(this); } // once a frame, however many blocks broke
     this.ui?.tick(dt);
-    this.autoQuality(dt);
+  }
+
+  // On a phone: a paused level, or the player looking and thinking. Only clouds, water, birds,
+  // flames and smoke move then. Any touch, shot, falling block or camera move brings back the full rate.
+  resting() {
+    if (!this.isTouch) return false;
+    if (this.state === 'paused') return true;
+    if (this.falling || this.intro || this.chase || this.photo || this.shake > 0 || this.slowmoT > 0 || this.comboT > 0) return false;
+    if (this.singularities.length || this.airstrike.bomber || this.airstrike.drops.length) return false;
+    return performance.now() - this.lastTouch > 700;
   }
 
   autoQuality(dt) {
-    if (this.save.settings.quality !== 'auto' || this.lowQuality || this.state === 'menu') return;
+    if (this.save.settings.quality !== 'auto' || this.lowQuality) return;
+    if (this.resting()) return; // slow on purpose
+    if (this.state !== 'playing') { this.fpsSamples.length = 0; return; } // no visible changes behind an open screen
     this.fpsSamples.push(dt);
     if (this.fpsSamples.length < 150) return;
     const sorted = this.fpsSamples.slice().sort((a, b) => a - b);
@@ -2928,6 +3106,10 @@ export class Game {
     } else if (this.qualityStep <= 2 && this.renderer.getPixelRatio() > 1.25) {
       this.renderer.setPixelRatio(1.25);
       this.composer.setPixelRatio(1.25);
+      this.resize();
+    } else if (this.isTouch && this.qualityStep <= 3 && this.renderer.getPixelRatio() > 1) {
+      this.renderer.setPixelRatio(1);
+      this.composer.setPixelRatio(1);
       this.resize();
     } else {
       this.setQuality(true);

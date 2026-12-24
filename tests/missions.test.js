@@ -26,3 +26,19 @@ test('progress accumulates, "best" missions keep the max, and completion is repo
   assert.equal(s.missions.list[1].progress, 12, 'max-type missions keep the best value, not the sum');
   assert.equal(claimableCount(s), 1);
 });
+
+test('a new day pays finished missions that were never claimed, once', () => {
+  const s = loadSave();
+  s.coins = 50;
+  const earned = s.stats.coinsEarned;
+  s.missions = { date: '2020-01-01', list: [
+    { type: 'blocks', n: 10, progress: 10, claimed: false, reward: 300 },
+    { type: 'combo', n: 15, progress: 15, claimed: true, reward: 100 },
+    { type: 'glass', n: 25, progress: 24, claimed: false, reward: 200 },
+  ] };
+  assert.equal(ensureMissions(s).paid, 300, 'not the claimed one, nor the unfinished one');
+  assert.equal(s.coins, 350);
+  assert.equal(s.stats.coinsEarned, earned + 300);
+  assert.equal(ensureMissions(s).list.length, 3);
+  assert.equal(s.coins, 350, 'only once');
+});

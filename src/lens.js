@@ -8,15 +8,11 @@ import { NOISE2 } from './glsl.js';
 export const GRADE = { black: 0.025, curve: 0.28, sat: 1.08, split: 0.1 };
 const NIGHT_GRADE = { sat: 0.95, split: 0.06, black: 0.02 };
 
-export function makeLensPass() {
-  return new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 },
-        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 },
-        // Film grade: black point, S-curve contrast, saturation and split toning (cool shadows, warm highlights).
-        black: { value: GRADE.black }, curve: { value: GRADE.curve }, sat: { value: GRADE.sat }, shadowTint: { value: new THREE.Color(0x0e2a3a) }, highTint: { value: new THREE.Color(0x3a2410) }, split: { value: GRADE.split } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `
-        uniform sampler2D tDiffuse; uniform float time, vignette, fringe, grain, waveR, waveS, aspect, black, curve, sat, split; uniform vec3 shadowTint, highTint; uniform vec2 waveC; varying vec2 vUv;
+// Split so the phone's single last step (makeFinalMaterial) shares the code: `sample(uv, off)` reads
+// the finished picture with the red and blue channels shifted apart by `off`.
+const lensShader = (head, sample) => `
+        ${head}
+        uniform float time, vignette, fringe, grain, waveR, waveS, aspect, black, curve, sat, split; uniform vec3 shadowTint, highTint; uniform vec2 waveC; varying vec2 vUv;
         ${NOISE2}
         void main(){
           // Blast shockwave: a thin expanding ring that refracts the image like heat haze.
@@ -30,7 +26,7 @@ export function makeLensPass() {
           vec2 d = uv - 0.5;
           float r2 = dot(d, d);
           vec2 off = d * r2 * fringe;
-          vec3 c = vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b);
+          vec3 c = ${sample};
           c = max(c - black, 0.0) / (1.0 - black);
           c = clamp(c, 0.0, 1.0);
           c = mix(c, c * c * (3.0 - 2.0 * c), curve);
@@ -41,8 +37,33 @@ export function makeLensPass() {
           float n = hash2(vUv * vec2(1920.0, 1080.0) + fract(time) * 100.0) - 0.5;
           c += n * grain * (1.0 - c * 0.6);
           gl_FragColor = vec4(c, 1.0);
-        }`,
+        }`;
+
+export function makeLensPass() {
+  return new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, time: { value: 0 }, vignette: { value: 0.32 }, fringe: { value: 0.006 }, grain: { value: 0.035 },
+        waveC: { value: new THREE.Vector2(0.5, 0.5) }, waveR: { value: 0 }, waveS: { value: 0 }, aspect: { value: 1 },
+        // Film grade: black point, S-curve contrast, saturation and split toning (cool shadows, warm highlights).
+        black: { value: GRADE.black }, curve: { value: GRADE.curve }, sat: { value: GRADE.sat }, shadowTint: { value: new THREE.Color(0x0e2a3a) }, highTint: { value: new THREE.Color(0x3a2410) }, split: { value: GRADE.split } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: lensShader('uniform sampler2D tDiffuse;', 'vec3(texture2D(tDiffuse, uv + off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - off).b)'),
     });
+}
+
+// The phone's last step: scene plus glow, tone mapping and lens at once, straight to the screen.
+export function makeFinalMaterial(lens) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...lens.uniforms, sceneMap: { value: null }, bloomMap: { value: null }, bloomOn: { value: 1 }, toneMappingExposure: { value: 1 } },
+    vertexShader: lens.material.vertexShader,
+    fragmentShader: lensShader(`
+        #include <tonemapping_pars_fragment>
+        uniform sampler2D sceneMap, bloomMap; uniform float bloomOn;
+        vec3 finished(vec2 uv, vec2 off){
+          vec3 c = vec3(texture2D(sceneMap, uv + off).r, texture2D(sceneMap, uv).g, texture2D(sceneMap, uv - off).b);
+          return sRGBTransferOETF(vec4(ACESFilmicToneMapping(c + texture2D(bloomMap, uv).rgb * bloomOn), 1.0)).rgb;
+        }`, 'finished(uv, off)'),
+    toneMapped: false, depthTest: false, depthWrite: false,
+  });
 }
 
 export function applyGrade(pass, theme) {

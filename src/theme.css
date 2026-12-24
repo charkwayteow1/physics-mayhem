@@ -151,7 +151,9 @@ html, body { background: #0c0c0d; }
 .ach-got { justify-content: space-between; text-align: left; padding: 6px 10px; font-size: 13px; }
 .goal { border: 1px solid var(--line); background: var(--panel2); justify-content: flex-start; text-align: left; }
 .goal.can { border-color: rgba(240,160,50,.55); background: rgba(240,160,50,.07); }
-body:has(.modal-bg.in) .toast-layer { visibility: hidden; }
+.toast-layer { pointer-events: none; }
+body:has(.modal-bg) .toast-layer { visibility: hidden; z-index: 60; }
+.toast.over { visibility: visible; }
 .stars { font-size: 42px; }
 .modal { gap: 8px; }
 .ach-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -161,7 +163,7 @@ body:has(.modal-bg.in) .toast-layer { visibility: hidden; }
 .ach-got .ic { color: var(--good); }
 .chest-strip { border-radius: 0; background: var(--panel2); margin: 2px 0; padding: 6px 10px; }
 .chest-strip em { color: var(--accent); }
-body:has(.modal-bg.in) .float-layer { visibility: hidden; }
+body:has(.modal-bg) .float-layer { visibility: hidden; }
 .modal { background: rgba(16,17,19,.97); }
 @media (max-width: 420px) { .ach-list { grid-template-columns: 1fr; } }
 
@@ -180,14 +182,26 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
 }
 
 /* Touch fire button: tap the scene to aim, press this to shoot */
-.fire-btn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(100% + 14px); width: 84px; height: 84px; border-radius: 50%; pointer-events: auto;
+.fire-btn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(100% + 14px); width: 96px; height: 96px; border-radius: 50%; pointer-events: auto;
   border: 2px solid #ffd27a; background: radial-gradient(circle at 50% 38%, #ffb347, #d9661c 70%, #9c3f0e); color: #1d0f04;
   font: 700 22px/1 'Barlow Condensed', sans-serif; letter-spacing: .1em; box-shadow: 0 6px 18px #0009, inset 0 2px 0 #fff5; opacity: .72;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity .15s, transform .1s; }
 .fire-btn.armed { opacity: 1; box-shadow: 0 0 0 4px #ffb34755, 0 6px 22px #000a, inset 0 2px 0 #fff6; }
 .fire-btn:active { transform: scale(.92); }
 .tap-hint.to-fire i { display: none; }
-@media (max-width: 480px) { .fire-btn { width: 76px; height: 76px; font-size: 20px; } }
+/* A tap that just misses still fires: the touch area reaches well past the painted button, less so
+   toward the weapon row below it. */
+.fire-btn::after { content: ''; position: absolute; inset: -34px -16px -13px -34px; border-radius: 48px; }
+@media (max-width: 480px) { .fire-btn { width: 90px; height: 90px; font-size: 22px; } }
+/* Upright phones: hold the button still when the panels under it come and go, so it never slides
+   out from under a thumb. The height clears the tallest stack (shots, weapons, finish panel). */
+@media (max-width: 480px) and (min-height: 600px) {
+  .fire-btn { position: fixed; bottom: calc(212px + max(10px, env(safe-area-inset-bottom))); }
+  /* one row of weapons, swiped sideways, so the stack has a known height */
+  .arsenal { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; max-width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .arsenal::-webkit-scrollbar { display: none; }
+  .proj { flex: none; }
+}
 /* Shot pips sit over the centred cannon: give them their own plate so they read as HUD */
 .shots:not(:empty) { background: #111214cc; padding: 5px 9px; border-radius: 999px; }
 .goal .gt { flex: 1; min-width: 0; }
@@ -261,13 +275,153 @@ body:has(.modal-bg.in) .float-layer { visibility: hidden; }
   .modal.menu .btn.huge { padding-top: 10px; padding-bottom: 10px; }
 }
 .btn.spin-nudge { color: #ffd98a; border: 1px dashed rgba(242, 169, 59, .45); }
-/* Short screens: keep the results card's actions in view */
-@media (max-height: 800px) {
-  .modal.result { gap: 6px; padding-top: 14px; padding-bottom: 14px; }
-  .modal.result .stars { font-size: 30px; }
-  .modal.result h2 { margin: 0; }
-  .modal.result .career { margin: 2px 0; padding: 6px 10px; }
-  .modal.result .career small { display: none; }
-  .modal.result .result-rows { gap: 3px; padding: 8px 12px; }
-  .modal.result .spin-nudge { display: none; }
+/* Notches, rounded corners and the home indicator (the page draws edge to edge: viewport-fit=cover) */
+.hud-top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+.hud-bottom { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+.hud .combo { right: calc(16px + env(safe-area-inset-right)); margin-top: env(safe-area-inset-top); }
+.toast-layer { margin-top: env(safe-area-inset-top); }
+.photo-bar { bottom: calc(18px + env(safe-area-inset-bottom)); }
+.modal-bg { border: solid transparent; border-width: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background-clip: border-box; background-origin: border-box; }
+
+/* iOS app: optional rewarded ads, always labelled as ads */
+.btn.ad-offer { background: rgba(143, 207, 106, .1); border-color: rgba(143, 207, 106, .5); color: #cfe9bd; }
+.btn.ad-offer > i { font: 800 11px/1 'Barlow', sans-serif; letter-spacing: .06em; padding: 3px 5px; border-radius: 3px; background: #cfe9bd; color: #14200c; }
+.native, .native body { -webkit-touch-callout: none; overscroll-behavior: none; }
+.native .fs-btn { display: none; }
+/* Phones in landscape: the results card scrolls, but its main button stays on screen */
+@media (max-height: 480px) { .modal.result .btn.huge { position: sticky; bottom: -6px; z-index: 1; } }
+
+/* finish-early panel: what happens if you stop now, and why you might not */
+.finish { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: min(92vw, 330px); }
+.finish.hidden { display: none; }
+.finish p { margin: 0; padding: 5px 10px; font-size: 14px; line-height: 1.3; text-align: center; text-wrap: balance; color: #f4f2ec; background: var(--bg); }
+.finish-btn { display: flex; flex-direction: column; align-items: center; min-width: 230px; }
+.finish-btn b { font-size: 19px; font-weight: 800; line-height: 1.15; }
+.finish-btn small { font-size: 14px; font-weight: 600; letter-spacing: .02em; text-transform: none; }
+.finish-btn small:empty { display: none; }
+.sb-kind .ic { color: var(--accent); }
+
+/* reward after an ad */
+.modal.reward { text-align: center; overflow: hidden; }
+.rw-stage { position: relative; height: 170px; display: grid; place-items: center; }
+.rw-rays { position: absolute; left: 50%; top: 50%; width: 460px; height: 460px; margin: -230px; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 179, 71, .3) 0 11deg, transparent 11deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 12%, transparent 62%); mask: radial-gradient(circle, #000 12%, transparent 62%);
+  animation: rw-rays-in .5s .3s ease-out both, rw-turn 24s linear infinite; }
+.rw-art { position: relative; display: flex; gap: 10px; color: var(--accent); filter: drop-shadow(0 0 22px rgba(255, 170, 60, .65)); animation: rw-land .55s cubic-bezier(.2, 1.5, .4, 1) both; }
+.rw-art .ic { width: 112px; height: 112px; stroke-width: 1.4; }
+.rw-art img { width: 92px; height: 92px; }
+.reward.turning .rw-art .ic { animation: rw-turn 2.4s .5s cubic-bezier(.1, .7, .2, 1) both; }
+.reward h2, .rw-count, .rw-sub, .reward .btn { position: relative; animation: loot-in .4s .4s ease-out both; }
+.reward h2.win { font-size: 36px; margin: 0; }
+.rw-count { font: 700 20px 'Barlow Condensed', sans-serif; color: #f4f2ec; }
+.rw-count b { font-size: 54px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.rw-count.done b { display: inline-block; animation: rw-bump .35s ease-out; }
+.rw-sub { margin: 0; font-size: 16px; color: #d8d6ce; }
+.reward .btn { animation-delay: .7s; margin-top: 8px; }
+@keyframes rw-turn { to { rotate: 360deg; } }
+@keyframes rw-rays-in { from { opacity: 0; scale: .3; } }
+@keyframes rw-land { 0% { opacity: 0; scale: 2.6; } 60% { opacity: 1; scale: .92; } 100% { scale: 1; } }
+@keyframes rw-bump { 40% { scale: 1.22; } }
+@media (max-height: 480px) { .rw-stage { height: 96px; } .rw-art .ic { width: 72px; height: 72px; } .rw-art img { width: 60px; height: 60px; } .finish { flex-direction: row; max-width: 96vw; } }
+@media (prefers-reduced-motion: reduce) { .rw-rays, .rw-art, .reward.turning .rw-art .ic { animation: none; } }
+
+/* results: a full game screen in two parts, never a scrolling page */
+.modal.result { overflow: hidden; gap: 14px; text-align: center; }
+.rs-top, .rs-bottom { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.modal.result h2, .modal.result .star-nudge, .modal.result .career, .modal.result .chest-strip, .modal.result .big-wave { margin: 0; }
+.modal.result .stars { font-size: 52px; }
+.modal.result .star:nth-child(2) { font-size: 1.25em; margin-top: -.1em; }
+.rs-score b { display: block; font: 800 52px/1 'Barlow Condensed', sans-serif; color: #f4f2ec; font-variant-numeric: tabular-nums; }
+.rs-score small, .rs-stats small { font-size: 13px; color: var(--muted); }
+.rs-score em { font-style: normal; font-weight: 700; color: var(--good); }
+.rs-stats { display: flex; border-block: 1px solid var(--line); }
+.rs-stats div { flex: 1; padding: 8px 4px; }
+.rs-stats div + div { border-left: 1px solid var(--line); }
+.rs-stats b { display: block; font: 700 22px/1.1 'Barlow Condensed', sans-serif; color: #f4f2ec; }
+.rs-coins b { font: 700 28px/1.1 'Barlow Condensed', sans-serif; color: var(--accent); }
+.rs-coins small { display: block; font-size: 13px; color: var(--muted); }
+.modal.result .career { border-radius: 0; padding: 7px 10px; }
+.modal.result .career small { display: none; }
+.modal.result .career-bar { margin-bottom: 0; }
+.rs-line { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; font: inherit; font-size: 14px; color: #e8e6df; text-align: left; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; }
+.rs-line span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-line b, .rs-line .ic { color: var(--accent); }
+.rs-icons { display: flex; }
+.rs-icon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; padding: 6px 0 0; font: inherit; font-size: 13px; color: #d8d6ce; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rs-icon .ic { width: 24px; height: 24px; }
+.rs-icon:active { color: var(--accent); }
+@media (max-height: 740px) {
+  .modal.result { gap: 8px; padding-top: 14px; padding-bottom: 10px; }
+  .rs-top, .rs-bottom { gap: 7px; }
+  .modal.result .stars { font-size: 38px; }
+  .rs-score b { font-size: 40px; }
+  .rs-stats div { padding: 4px; }
 }
+/* Small phones keep the stars, score, coins and buttons; the extras are in the menus too */
+@media (max-height: 700px) and (min-height: 481px) {
+  .modal.result .career, .rs-line[data-act="trophies"] { display: none; }
+}
+@media (max-height: 600px) and (min-height: 481px) {
+  .modal.result { padding-inline: 14px; }
+  .modal.result .chest-strip, .modal.result .goal, .modal.result .hint, .modal.result .rs-line { display: none; }
+  .modal.result h2 { font-size: 24px; }
+  .modal.result .stars { font-size: 30px; }
+  .rs-score b { font-size: 32px; }
+}
+/* Sideways phones: result on the left, what next on the right */
+@media (max-height: 480px) {
+  .modal.result { width: min(760px, 100%); flex-direction: row; gap: 20px; align-items: center; padding: 12px 18px; }
+  .rs-top, .rs-bottom { flex: 1; gap: 6px; }
+  .modal.result .stars { font-size: 32px; }
+  .rs-coins b { font-size: 22px; }
+  .rs-coins small { display: inline; margin-left: 6px; }
+  .rs-icon { min-height: 44px; }
+}
+
+/* iOS app: one-time purchases */
+.shop-item.best { border-color: var(--accent); background: rgba(242, 169, 59, .09); }
+.store-link { white-space: nowrap; }
+.store-link b { color: var(--accent); margin-left: 4px; }
+.store-note { margin: 4px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
+.modal-bg.busy .modal { pointer-events: none; opacity: .6; }
+
+/* Pay-offs (juice.js and the results tally) */
+.fx-layer { position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; }
+.fx-layer > * { position: absolute; }
+.fx-spark { width: 14px; height: 4px; margin: -2px 0 0 -7px; border-radius: 2px; }
+.fx-ring { width: 32px; height: 32px; margin: -16px; border-radius: 50%; border: 3px solid var(--accent); }
+.fx-rise { font: 800 30px/1 'Barlow Condensed', sans-serif; color: var(--accent); text-shadow: 0 2px 0 rgba(0, 0, 0, .6); white-space: nowrap; }
+.modal.result .star { transform: none; animation: none; transition: none; }
+.modal.result .star.land { animation: star-land .38s cubic-bezier(.2, 1.3, .4, 1); }
+.later { opacity: 0; }
+.career.later .career-bar div { width: var(--from); animation: none; }
+.land { animation: pay-land .32s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes star-land { from { transform: scale(2.8) rotate(-25deg); opacity: 0; } 60% { opacity: 1; } }
+@keyframes pay-land { from { transform: scale(1.12); opacity: 0; } }
+.coin-n, .hud .score { font-variant-numeric: tabular-nums; }
+.shop-item .pips i { transition: none; }
+
+.chest-open .after { visibility: hidden; opacity: 0; }
+.chest-open .after.on { visibility: visible; opacity: 1; animation: pay-land .25s ease-out; }
+.modal-bg.redraw, .modal-bg.redraw .modal { transition: none; animation: none; }
+
+/* The five weapons to bring (Arsenal) */
+.loadout { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.loadout small { font-size: 14px; color: var(--muted); }
+.loadout small b { color: var(--accent); }
+.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.slot { display: grid; place-items: center; height: 52px; padding: 0; background: var(--panel2); border: 1px solid var(--line2); color: inherit; font: inherit; cursor: pointer; }
+.slot img { width: 36px; height: 36px; }
+.slot.fixed { cursor: default; border-color: var(--line); background: transparent; }
+.slot.empty { border-style: dashed; background: transparent; }
+.slot.swap { border-color: var(--accent); background: rgba(242, 169, 59, .12); }
+/* One screen replacing another: the dark backdrop stays put, so the game never flashes through */
+.modal-bg.swap { transition: none; }
+.tab { white-space: nowrap; }
+/* Blurring a moving 3D picture behind panels is slow on phones, and Safari can make it flicker */
+@media (pointer: coarse) {
+  .icon-btn, .level-tag, .hud-right, .wind, .proj, .timer, .photo-bar, .sandbox-bar .btn, .modal.menu { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal.menu { background: rgba(14, 14, 15, .93); }
+}
+.modal-bg.enter .modal { transform: translateY(12px); }

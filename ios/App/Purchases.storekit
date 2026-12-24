@@ -1,0 +1,75 @@
+{
+  "identifier": "5C0DE001",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "3.98",
+      "familyShareable": false,
+      "internalID": "5C0DE100",
+      "localizations": [
+        {
+          "description": "All weapons, stages and modes. No ads.",
+          "displayName": "Everything",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.charkwayteow1.physicsmayhem.everything",
+      "referenceName": "Everything",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.98",
+      "familyShareable": false,
+      "internalID": "5C0DE101",
+      "localizations": [
+        {
+          "description": "Unlock every weapon.",
+          "displayName": "All Weapons",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.charkwayteow1.physicsmayhem.weapons",
+      "referenceName": "All Weapons",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "2.98",
+      "familyShareable": false,
+      "internalID": "5C0DE102",
+      "localizations": [
+        {
+          "description": "Pick any level and play every mode.",
+          "displayName": "All Stages",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.charkwayteow1.physicsmayhem.stages",
+      "referenceName": "All Stages",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "5C0DE103",
+      "localizations": [
+        {
+          "description": "No ads. Ad bonuses are free.",
+          "displayName": "Remove Ads",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.charkwayteow1.physicsmayhem.noads",
+      "referenceName": "Remove Ads",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_locale": "en_US",
+    "_storefront": "USA"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

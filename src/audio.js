@@ -35,6 +35,12 @@ export class Audio {
     this.music.start();
   }
 
+  // Everything off while a full-screen ad plays, then back as it was.
+  silence(on) {
+    if (on) this.ctx?.suspend();
+    else this.ctx?.resume();
+  }
+
   // Soft looping wind bed for atmosphere.
   startAmbience() {
     if (!this.ctx || this.wind) return;
@@ -242,6 +248,67 @@ export class Audio {
     if (!this.ok) return;
     this._tone(988, 0.08, { type: 'square', gain: 0.06 });
     this._tone(1319, 0.25, { type: 'square', gain: 0.06, delay: 0.07 });
+  }
+
+  // Ad reward: a quick rising run into a held chord, with a low thump as the prize lands.
+  reward() {
+    if (!this.ok) return;
+    [523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.18, { type: 'triangle', gain: 0.16, delay: i * 0.075 }));
+    this._tone(110, 0.5, { type: 'sine', gain: 0.5, endFreq: 45, delay: 0.34 });
+    [1047, 1319, 1568, 2093].forEach(f => this._tone(f, 1.1, { type: 'triangle', gain: 0.09, delay: 0.36 }));
+  }
+
+  // Coins counting up: the pitch climbs with progress k (0 to 1).
+  tally(k) {
+    if (!this.ok) return;
+    this._tone(700 + 900 * k, 0.05, { type: 'square', gain: 0.03 });
+  }
+
+  // The three stars: each lands on a higher chord.
+  star(i) {
+    if (!this.ok) return;
+    const f = [523, 659, 784][i];
+    this._tone(120, 0.18, { type: 'sine', gain: 0.4, endFreq: 50 });
+    [1, 1.5, 2].forEach((m, j) => this._tone(f * m, 0.55, { type: 'triangle', gain: 0.17 / (j + 1), delay: j * 0.02 }));
+  }
+
+  // All three: a bright held chord.
+  fanfare() {
+    if (!this.ok) return;
+    [1047, 1319, 1568, 2093].forEach((f, i) => this._tone(f, 1.2, { type: 'triangle', gain: 0.09, delay: 0.18 + i * 0.05 }));
+  }
+
+  // A total settling into place.
+  land() {
+    if (!this.ok) return;
+    this._tone(150, 0.16, { type: 'sine', gain: 0.4, endFreq: 60 });
+    this._tone(1175, 0.18, { type: 'triangle', gain: 0.1 });
+  }
+
+  claim() {
+    if (!this.ok) return;
+    [784, 988, 1319].forEach((f, i) => this._tone(f, 0.25, { type: 'triangle', gain: 0.15, delay: i * 0.06 }));
+  }
+
+  // Upgrades step up the scale as they get stronger.
+  upgrade(level) {
+    if (!this.ok) return;
+    const f = 440 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, level - 1)] / 12);
+    this._noise(0.08, { type: 'bandpass', freq: 2600, q: 5, gain: 0.3, attack: 0.001 });
+    this._tone(f, 0.2, { type: 'triangle', gain: 0.17 });
+    this._tone(f * 1.5, 0.4, { type: 'triangle', gain: 0.14, delay: 0.09 });
+  }
+
+  levelUp() {
+    if (!this.ok) return;
+    [392, 523, 659, 784, 1047].forEach((f, i) => this._tone(f, i === 4 ? 0.8 : 0.16, { type: 'triangle', gain: 0.15, delay: i * 0.07 }));
+  }
+
+  // The star chest shaking, harder as it is about to open.
+  rattle(k) {
+    if (!this.ok) return;
+    this._noise(0.09, { type: 'bandpass', freq: 500 + 700 * k, q: 2, gain: 0.3 + 0.2 * k, attack: 0.001 });
+    this._tone(130 + 90 * k, 0.09, { type: 'triangle', gain: 0.25 });
   }
 
   // Rubber ricochet: a springy pitch bend up then down.

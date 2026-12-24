@@ -17,10 +17,6 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: physics-mayhem-dist
-          path: dist/
 
   e2e:
     needs: build
@@ -36,3 +32,4 @@ jobs:
       - run: npm run build
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run test:e2e:ios

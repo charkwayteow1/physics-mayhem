@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import './setup.js';
-import { loadSave, writeSave, exportSave, importSave, resetSave, todayKey, weekKey } from '../src/save.js';
+import { loadSave, writeSave, exportSave, importSave, resetSave, todayKey, weekKey, setSaveMirror, restoreSave } from '../src/save.js';
 
 beforeEach(() => localStorage.clear());
 
@@ -52,4 +52,24 @@ test('weekKey is the Monday of the week, across month and year ends', () => {
   assert.equal(weekKey(new Date(2026, 11, 21)), '2026-12-21'); // Monday itself
   assert.equal(weekKey(new Date(2026, 11, 27, 23, 59)), '2026-12-21'); // Sunday night
   assert.equal(weekKey(new Date(2027, 0, 1)), '2026-12-28'); // Friday after New Year
+});
+
+test('the app backup follows every save, and only fills in for a missing one', () => {
+  const seen = [];
+  setSaveMirror(json => seen.push(json));
+  try {
+    const s = loadSave();
+    s.level = 7;
+    writeSave(s);
+    assert.equal(JSON.parse(seen.at(-1)).level, 7);
+    restoreSave(JSON.stringify({ level: 3 }));
+    assert.equal(loadSave().level, 7, 'a backup never overwrites a save that is still there');
+    localStorage.clear();
+    restoreSave(seen.at(-1));
+    assert.equal(loadSave().level, 7, 'a lost save comes back');
+    resetSave();
+    assert.equal(seen.at(-1), null, 'reset clears the backup too');
+  } finally {
+    setSaveMirror(null);
+  }
 });

@@ -102,14 +102,3 @@ export function makeWindowTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-
-export function dotTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.beginPath();
-  g.arc(16, 16, 13, 0, Math.PI * 2);
-  g.fill();
-  return new THREE.CanvasTexture(c);
-}

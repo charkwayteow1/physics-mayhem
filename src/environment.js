@@ -5,7 +5,6 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './rng.js';
 import { NOISE2 } from './glsl.js';
-import { Lensflare, LensflareElement } from 'three/addons/objects/Lensflare.js';
 
 export const THEMES = [
   { name: 'Sky Islands', elevation: 34, azimuth: 150, turbidity: 2.2, rayleigh: 1.9, mie: 0.005, mieG: 0.8, exposure: 0.44, fog: 0xa8c3e2, ground: 0x6f9a3e, rock: 0x9c8f80, sun: 0xfff0dc, sunI: 3.4, hemiSky: 0xc4dcff, hemiGround: 0x5b5040, hemiI: 0.55, cloud: 0xffffff, cloudShadow: 0x9fb2cc, water: true , dust: 1.0 },
@@ -23,6 +22,23 @@ export const THEMES = [
 const perlin = new ImprovedNoise();
 const n3 = (x, y, z) => perlin.noise(x, y, z);
 
+// Around a low sun the sky model gives values hundreds of times brighter than the level. They set off
+// the glow effect over the whole screen and hid the structures, so roll the sky off to a bright but
+// readable peak (relative to the theme's exposure) and draw the sun as a small disc on top.
+const SKY_PEAK = 0.95;
+function tameSky(mat) {
+  mat.uniforms.skyMax = { value: 2 };
+  mat.uniforms.discOn = { value: 1 };
+  mat.uniforms.showSunDisc.value = 0;
+  const out = 'gl_FragColor = vec4( texColor, 1.0 );';
+  if (!mat.fragmentShader.includes(out)) throw new Error('three.js Sky shader changed: update tameSky');
+  mat.fragmentShader = 'uniform float skyMax, discOn;\n' + mat.fragmentShader.replace(out, `
+    float peak = max( max( texColor.r, texColor.g ), texColor.b ), knee = skyMax * 0.5;
+    if ( peak > knee ) texColor *= ( knee + ( skyMax - knee ) * ( 1.0 - exp( ( knee - peak ) / ( skyMax - knee ) ) ) ) / peak;
+    texColor += vec3( 1.0, 0.86, 0.66 ) * skyMax * 5.0 * smoothstep( 0.99965, 0.9998, cosTheta ) * discOn;
+    ${out}`);
+}
+
 export class Environment {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -31,11 +47,14 @@ export class Environment {
 
     this.sky = new Sky();
     this.sky.scale.setScalar(4000);
+    tameSky(this.sky.material);
     scene.add(this.sky);
 
     this.envScene = new THREE.Scene();
     this.envSky = new Sky();
     this.envSky.scale.setScalar(4000);
+    tameSky(this.envSky.material);
+    this.envSky.material.uniforms.discOn.value = 0;
     this.envScene.add(this.envSky);
     this.pmrem = new THREE.PMREMGenerator(renderer);
 
@@ -66,14 +85,9 @@ export class Environment {
       return t;
     };
     const core = flareTex([[0, 'rgba(255,255,240,1)'], [0.08, 'rgba(255,240,200,0.8)'], [0.3, 'rgba(255,200,140,0.15)'], [1, 'rgba(255,180,120,0)']]);
-    const ring = flareTex([[0, 'rgba(0,0,0,0)'], [0.75, 'rgba(0,0,0,0)'], [0.85, 'rgba(160,200,255,0.08)'], [1, 'rgba(0,0,0,0)']], 128);
-    const dot = flareTex([[0, 'rgba(200,230,255,0.14)'], [1, 'rgba(200,230,255,0)']], 64);
-    this.flare = new Lensflare();
-    this.flare.addElement(new LensflareElement(core, 320, 0, new THREE.Color(0.75, 0.7, 0.62)));
-    this.flare.addElement(new LensflareElement(dot, 60, 0.5));
-    this.flare.addElement(new LensflareElement(ring, 140, 0.7));
-    this.flare.addElement(new LensflareElement(dot, 90, 0.9));
-    this.flare.addElement(new LensflareElement(ring, 70, 1.0));
+    // A soft glow behind everything: blocks in front of the sun stay readable.
+    this.flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: core, color: new THREE.Color(0.75, 0.7, 0.62), fog: false, depthWrite: false, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending }));
+    this.flare.scale.setScalar(1300);
     scene.add(this.flare);
     this.makeNightSky(flareTex);
     this.makeCloudSea();
@@ -316,14 +330,16 @@ export class Environment {
         u.cloudElevation.value = 0.6;
       }
     }
-    if (this.envSky.material.uniforms.showSunDisc) this.envSky.material.uniforms.showSunDisc.value = 0;
+    // The same halo mirrored in rain-soaked ground turned it white; other worlds keep their full light.
+    this.envSky.material.uniforms.skyMax.value = t.rain ? 2 * SKY_PEAK / t.exposure : 1e6;
     this.renderer.toneMappingExposure = t.exposure;
     if (this.envRT) this.envRT.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.75 * (t.envI ?? 1);
 
-    this.flare.position.copy(this.sunDir).multiplyScalar(3000);
+    this.sky.material.uniforms.skyMax.value = SKY_PEAK / t.exposure;
+    this.sky.material.uniforms.discOn.value = t.night ? 0 : 1;
     this.flare.visible = t.elevation > 0.5 && !t.night;
     this.stars.visible = this.moon.visible = !!t.night;
     this.aurora.visible = !!t.aurora;
@@ -367,6 +383,7 @@ export class Environment {
       this.aurora.material.uniforms.time.value = this.time;
       if (camera) { this.stars.position.copy(camera.position); this.moon.position.copy(this.moonDir).multiplyScalar(2600).add(camera.position); }
     }
+    if (camera && this.flare.visible) this.flare.position.copy(this.sunDir).multiplyScalar(2600).add(camera.position);
     for (const p of this.puffs.children) {
       p.position.x += p.userData.vx * dt;
       if (p.position.x > 90) p.position.x -= 180;

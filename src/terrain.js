@@ -24,9 +24,46 @@ export function makeRockMaterial(P) {
 // that breaks up tiling, darker undersides, and the island's top surface (grass, or snow on
 // frozen levels) settling onto upward-facing ledges and draping over the rim.
 // Returns the material and the uniforms to retarget the top cover per theme.
-export function makeCliffMaterial(P) {
+// `light` is the phone version: the same look from 7 texture reads a pixel instead of 18. Drawing
+// the cliffs in full took over half of every frame and made phones run hot.
+export function makeCliffMaterial(P, light = false) {
   const mat = new THREE.MeshStandardMaterial({ map: P.rock.map, normalMap: P.rock.normalMap, roughnessMap: P.rock.ormMap, roughness: 1, metalness: 0 });
   const uniforms = { topMap: { value: P.ground.map }, topNor: { value: P.ground.normalMap }, topColor: { value: new THREE.Color(1, 1, 1) }, rockScale: { value: 0.16 } };
+  if (light) {
+    patchShader(mat, 'triplanar-cliff-light', {
+      uniforms,
+      vertex: OBJECT_VERTEX,
+      fragment: {
+        head: `${OBJECT_VARYINGS}
+          uniform sampler2D topMap; uniform vec3 topColor; uniform float rockScale;
+          ${NOISE3}${TRIPLANAR}
+          float cliffTop;`,
+        replace: {
+          '#include <map_fragment>': `
+            vec3 gN = normalize(vTriN);
+            vec3 bw = triW(gN, 6.0);
+            vec3 rockC = tri(map, vTriW * rockScale, bw).rgb;
+            float macro = noise3(vTriW * 0.1);
+            rockC *= mix(0.78, 1.18, macro);
+            float strata = sin(vTriP.y * 2.1 + macro * 6.0) * 0.5 + 0.5;
+            rockC *= mix(vec3(1.0), vec3(1.08, 1.0, 0.9), strata * 0.5);
+            rockC *= mix(1.0, 0.62, smoothstep(0.0, -0.7, gN.y));
+            float drape = noise3(vTriW * vec3(1.6, 0.25, 1.6)) * 1.9;
+            float cov = smoothstep(0.42, 0.78, gN.y + (drape - 0.95) * 0.18);
+            float rim = smoothstep(-0.6 - drape * 0.6, -0.2 - drape * 0.3, vTriP.y);
+            cliffTop = clamp(max(cov * 0.95, rim), 0.0, 1.0);
+            // one slanted projection: height moves it too, so the drape does not smear down the rim
+            vec3 topC = texture2D(topMap, (vTriW.xz + vTriW.y * vec2(0.6, 0.8)) * 0.33).rgb * topColor;
+            diffuseColor.rgb *= mix(rockC, topC, cliffTop);`,
+          '#include <roughnessmap_fragment>': 'float roughnessFactor = 0.93;',
+          '#include <normal_fragment_maps>': `
+            vec3 cliffN = normalize(mix(triN(normalMap, vTriW * rockScale, gN, bw), gN, cliffTop));
+            normal = normalize((viewMatrix * vec4(cliffN, 0.0)).xyz);`,
+        },
+      },
+    });
+    return { mat, uniforms };
+  }
   patchShader(mat, 'triplanar-cliff', {
     uniforms,
     vertex: OBJECT_VERTEX,
@@ -65,10 +102,27 @@ export function makeCliffMaterial(P) {
 }
 
 // Island tops: large-scale colour patches (dry, lush) and fine mottling break up the grass tiling.
-export function makeGroundMaterial(P) {
+// The `light` phone version keeps the patches and leaves out the finer layers.
+export function makeGroundMaterial(P, light = false) {
   const mat = new THREE.MeshStandardMaterial({ map: P.ground.map, normalMap: P.ground.normalMap, roughnessMap: P.ground.ormMap, roughness: 1, metalness: 0 });
+  const vertex = { head: 'varying vec3 vGW;', replace: { '#include <begin_vertex>': '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xyz;' } };
+  if (light) {
+    return patchShader(mat, 'ground-variation-light', {
+      vertex,
+      fragment: {
+        head: 'varying vec3 vGW;' + NOISE2,
+        replace: {
+          '#include <map_fragment>': `#include <map_fragment>
+            float gm = noise2(vGW.xz * 0.14);
+            diffuseColor.rgb *= mix(vec3(1.08, 1.02, 0.86), vec3(0.82, 0.92, 0.84), smoothstep(0.3, 0.75, gm)) * (0.85 + 0.28 * gm);
+            float worn = smoothstep(0.58, 0.82, noise2(vGW.xz * 0.3 + 7.1));
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.86, 0.62) * 0.78, worn * 0.7);`,
+        },
+      },
+    });
+  }
   return patchShader(mat, 'ground-variation', {
-    vertex: { head: 'varying vec3 vGW;', replace: { '#include <begin_vertex>': '#include <begin_vertex>\nvGW = (modelMatrix * vec4(position, 1.0)).xyz;' } },
+    vertex,
     fragment: {
       head: 'varying vec3 vGW;' + NOISE2,
       replace: {

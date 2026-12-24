@@ -109,12 +109,14 @@ function build(size, sampler, { normalStrength = 2, label = null } = {}) {
   return out;
 }
 
-export function generatePBR(quality = 'high') {
+// `have`: sets that already exist (the photo-scanned ones). Each generated set takes a phone a good
+// fraction of a second, so only the missing ones are made.
+export function generatePBR(quality = 'high', have = {}) {
   const S = quality === 'low' ? 256 : 512;
-  const sets = {};
+  const sets = { ...have };
 
   // Wood: planks with grain running along u.
-  sets.wood = build(S, (u, v) => {
+  if (!have.wood) sets.wood = build(S, (u, v) => {
     const plank = Math.floor(v * 4);
     const pv = v * 4 - plank;
     const tint = hash2(plank, 7, 3);
@@ -131,7 +133,7 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 3 });
 
   // Stone: weathered cut limestone with soft strata, fine grain, cracks and rounded pores.
-  sets.stone = build(S, (u, v) => {
+  if (!have.stone) sets.stone = build(S, (u, v) => {
     const base = fbm(u, v, 4, 4, 6, 21);
     const crack = sstep(0.82, 0.97, ridged(u, v, 3, 4, 41));
     const poreN = fbm(u, v, 40, 40, 2, 5);
@@ -146,7 +148,7 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 4 });
 
   // Steel: riveted, brushed plate with grime, rust creeping from the seams and drip streaks.
-  sets.metal = build(S, (u, v) => {
+  if (!have.metal) sets.metal = build(S, (u, v) => {
     const brushed = vnoise2(u * 4, v * 256, 4, 256, 3);
     const scratch = sstep(0.93, 0.99, ridged(u, v, 6, 3, 8));
     const rn = fbm(u, v, 16, 16, 3, 2);
@@ -171,7 +173,7 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 2.5 });
 
   // Cast iron for the cannon and shot: fine pitting and wear, no plates or rust.
-  sets.iron = build(S >> 1, (u, v) => {
+  if (!have.iron) sets.iron = build(S >> 1, (u, v) => {
     const pit = fbm(u, v, 24, 24, 4, 91);
     const wear = fbm(u, v, 4, 4, 4, 92);
     const c = 0.4 + wear * 0.1 - sstep(0.62, 0.8, pit) * 0.08;
@@ -179,7 +181,7 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 2 });
 
   // Gold ingot: polished with fine wear.
-  sets.gold = build(S / 2, (u, v) => {
+  if (!have.gold) sets.gold = build(S / 2, (u, v) => {
     const wear = fbm(u, v, 8, 8, 4, 13);
     const scratch = sstep(0.9, 0.99, ridged(u, v, 4, 3, 19));
     const brushed = fbm(u, v, 2, 96, 3, 23);
@@ -203,7 +205,7 @@ export function generatePBR(quality = 'high') {
 
   // TNT: an olive-drab military explosives crate. Painted boards inside a frame, worn paint
   // showing bare wood, and a stencilled hazard marking.
-  sets.tnt = build(S, (u, v) => {
+  if (!have.tnt) sets.tnt = build(S, (u, v) => {
     const fr = 0.075;
     const frame = u < fr || u > 1 - fr || v < fr || v > 1 - fr;
     const boards = 3;
@@ -254,7 +256,7 @@ export function generatePBR(quality = 'high') {
   });
 
   // Terracotta roof tiles: overlapping rows of curved tiles.
-  sets.tile = build(S, (u, v) => {
+  if (!have.tile) sets.tile = build(S, (u, v) => {
     const rowsN = 8, colsN = 6;
     const row = Math.floor(v * rowsN);
     const rv = v * rowsN - row;
@@ -274,20 +276,20 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 5 });
 
   // Ice: frosty cracks (normal + roughness only matter).
-  sets.ice = build(S / 2, (u, v) => {
+  if (!have.ice) sets.ice = build(S / 2, (u, v) => {
     const crack = sstep(0.85, 0.98, ridged(u, v, 3, 4, 71));
     const frost = fbm(u, v, 8, 8, 5, 72);
     return [0.85 + frost * 0.15, 0.95, 1, frost * 0.4 - crack * 0.8, 0.08 + frost * 0.25 + crack * 0.3, 0];
   }, { normalStrength: 2 });
 
   // Glass: almost flat, tiny imperfections.
-  sets.glass = build(128, (u, v) => {
+  if (!have.glass) sets.glass = build(128, (u, v) => {
     const n = fbm(u, v, 4, 4, 3, 91);
     return [1, 1, 1, n * 0.15, 0.04 + n * 0.04, 0];
   }, { normalStrength: 1 });
 
   // Island ground (neutral, tinted per theme with material color).
-  sets.ground = build(S, (u, v) => {
+  if (!have.ground) sets.ground = build(S, (u, v) => {
     const n = fbm(u, v, 8, 8, 6, 101);
     const patches = sstep(0.45, 0.65, fbm(u, v, 3, 3, 4, 102));
     const blades = vnoise2(u * 220, v * 220, 220, 220, 103);
@@ -299,7 +301,7 @@ export function generatePBR(quality = 'high') {
   }, { normalStrength: 3 });
 
   // Island cliff rock: layered strata.
-  sets.rock = build(S, (u, v) => {
+  if (!have.rock) sets.rock = build(S, (u, v) => {
     const warp = fbm(u, v, 4, 4, 4, 201);
     const strata = 0.5 + 0.5 * Math.sin((v * 6 + warp * 2.5) * Math.PI * 2);
     const n = fbm(u, v, 6, 6, 6, 202);

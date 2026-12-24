@@ -41,7 +41,7 @@ export function buildCannonModel(pbr) {
   fill.position.set(-0.6, 0.8, 0.6);
   group.add(fill);
   group.traverse(o => { if (o.isMesh) o.renderOrder = 5; });
-  return { group, barrel, mat };
+  return { group, barrel, mat, fill };
 }
 
 // Finishes by skin id (see CANNON_SKINS in data.js). `tex` supplies the textured ones.

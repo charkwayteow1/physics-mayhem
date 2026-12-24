@@ -1,0 +1,12 @@
+{
+  "appId": "com.charkwayteow1.physicsmayhem",
+  "appName": "Physics Mayhem",
+  "webDir": "dist",
+  "backgroundColor": "#0f0f10",
+  "zoomEnabled": false,
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false
+  }
+}
