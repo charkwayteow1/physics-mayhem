@@ -388,9 +388,10 @@ export class Game {
       });
     }
     this.projModels = this.buildProjModels(P);
-    this.groundMat = makeGroundMaterial(P);
+    const light = this.isTouch && this.save.settings.quality !== 'high';
+    this.groundMat = makeGroundMaterial(P, light);
     this.rockMat = makeRockMaterial(P);
-    ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P));
+    ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P, light));
   }
 
   // Each weapon gets its own look (all collide as spheres of radius 1 before scaling).
@@ -585,6 +586,9 @@ export class Game {
     const c = this.canvas;
     this.pointer = new THREE.Vector2();
     this.hasHover = false;
+    this.lastTouch = 0;
+    const touched = () => { this.lastTouch = performance.now(); };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) window.addEventListener(type, touched, { capture: true, passive: true });
     let down = null;
     c.addEventListener('pointerdown', e => {
       this.audio.unlock();
@@ -2354,6 +2358,7 @@ export class Game {
 
   syncVisuals(dt) {
     this.moving = false;
+    this.falling = false; // moving enough to see, not just settling
     for (const b of this.blocks) {
       const bm = b.bm;
       if (!b.alive) {
@@ -2369,6 +2374,7 @@ export class Game {
       bm.boundsDirty = true;
       const t = b.body.translation();
       const r = b.body.rotation();
+      if (!asleep && !this.falling) { const v = b.body.linvel(); this.falling = v.x * v.x + v.y * v.y + v.z * v.z > 0.09; }
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
@@ -2960,8 +2966,8 @@ export class Game {
   }
 
   frame() {
-    // Nothing moves behind a paused level: half the frames keeps a phone cooler.
-    if (this.isTouch && this.state === 'paused' && (this.skipFrame = !this.skipFrame)) return;
+    // Half the frames are plenty while nothing happens, and keep a phone cooler.
+    if (this.resting() && (this.skipFrame = !this.skipFrame)) return;
     const dt = Math.min(0.05, this.clock.getDelta());
     this.audio.frame();
     const baseScale = this.mode === 'sandbox' && this.sandboxSlow ? 0.25 : this.levelData?.modifier === 'bullet' ? 0.5 : 1;
@@ -3063,8 +3069,19 @@ export class Game {
     this.ui?.tick(dt);
   }
 
+  // On a phone: a paused level, or the player looking and thinking. Only clouds, water, birds and
+  // smoke move then. Any touch, shot, falling block or camera move brings back the full rate.
+  resting() {
+    if (!this.isTouch) return false;
+    if (this.state === 'paused') return true;
+    if (this.falling || this.fragments.length || this.intro || this.chase || this.photo || this.shake > 0 || this.slowmoT > 0 || this.comboT > 0) return false;
+    if (this.projectiles.length || this.singularities.length || this.burning?.length || this.airstrike.bomber || this.airstrike.drops.length) return false;
+    return performance.now() - this.lastTouch > 700;
+  }
+
   autoQuality(dt) {
     if (this.save.settings.quality !== 'auto' || this.lowQuality) return;
+    if (this.resting()) return; // slow on purpose
     if (this.state !== 'playing') { this.fpsSamples.length = 0; return; } // no visible changes behind an open screen
     this.fpsSamples.push(dt);
     if (this.fpsSamples.length < 150) return;
