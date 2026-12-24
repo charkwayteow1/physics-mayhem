@@ -52,8 +52,8 @@ async function capture(device, shot) {
     g.renderer.setAnimationLoop(null);
     let t = 5, draw = false;
     g.clock = { getDelta: () => { t += 1 / 60; return 1 / 60; }, get elapsedTime() { return t; } };
-    const render = g.composer.render.bind(g.composer);
-    g.composer.render = dt => { if (draw) render(dt); };
+    const render = g.draw.bind(g);
+    g.draw = dt => { if (draw) render(dt); };
     const step = (n, show) => { for (let i = 0; i < n; i++) { draw = show && i >= n - 2; g.frame(); } };
 
     g.ui.closeModal();

@@ -13,6 +13,7 @@ import { generateLevel, ONE_SHOT_KINDS, GAUNTLET_TWISTS } from './level.js';
 import { Airstrike } from './airstrike.js';
 import { hashString, mulberry32 } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
+import { PhonePost } from './phonepost.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
@@ -190,7 +191,14 @@ export class Game {
     this.lens = makeLensPass();
     composer.addPass(this.lens);
     this.composer = composer;
+    if (this.isTouch) this.phonePost = new PhonePost(this.renderer, this.scene, this.camera, this.bloom, this.lens);
     this.applyQuality();
+  }
+
+  // Draws the picture. Ambient occlusion (Graphics on HIGH) and photo blur need the composer.
+  draw(dt) {
+    if (this.phonePost && !this.gtao.enabled && !this.dof.enabled) this.phonePost.render();
+    else this.composer.render(dt);
   }
 
   applyQuality() {
@@ -1477,7 +1485,7 @@ export class Game {
   }
 
   savePhoto() {
-    this.composer.render(0);
+    this.draw(0);
     this.audio.click();
     if (native) { // downloads don't exist in the app: the share sheet offers "Save Image"
       this.renderer.domElement.toBlob(blob => {
@@ -2359,6 +2367,8 @@ export class Game {
   syncVisuals(dt) {
     this.moving = false;
     this.falling = false; // moving enough to see, not just settling
+    // Things that dropped through the clouds are out of sight already.
+    const seen = b => { const v = b.linvel(); return v.x * v.x + v.y * v.y + v.z * v.z > 0.09 && b.translation().y > -12; };
     for (const b of this.blocks) {
       const bm = b.bm;
       if (!b.alive) {
@@ -2374,7 +2384,7 @@ export class Game {
       bm.boundsDirty = true;
       const t = b.body.translation();
       const r = b.body.rotation();
-      if (!asleep && !this.falling) { const v = b.body.linvel(); this.falling = v.x * v.x + v.y * v.y + v.z * v.z > 0.09; }
+      if (!asleep && !this.falling) this.falling = seen(b.body);
       _v.set(t.x, t.y, t.z);
       _q.set(r.x, r.y, r.z, r.w);
       _m.compose(_v, _q, _one);
@@ -2384,6 +2394,7 @@ export class Game {
     if (this.fragments.length) this.moving = true;
     for (const f of this.fragments) {
       if (f.alive === false) continue;
+      if (!this.falling && !f.body.isSleeping()) this.falling = seen(f.body);
       const t = f.body.translation();
       const r = f.body.rotation();
       const sc = f.age > f.life ? Math.max(0.01, 1 - (f.age - f.life)) : 1;
@@ -2399,6 +2410,7 @@ export class Game {
     }
     for (const fb of Object.values(this.fragBatches)) fb.bm.boundsDirty = true;
     for (const p of this.projectiles) {
+      if (!this.falling) this.falling = seen(p.body);
       const t = p.body.translation();
       const r = p.body.rotation();
       p.mesh.position.set(t.x, t.y, t.z);
@@ -2961,7 +2973,7 @@ export class Game {
     } catch (e) { /* compiling on first draw is fine too */ }
     // One full frame uploads textures and builds the shadow, AO and post shaders too.
     await new Promise(r => setTimeout(r, 0));
-    try { this.composer.render(0); } catch (e) { /* the loop will try again */ }
+    try { this.draw(0); } catch (e) { /* the loop will try again */ }
     if (this.bootTimes) this.bootTimes.warmup = Math.round(performance.now() - t0);
   }
 
@@ -3061,7 +3073,7 @@ export class Game {
     }
     this.updateShadows();
     this.autoQuality(dt); // before drawing: a new resolution clears the picture
-    this.composer.render(dt);
+    this.draw(dt);
     this.captureMoment();
     cam.position.copy(saved);
 
@@ -3069,13 +3081,13 @@ export class Game {
     this.ui?.tick(dt);
   }
 
-  // On a phone: a paused level, or the player looking and thinking. Only clouds, water, birds and
-  // smoke move then. Any touch, shot, falling block or camera move brings back the full rate.
+  // On a phone: a paused level, or the player looking and thinking. Only clouds, water, birds,
+  // flames and smoke move then. Any touch, shot, falling block or camera move brings back the full rate.
   resting() {
     if (!this.isTouch) return false;
     if (this.state === 'paused') return true;
-    if (this.falling || this.fragments.length || this.intro || this.chase || this.photo || this.shake > 0 || this.slowmoT > 0 || this.comboT > 0) return false;
-    if (this.projectiles.length || this.singularities.length || this.burning?.length || this.airstrike.bomber || this.airstrike.drops.length) return false;
+    if (this.falling || this.intro || this.chase || this.photo || this.shake > 0 || this.slowmoT > 0 || this.comboT > 0) return false;
+    if (this.singularities.length || this.airstrike.bomber || this.airstrike.drops.length) return false;
     return performance.now() - this.lastTouch > 700;
   }
 

@@ -24,13 +24,14 @@ export async function runPerf(game) {
   // little js means the graphics chip is the limit.
   const draw = g.frame.bind(g);
   let js = [], gaps = [], last = 0;
-  r.setAnimationLoop(() => {
+  const loop = () => {
     const a = performance.now();
     if (last) gaps.push(a - last);
     last = a;
     draw();
     js.push(performance.now() - a);
-  });
+  };
+  r.setAnimationLoop(loop);
   const measure = async (name, ms = 3000) => {
     await sleep(300);
     js = []; gaps = [];
@@ -40,19 +41,35 @@ export async function runPerf(game) {
   };
   // The real cost of a frame, also when it fits easily between two screen refreshes: draws as fast
   // as possible, and reading a pixel back waits for the graphics chip. This is what makes heat.
-  const cost = async (name, n = 40) => {
-    await sleep(200);
-    const gl = r.getContext(), px = new Uint8Array(4), ms = [];
-    for (let i = 0; i < n + 5; i++) {
+  // The variants take turns in a new order every round, so a warming phone doesn't favour any.
+  const compare = async (name, parts, rounds = 8, frames = 12) => {
+    const gl = r.getContext(), px = new Uint8Array(4), ms = Object.fromEntries(Object.keys(parts).map(k => [k, []]));
+    const drawn = n => {
       const a = performance.now();
-      g.composer.render(1 / 60);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      if (i >= 5) ms.push(performance.now() - a); // the first ones compile or allocate
-      if (i % 10 === 9) await sleep(0);
+      for (let i = 0; i < n; i++) {
+        g.draw(1 / 60);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      }
+      return (performance.now() - a) / n;
+    };
+    r.setAnimationLoop(null);
+    for (let round = -1; round < rounds; round++) {
+      for (const k of Object.keys(parts).sort(() => Math.random() - 0.5)) {
+        const [off, on] = parts[k];
+        off?.();
+        drawn(3); // compiles or allocates
+        const t = drawn(frames);
+        if (round >= 0) ms[k].push(t); // the first round only warms up
+        on?.();
+        await sleep(0);
+      }
     }
-    ms.sort((a, b) => a - b);
-    say(`cost:${name}`, { ms: round(ms[n >> 1]), ms90: round(ms[Math.floor(n * 0.9)]) });
+    for (const [k, list] of Object.entries(ms)) {
+      list.sort((a, b) => a - b);
+      say(`cost:${name} ${k}`, { ms: round(list[list.length >> 1]), low: round(list[0]), high: round(list.at(-1)) });
+    }
+    r.setAnimationLoop(loop);
   };
   const start = async (name, opts, level = 0) => {
     g.ui.closeModal();
@@ -85,31 +102,33 @@ export async function runPerf(game) {
   await measure('menu');
   await start('level9', {}, 9);
   await measure('level9');
-  const samples = n => { for (const t of [g.composer.renderTarget1, g.composer.renderTarget2]) { t.samples = n; t.dispose(); } };
+  const samples = n => { for (const t of [g.composer.renderTarget1, g.composer.renderTarget2, g.phonePost.target]) { t.samples = n; t.dispose(); } };
   const hide = list => list.filter(o => o?.visible).map(o => { o.visible = false; return o; });
-  for (const level of [20, 27, 37]) {
+  for (const level of [20, 27, 45]) {
     await start(`level${level}`, {}, level);
-    await cost(`${level} as shipped`);
     const tops = g.islandMeshes, sides = g.mesaMeshes, [top, side] = [tops[0].material, sides[0].material];
     const full = makeCliffMaterial(g.pbr), fullTop = makeGroundMaterial(g.pbr);
     full.mat.color.copy(side.color); fullTop.color.copy(top.color); fullTop.map = top.map; fullTop.normalMap = top.normalMap; fullTop.roughnessMap = top.roughnessMap;
     for (const k of Object.keys(full.uniforms)) full.uniforms[k].value = g.cliffUniforms[k].value;
     let hidden = [];
-    const parts = {
+    const show = () => { for (const o of hidden) o.visible = true; };
+    const without = pick => [() => { hidden = hide(pick()); }, show];
+    const ratio = n => [() => { r.setPixelRatio(n); g.composer.setPixelRatio(n); g.resize(); }, () => g.applyQuality()];
+    const smooth = n => [() => samples(n), () => samples(4)];
+    const phonePost = g.phonePost;
+    await compare(level, {
+      'as shipped': [],
+      'composer': [() => { g.phonePost = null; }, () => { g.phonePost = phonePost; }],
+      'without discard': [() => { phonePost.forget = false; }, () => { phonePost.forget = true; }],
       'full cliffs and ground': [() => { for (const m of sides) m.material = full.mat; for (const m of tops) m.material = fullTop; }, () => { for (const m of sides) m.material = side; for (const m of tops) m.material = top; }],
-      'no islands': [() => { hidden = hide([g.island]); }],
-      'no blocks': [() => { hidden = hide(Object.values(g.instMeshes)); }],
-      'no clouds': [() => { hidden = hide([...g.env.clouds, g.env.puffs]); }],
-      'no sky': [() => { hidden = hide([g.env.sky, g.env.stars, g.env.aurora]); }],
+      'smoothing 2': smooth(2), 'smoothing 0': smooth(0),
       'no bloom': [() => { g.bloom.enabled = false; }, () => { g.bloom.enabled = true; }],
-      'no lens': [() => { g.lens.enabled = false; }, () => { g.lens.enabled = true; }],
-      'smoothing 2': [() => samples(2), () => samples(4)],
-      'smoothing 0': [() => samples(0), () => samples(4)],
-      'ratio 1.25': [() => { r.setPixelRatio(1.25); g.composer.setPixelRatio(1.25); g.resize(); }, () => g.applyQuality()],
+      'ratio 1.25': ratio(1.25), 'ratio 1': ratio(1),
+      'no islands': without(() => [g.island]), 'no blocks': without(() => Object.values(g.instMeshes)),
+      'no clouds': without(() => [...g.env.clouds, g.env.puffs]), 'no sky': without(() => [g.env.sky, g.env.stars, g.env.aurora]),
+      'no scene': without(() => [g.scene]),
       'with shadows every frame': [() => { r.shadowMap.autoUpdate = true; }, () => { r.shadowMap.autoUpdate = false; }],
-    };
-    for (const [name, [off, on = () => { for (const o of hidden) o.visible = true; }]] of Object.entries(parts)) { off(); await cost(`${level} ${name}`); on(); }
-    await cost(`${level} as shipped again`);
+    });
   }
   await start('city', { sandbox: 'city', themeIdx: 0 });
   await measure('city');
