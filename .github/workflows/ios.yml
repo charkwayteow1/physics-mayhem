@@ -67,7 +67,7 @@ jobs:
       - name: Summarise
         if: always()
         run: |
-          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)|closing the ad|^store:" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
+          grep -hE "error:|Test Case.*(passed|failed)|BUILD (SUCCEEDED|FAILED)|closing the ad|^consent:|^store:" build.log test.log 2>/dev/null | sort -u | tail -30 > summary.txt || true
           if grep -q "TEST FAILED" test.log 2>/dev/null; then
             echo "--- app log" >> summary.txt
             grep -vE "To Native|TO JS|Haptics|^ *$" app.log | cut -c1-240 | uniq | head -45 >> summary.txt || true
@@ -94,7 +94,7 @@ jobs:
 
   # Buys, restores and refunds against Apple's local test store, inside the app.
   store:
-    runs-on: macos-15 # has older iOS versions too, and spares the busier macos-26 machines
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +102,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
       - run: npm ci
       - run: npm run ios:sync
       - name: Buy, restore and refund
@@ -117,10 +116,10 @@ jobs:
           phones = {r.split('.iOS-')[1]: [d['udid'] for d in runtimes[r] if d['name'].startswith('iPhone')] for r in sorted(runtimes) if '.iOS-' in r}
           phones = {v: p for v, p in phones.items() if p}
           print('iOS versions here:', *phones, file=sys.stderr)
-          # Apple's test store does not answer on iOS 26.5 and can hang on 26.4 (FB22500243): use an older one.
+          # Apple's test store does not answer on iOS 26.5 and can hang on 26.4 (FB22500243): use another one.
           good = [v for v in phones if v not in ('26-4', '26-5')]
-          print('testing on', (good or list(phones))[0], file=sys.stderr)
-          print(phones[(good or list(phones))[0]][-1])" 2> >(tee store.env >&2))
+          print('testing on', (good or list(phones))[-1], file=sys.stderr)
+          print(phones[(good or list(phones))[-1]][-1])" 2> >(tee store.env >&2))
           xcrun simctl boot "$id" || true
           xcrun simctl bootstatus "$id" -b | tail -1
           xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme StoreTests -destination "id=$id" \

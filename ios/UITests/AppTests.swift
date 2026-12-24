@@ -41,7 +41,10 @@ final class AppTests: XCTestCase {
             guard answer.exists, answer.isHittable else { firstSeen[label] = nil; continue }
             let since = firstSeen[label] ?? Date()
             firstSeen[label] = since
-            if Date().timeIntervalSince(since) > 3, poke(answer) { answered.insert(label) }
+            if Date().timeIntervalSince(since) > 3, poke(answer) {
+                answered.insert(label)
+                print("consent: answered \(label)")
+            }
         }
     }
 
