@@ -170,7 +170,7 @@ export class UI {
     q('.bar').style.width = Math.min(100, pct * 100) + '%';
     q('.bar').classList.toggle('reached', pct >= game.levelData.target);
     q('.pct').textContent = Math.floor(pct * 100) + '%';
-    if (game.score < (this.hudScore || 0)) this.hudScore = game.score; // new level: no counting down
+    if (game.score < (this.hudScore || 0)) { this.hudScore = game.score; q('.score').textContent = fmt(game.score); } // new level: no counting down
     q('.coins span').textContent = fmt(this.save.coins);
     const marks = this.hud.querySelectorAll('.mark');
     const starred = game.mode === 'campaign' || game.mode === 'daily'; // other modes don't award stars

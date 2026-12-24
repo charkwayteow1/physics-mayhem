@@ -109,6 +109,10 @@ async function portrait() {
 
   // Double coins, once per result.
   await start('play', { level: 3 });
+  await ev(() => { const g = window.__game; g.score = 4321; g.ui.tick(1); g.ui.tick(1); });
+  assert.equal(await page.locator('.score').innerText(), '4,321');
+  await start('play', { level: 3 });
+  assert.equal(await page.locator('.score').innerText(), '0', 'a new level starts from 0');
   await shot('hud');
   // The score adds up from 0, then the stars and coins land; the main button works all along.
   await ev(() => {
