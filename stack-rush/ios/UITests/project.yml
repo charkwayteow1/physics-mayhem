@@ -2,7 +2,7 @@
 # app's own project stays exactly as Capacitor generates it.
 name: UITests
 options:
-  bundleIdPrefix: com.charkwayteow1.stackrush
+  bundleIdPrefix: com.charkwayteow1.swayheights
 projectReferences:
   App:
     path: ../App/App.xcodeproj

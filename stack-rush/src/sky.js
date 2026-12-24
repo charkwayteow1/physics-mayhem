@@ -1,6 +1,7 @@
 // Sky, light and haze for every height: golden city, above the clouds, dusk, aurora and orbit.
 // Two photographed skies cross-fade while stars, aurora and the Earth's edge are drawn on top.
 import * as THREE from 'three';
+import { BILLOW_TILE, billowTexture } from './billows.js';
 
 // at: metres where the look is fully in place. sky: photo. sun/amb: light colour and strength.
 export const BANDS = [
@@ -17,8 +18,9 @@ const NOISE = /* glsl */`
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-float fbm(vec2 p){ float s = 0.0, a = 0.5; for(int i = 0; i < 5; i++){ s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }`;
+`;
 
+const STORM_HAZE = new THREE.Color(0x66727e), STORM_LIGHT = new THREE.Color(0xc4d6ea);
 export const SUN_DIR = new THREE.Vector3(-0.72, 0.62, 0.52).normalize();
 
 export class Sky {
@@ -28,13 +30,13 @@ export class Sky {
     this.photos = photos;
     this.u = {
       a: { value: photos.golden }, b: { value: photos.day }, mixAB: { value: 0 },
-      haze: { value: new THREE.Color() }, stars: { value: 0 }, aurora: { value: 0 }, space: { value: 0 }, time: { value: 0 }, gain: { value: 1 }, rise: { value: 0.2 },
+      haze: { value: new THREE.Color() }, stars: { value: 0 }, aurora: { value: 0 }, space: { value: 0 }, time: { value: 0 }, gain: { value: 1 }, rise: { value: 0.2 }, storm: { value: 0 }, flash: { value: 0 }, billows: { value: billowTexture() },
     };
     const material = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u,
+      side: THREE.BackSide, depthWrite: false, uniforms: this.u,
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p.xyww; }',
       fragmentShader: /* glsl */`
-        varying vec3 vDir; uniform sampler2D a, b; uniform float mixAB, stars, aurora, space, time, gain, rise; uniform vec3 haze;
+        varying vec3 vDir; uniform sampler2D a, b, billows; uniform float mixAB, stars, aurora, space, time, gain, rise, storm, flash; uniform vec3 haze;
         ${NOISE}
         vec3 photo(sampler2D t, vec3 d){
           vec2 uv = vec2(atan(d.z, d.x) / 6.28318 + 0.07, acos(clamp(d.y, -1.0, 1.0)) / 3.14159);
@@ -44,7 +46,8 @@ export class Sky {
         }
         void main(){
           vec3 d = normalize(vDir);
-          vec3 c = mix(photo(a, d), photo(b, d), mixAB);
+          vec3 c = storm > 0.99 ? vec3(0.0) : photo(a, d);
+          if (mixAB > 0.0 && storm < 0.99) c = mix(c, photo(b, d), mixAB);
           float up = max(d.y, 0.0);
           c = mix(c, c * vec3(0.05, 0.08, 0.16) + vec3(0.004, 0.012, 0.03), aurora > 0.5 || space > 0.5 ? 1.0 : max(aurora, space));
           c *= gain;
@@ -66,6 +69,11 @@ export class Sky {
             }
             c += mix(vec3(0.05, 0.85, 0.42), vec3(0.45, 0.18, 0.85), clamp(hue * 7.0, 0.0, 1.0)) * glow * 0.75 * aurora;
           }
+          if (storm > 0.01) {
+            // Heavy cloud rolling over, lit from inside by lightning.
+            vec2 p = d.xz / (up + 0.16) + time * vec2(0.05, 0.02); float k = texture2D(billows, p * 1.2 / ${BILLOW_TILE.toFixed(1)}).r;
+            c = mix(c, mix(vec3(0.075, 0.095, 0.125), vec3(0.34, 0.39, 0.45), smoothstep(0.25, 0.8, k)) + vec3(0.55, 0.65, 0.85) * flash * (0.35 + k), min(storm * 1.02, 1.0));
+          }
           // Haze at and below the horizon hides the seam with the ground.
           float low = pow(smoothstep(rise, -0.03, d.y), 1.7);
           c = mix(c, haze, low * (1.0 - 0.75 * smoothstep(0.6, 1.0, space)));
@@ -76,7 +84,7 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), material);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 10; // after everything solid, so hidden sky costs nothing
     scene.add(this.dome);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -95,8 +103,8 @@ export class Sky {
     this.set(0);
   }
 
-  // Blend the looks for a height in metres.
-  set(metres) {
+  // Blend the looks for a height in metres. gloom: how far a storm has closed in, 0..1. flash: lightning, 0..1.
+  set(metres, gloom = 0, flash = 0) {
     const k = bandAt(metres), a = BANDS[k], b = BANDS[k + 1] || a;
     // Hold each look for most of its band and change over the last part.
     const f = b === a ? 0 : THREE.MathUtils.smoothstep((metres - a.at) / (b.at - a.at), 0.45, 1);
@@ -113,6 +121,17 @@ export class Sky {
     this.look.space = mix('space');
     this.look.power = mix('power');
     this.scene.environmentIntensity = mix('env');
+    this.u.storm.value = gloom;
+    this.u.flash.value = flash;
+    if (gloom) {
+      this.u.haze.value.lerp(STORM_HAZE, gloom * 0.88);
+      this.sun.color.lerp(STORM_LIGHT, gloom * 0.85);
+      this.look.power *= 1 - gloom * 0.68;
+      this.sun.intensity = this.look.power;
+      this.look.night += (0.85 - this.look.night) * gloom; // the city switches its lights on
+      this.scene.environmentIntensity *= 1 - gloom * 0.35;
+      this.scene.environmentIntensity += flash * 1.6;
+    }
     this.blendReflections(k, f);
   }
 

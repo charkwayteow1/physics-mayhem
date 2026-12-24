@@ -114,7 +114,7 @@ async function ads() {
 
   await tap('[data-do="shareRun"]');
   await page.waitForFunction(() => window.__calls.some(x => x.call === 'Share.share'));
-  assert.match(await ev(() => window.__calls.find(x => x.call === 'Share.share').o.files[0]), /stack-rush\.jpg/);
+  assert.match(await ev(() => window.__calls.find(x => x.call === 'Share.share').o.files[0]), /sway-heights\.jpg/);
   await page.waitForFunction(() => JSON.parse(window.__store.save).stats.runs === 5, null, { timeout: 5000 });
   assert.deepEqual(t.errors, []);
   await t.close();

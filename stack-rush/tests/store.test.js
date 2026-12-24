@@ -7,7 +7,7 @@ import { challengeOpen } from '../src/progress.js';
 import { fresh } from '../src/save.js';
 import { Ads } from '../src/ads.js';
 
-const id = name => 'com.charkwayteow1.stackrush.' + name;
+const id = name => 'com.charkwayteow1.swayheights.' + name;
 const none = { floors: false, challenges: false, noads: false };
 beforeEach(() => Object.assign(perks, none));
 

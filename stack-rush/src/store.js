@@ -2,7 +2,7 @@
 // so the rules can be unit tested in Node. Prices always come from Apple, in the player's currency.
 import { perks } from './perks.js';
 
-const ID = 'com.charkwayteow1.stackrush.';
+const ID = 'com.charkwayteow1.swayheights.';
 
 export const PRODUCTS = [
   { id: ID + 'everything', icon: 'crown', name: 'Everything', desc: 'Every floor and challenge, and no ads.', got: 'Everything is yours', gives: ['floors', 'challenges', 'noads'] },

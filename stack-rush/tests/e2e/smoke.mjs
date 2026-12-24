@@ -34,19 +34,30 @@ async function firstRun() {
   const t = await open({ width: 390, height: 844 }), { page, ev, tap, run } = t;
   await tap('.go');
   assert.equal(await ev(() => game.state), 'play');
-  assert.match(await page.locator('#tip').innerText(), /tap anywhere/i);
+  assert.match(await page.locator('#tip').innerText(), /green side/i);
   await run(3, { until: "game.sim.block?.state === 'hanging'" });
   await page.touchscreen.tap(120, 300);
   await page.touchscreen.tap(120, 300); // a double tap drops one floor
   await run(1.2);
-  assert.equal(await ev(() => game.sim.blocks.length + game.sim.misses), 1);
+  assert.equal(await ev(() => game.sim.blocks.length + game.sim.misses - game.sim.o.start), 1);
   // Around the pause and brace buttons a near miss still counts as the button, not as a drop.
   await run(3, { until: "game.sim.block?.state === 'hanging'" });
   const b = await page.locator('.braceb span').boundingBox();
   await page.touchscreen.tap(b.x - 14, b.y - 12);
   assert.deepEqual(await ev(() => [game.sim.block.state, game.sim.braces]), ['hanging', 0]);
-  await run(20, { skill: 0.05, until: 'game.sim.blocks.length > 9' });
-  assert.ok(await ev(() => game.sim.metres) >= 30);
+  // Floors on the green side save the leaning tower; then come two special floors and a storm.
+  await ev(() => {
+    for (let i = 0; i < 12 && game.saving; i++) {
+      run(3, { until: "game.sim.block?.state === 'hanging'" });
+      const { sim } = game;
+      sim.block.x = sim.topX - Math.sign(sim.pull) * 0.2 * sim.w;
+      game.press();
+      run(1);
+    }
+  });
+  assert.equal(await ev(() => game.saving), false);
+  await run(20, { skill: 0.05, until: "game.sim.hazard?.t > 0 || game.state !== 'play'" });
+  assert.deepEqual(await ev(() => [game.state, game.sim.hazard?.kind, game.sim.blocks.some(b => b.mat === 'glass')]), ['play', 'storm', true]);
   // Miss until the run is over; the results count up from nothing.
   await ev(() => { for (let i = 0; i < 9 && game.state === 'play'; i++) { run(3, { until: "game.sim.block?.state === 'hanging'" }); game.sim.block.x = 9; game.press(); run(1.5); } });
   await ev(() => { window.seen = []; new MutationObserver(() => { const b = document.querySelector('#figure b'); if (b && game.state === 'results') window.seen.push(b.textContent); }).observe(document.getElementById('ui'), { childList: true, subtree: true, characterData: true }); });
@@ -76,7 +87,7 @@ async function firstRun() {
 }
 
 async function shopping() {
-  const t = await open({ width: 390, height: 844, save: { coins: 5000, seen: { drop: true } } }), { page, ev, tap } = t;
+  const t = await open({ width: 390, height: 844, save: { coins: 5000, seen: { drop: true, saved: true } } }), { page, ev, tap } = t;
   await tap('[data-do="shop:floors"]');
   const card = page.locator('#floor-glass');
   await page.waitForTimeout(470);
@@ -102,7 +113,7 @@ async function shopping() {
   // Progress survives a reload.
   const coins = await ev(() => game.save.coins);
   await page.waitForTimeout(400);
-  assert.equal(await ev(() => JSON.parse(localStorage.getItem('stack-rush-save')).coins), coins);
+  assert.equal(await ev(() => JSON.parse(localStorage.getItem('sway-heights-save')).coins), coins);
   assert.deepEqual(t.errors, []);
   await t.close();
 }
@@ -136,7 +147,7 @@ async function newDay() {
 
 // The physics engine is large and arrives late, or never: the tower still falls and the run still ends.
 async function noPhysics() {
-  const t = await open({ width: 390, height: 844, before: () => { WebAssembly.instantiate = () => Promise.reject(new Error('blocked')); localStorage.setItem('stack-rush-save', '{"seen":{"drop":true}}'); } });
+  const t = await open({ width: 390, height: 844, before: () => { WebAssembly.instantiate = () => Promise.reject(new Error('blocked')); localStorage.setItem('sway-heights-save', '{"seen":{"drop":true,"saved":true}}'); } });
   await t.ev(() => game.play('endless'));
   await t.run(9, { skill: 0.06 });
   await t.ev(() => { for (let i = 0; i < 30 && game.state === 'play'; i++) { run(3, { until: "game.sim.block?.state === 'hanging' || game.state !== 'play'" }); if (game.sim.block?.state === 'hanging') { game.sim.block.x = game.sim.topX + 0.3 * game.sim.w; game.press(); } run(0.6, { until: "game.state !== 'play'" }); } });

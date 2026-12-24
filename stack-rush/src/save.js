@@ -2,7 +2,7 @@
 // iOS app because iOS may clear a web view's storage.
 import { LOADOUT_SIZE, OWNABLE } from './materials.js';
 
-const KEY = 'stack-rush-save';
+const KEY = 'sway-heights-save';
 
 export const fresh = () => ({
   v: 1,
@@ -15,7 +15,7 @@ export const fresh = () => ({
   stars: {}, // challenge id -> bits
   chests: 0, // opened
   trophies: [],
-  stats: { best: 0, metres: 0, perfects: 0, combo: 0, welds: 0, runs: 0, dailies: 0, bestStreak: 0, golds: 0, saves: 0 },
+  stats: { best: 0, metres: 0, perfects: 0, combo: 0, welds: 0, runs: 0, dailies: 0, bestStreak: 0, golds: 0, saves: 0, storms: 0, quakes: 0 },
   daily: { day: '', best: 0, plays: 0 },
   streak: { n: 0, day: '', freezes: 0 },
   gift: { day: '', n: 0 },

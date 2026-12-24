@@ -1,6 +1,6 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './style.css';
-import { Sim, STEP } from './sim.js';
+import { LEANING, Sim, STEP } from './sim.js';
 import { View, loadTextures } from './view.js';
 import { loadPhysics } from './collapse.js';
 import { UI, metal } from './ui.js';
@@ -21,6 +21,8 @@ import { icon, loadArt } from './icons.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // What the game shouts as a row of Perfects grows: [from, words, style].
 const PRAISE = [[8, 'Legendary', 'hot max'], [5, 'Unstoppable', 'hot'], [3, 'On fire', 'hot'], [1, 'Perfect', '']];
+const HAZARD_WORDS = { storm: ['Storm coming', 'You beat the storm'], quake: ['Earthquake', 'Still standing'] };
+const SAVED_PAY = 25;
 const BAND_LINES = ['', 'Above the clouds', 'Into the sunset', 'Northern lights', 'You are in orbit'];
 
 class Game {
@@ -123,7 +125,9 @@ class Game {
     this.save.loadout = save.cleanLoadout(this.save.loadout, ownedFloors(this.save));
     const o = prog.runOptions(this.save, mode, { challenge, day: this.day() });
     this.lesson = !this.save.seen.drop ? 0 : null;
+    this.tipEnds = 0;
     this.sim = new Sim(o);
+    this.saving = mode === 'endless' && !this.save.seen.saved; // the first run opens on a leaning tower
     this.best = mode === 'endless' ? this.save.stats.best : mode === 'daily' && this.save.daily.day === this.day() ? this.save.daily.best : 0;
     this.revived = false;
     this.result = null;
@@ -136,7 +140,8 @@ class Game {
     this.state = 'play';
     this.ui.hud(mode, { challenge });
     this.record = false;
-    if (this.lesson === 0) this.ui.tip('Tap anywhere to drop the floor');
+    if (this.saving) this.ui.tip('It\'s about to fall. Tap to drop the floor on the green side');
+    else if (this.lesson === 0) this.ui.tip('Tap anywhere to drop the floor');
     else if (challenge) this.ui.banner(challenge.name, `Build ${challenge.floors} floors`);
     else if (mode === 'daily') this.ui.banner('Daily Tower', 'The same floors for everyone today');
     else if (mode === 'zen') this.ui.banner('Zen', 'It never falls. Stop when you like.');
@@ -154,7 +159,7 @@ class Game {
     else if (!(this.sim.brace > 0)) this.audio.no();
   }
 
-  pause() { if (this.state === 'play') { this.state = 'paused'; this.audio.setWind(0); this.ui.paused(this.mode); } }
+  pause() { if (this.state === 'play') { this.state = 'paused'; this.audio.setWind(0); this.audio.setHazard(0, 0); this.ui.paused(this.mode); } }
   resume() {
     if (this.state !== 'paused') return;
     this.state = 'play';
@@ -214,22 +219,67 @@ class Game {
       const n = Math.min(12, e.to - Math.max(0, e.from) + 1);
       for (let i = 0; i < n; i++) { const b = sim.blocks[e.to - i]; this.later(i * 0.045, () => view.fx.weld(b.x, b.y, sim.w)); }
       if (play) { audio.weld(); this.haptic(50); ui.flash(0.45); view.punch = 1.6; if (sim.welds <= 2) ui.banner('Welded', 'Your tower is solid again'); }
-    } else if (e.type === 'gust') { if (play && !this.gusty) { this.gusty = true; ui.banner('Wind', 'Gusts push the tower and the crane'); } }
-    else if (e.type === 'brace') { audio.brace(); this.haptic(40); ui.tip(''); }
+    } else if (e.type === 'gust') { if (play && !this.gusty && !sim.hazard) { this.gusty = true; ui.banner('Wind', 'Gusts push the tower and the crane'); } }
+    else if (e.type === 'warning') { if (play) { ui.banner(HAZARD_WORDS[e.kind][0], 'Hold on. Coins count double'); audio.warn(); this.haptic(60); } }
+    else if (e.type === 'strike') { if (e.kind === 'storm') this.nextBolt = this.clock + 0.5; else if (play) this.haptic(100); }
+    else if (e.type === 'passed') {
+      if (!play) return;
+      ui.banner(HAZARD_WORDS[e.kind][1], `+${e.coins} coins`, true);
+      ui.pay(e.coins, view.project(sim.topX, sim.topY));
+      audio.fanfare();
+      this.haptic(60);
+    } else if (e.type === 'brace') { audio.brace(); this.haptic(40); ui.tip(''); }
     else if (e.type === 'collapse') this.fall(e);
   }
+
+  // A hint that goes away by itself after a few seconds.
+  tip(text, seconds) { this.ui.tip(text); this.tipEnds = this.clock + seconds; }
 
   // One idea at a time, each shown when it matters.
   teach(e) {
     const { ui, sim } = this, seen = this.save.seen, n = sim.blocks.length;
-    if (e.combo === 2 && !seen.weld) { seen.weld = true; ui.tip(`${sim.o.weldAt} Perfects in a row weld the tower solid`); this.later(4, () => ui.tip('')); }
+    if (e.combo === 2 && !seen.weld) { seen.weld = true; this.tip(`${sim.o.weldAt} Perfects in a row weld the tower solid`, 4); }
+    if (this.saving) { if (e.grade !== 'steady') ui.tip('The green side pulls the tower back'); else ui.tip('That helped. Once more, on the green side'); return; }
     if (this.lesson === null) return;
-    this.lesson = n;
-    const say = { 1: 'Line the laser up with the middle', 3: 'A Perfect locks the floor flush' }[n];
+    this.lesson = n - (sim.o.start || 0);
+    const say = { 1: 'Line the laser up with the middle', 3: 'A Perfect locks the floor flush' }[this.lesson];
     if (say) this.ui.tip(say);
-    if (n === 2 || n === 4 || n === 7) ui.tip('');
-    if (n >= 3 && !seen.drop) { seen.drop = true; this.store(); }
-    if (n >= 7) this.lesson = null;
+    if ([2, 4, 7].includes(this.lesson)) ui.tip('');
+    if (this.lesson >= 3 && !seen.drop) { seen.drop = true; this.store(); }
+    if (this.lesson >= 7) this.lesson = null;
+  }
+
+  // Every frame of a run: the first rescue, a new kind of floor on the hook, storms and earthquakes.
+  watch() {
+    const { sim, ui, audio, view } = this, { seen } = this.save, b = sim.block;
+    if (this.saving && Math.abs(sim.pull) < 0.28 && sim.blocks.length > sim.o.start) {
+      this.saving = false;
+      seen.saved = seen.drop = true;
+      this.lesson = null;
+      this.store();
+      sim.coins += SAVED_PAY;
+      this.tip('Now line the laser up with the middle', 4);
+      ui.banner('You saved it', `+${SAVED_PAY} coins`, true);
+      ui.pay(SAVED_PAY, view.project(sim.topX, sim.topY));
+      audio.fanfare();
+      this.haptic(60);
+      confetti(40);
+    }
+    if (this.tipEnds && this.clock > this.tipEnds) { this.tipEnds = 0; ui.tip(''); }
+    view.fx.showAid(this.saving && b && Math.abs(sim.pull) > LEANING ? -Math.sign(sim.pull) : 0, { x: sim.topX, y: sim.topY, a: sim.topA }, sim.w, 1 / 60);
+    if (b && b !== this.hanging) {
+      this.hanging = b;
+      const key = `floor-${b.mat}`, m = MATERIALS[b.mat];
+      if (b.mat !== 'concrete' && !seen[key]) { seen[key] = true; this.tip(`${m.name}: ${m.line}`, 4.5); }
+    }
+    const storm = sim.force('storm');
+    audio.setHazard(storm, sim.force('quake'));
+    if (storm && this.clock > this.nextBolt) {
+      this.nextBolt = this.clock + 2.8 + Math.random() * 2;
+      view.weather.strike(view.camera);
+      audio.thunder(0.6 + Math.random() * 0.4);
+      this.later(0.36, () => this.haptic(30));
+    }
   }
 
   milestones() {
@@ -264,8 +314,10 @@ class Game {
     this.fallTime = 0;
     this.crashAt = Infinity;
     this.view.startFall(this.sim, e.from, e.dir);
+    this.view.fx.showAid(0);
     this.audio.collapse();
     this.audio.setWind(0);
+    this.audio.setHazard(0, 0);
     this.haptic(100);
     this.ui.tip('');
     this.ui.root.classList.add('falling');
@@ -319,6 +371,8 @@ class Game {
   }
 
   finish() {
+    this.view.fx.showAid(0);
+    this.audio.setHazard(0, 0);
     native?.ads.runFinished();
     const streak = this.sim.blocks.length > (this.sim.o.start || 0) ? prog.touchStreak(this.save, this.day()) : null;
     this.result = { ...prog.finishRun(this.save, this.sim, this.mode, { challenge: this.challenge, day: this.day() }), streak };
@@ -445,9 +499,9 @@ class Game {
   privacy() { native.ads.showPrivacyOptions().catch(() => {}); }
 
   async shareRun() {
-    const m = num(this.result.metres), text = `I built a ${m} m tower in Stack Rush.`, blob = await this.card(m);
+    const m = num(this.result.metres), text = `I built a ${m} m tower in Sway Heights.`, blob = await this.card(m);
     if (native) { await native.share({ text, blob }).catch(() => {}); return; }
-    const file = blob && new File([blob], 'stack-rush.jpg', { type: 'image/jpeg' });
+    const file = blob && new File([blob], 'sway-heights.jpg', { type: 'image/jpeg' });
     try {
       if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ text, files: [file] });
       else if (navigator.share) await navigator.share({ text, url: location.href });
@@ -470,7 +524,7 @@ class Game {
     g.fillStyle = shade; g.fillRect(0, 0, W, 520);
     g.fillStyle = '#fff'; g.textAlign = 'left';
     g.font = "850 220px 'Archivo Variable', sans-serif"; g.fillText(`${m} m`, 60, 250);
-    g.font = "700 54px 'Archivo Variable', sans-serif"; g.fillText('Stack Rush', 68, 335);
+    g.font = "700 54px 'Archivo Variable', sans-serif"; g.fillText('Sway Heights', 68, 335);
     return new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
   }
 
@@ -500,11 +554,12 @@ class Game {
     view.frame(sim, still ? 0 : dt, still ? 0 : dt * slow, { guide: this.state === 'play' && this.save.settings.laser, menu });
     if (this.takeSnapshot) { this.takeSnapshot = false; this.snapshot = this.grab(); }
     if (this.state === 'play') {
+      this.watch();
       ui.tickHud(sim, { mode: this.mode, challenge: this.challenge, best: this.best });
       audio.setWind(Math.abs(sim.gust) * 1.6);
       audio.strain(1 - sim.margin);
-      if (sim.margin < 0.6 && !this.save.seen.gauge && !this.save.seen.brace) { this.save.seen.gauge = true; ui.tip('The bubble shows the lean. Drop a little to the other side to level it.'); this.later(6, () => ui.tip('')); }
-      if (sim.margin < 0.25 && sim.braces && !this.save.seen.brace) { this.save.seen.brace = true; ui.tip('About to tip. Tap Brace to hold it still.'); this.later(4, () => ui.tip('')); }
+      if (!this.saving && !this.tipEnds && sim.margin < 0.6 && !this.save.seen.gauge && !this.save.seen.brace) { this.save.seen.gauge = true; this.tip('The bubble shows the lean. Drop a little to the other side to level it.', 6); }
+      if (!this.saving && sim.margin < 0.25 && sim.braces && !this.save.seen.brace) { this.save.seen.brace = true; this.tip('About to tip. Tap Brace to hold it still.', 4); }
     }
     audio.band = view.lookBand = bandAt(sim.metres);
     audio.frame();

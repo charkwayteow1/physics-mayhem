@@ -6,6 +6,7 @@ import { CRANES } from './crane.js';
 import { CHAPTERS, CHALLENGES, countStars, starLines, twists } from './challenges.js';
 import { LANDMARKS, RANKS, TROPHIES, UPGRADES, mission, rankAt } from './data.js';
 import { CHEST_STARS, GIFTS, challengeOpen, chestsReady, giftReady, nextChallenge, totalStars, trophyValue, upgrade } from './progress.js';
+import { HAZARDS } from './sim.js';
 import { ownedFloors, perks } from './perks.js';
 import { PRODUCTS } from './store.js';
 import { Reveal, bump, burst, calm, confetti, fly, fountain, num } from './juice.js';
@@ -78,7 +79,7 @@ export class UI {
     this.set(`
       <div class="home">
         <header><button class="rank" data-do="trophies">${icon('crown')}<span><b>${RANKS[rank][1]}</b>${bar(above ? (s.stats.metres - RANKS[rank][0]) / (above[0] - RANKS[rank][0]) : 1)}</span></button>${this.coinPill()}</header>
-        <h1><span>Stack </span><span>Rush</span></h1>
+        <h1><span>Sway </span><span>Heights</span></h1>
         <p class="tag">${s.stats.best ? `Your best: <b>${num(s.stats.best)} m</b>` : 'How high can you build?'}</p>
         <div class="grow"></div>
         <button class="go" data-do="play:endless">Build</button>
@@ -295,7 +296,8 @@ export class UI {
       once('g', n, v => { e.goal.textContent = `${Math.min(v, challenge.floors)} of ${challenge.floors} floors`; e.goalBar.style.transform = `scaleX(${Math.min(1, v / challenge.floors)})`; });
     } else {
       const mark = LANDMARKS.find(l => l[0] > sim.metres), target = best && best > sim.metres && (!mark || best < mark[0]) ? `Best ${num(best)} m` : mark ? `Next: ${mark[1]}, ${mark[0]} m` : '';
-      once('s', mode === 'zen' ? '' : target, v => { e.sub.textContent = v; });
+      const h = sim.hazard, left = h && Math.max(0, Math.ceil(HAZARDS[h.kind].time - Math.max(0, h.t)));
+      once('s', h ? `Double coins: ${left} s` : mode === 'zen' ? '' : target, v => { e.sub.textContent = v; });
     }
     const x = Math.round(Math.max(-1, Math.min(1, sim.pull || 0)) * 40), level = sim.margin < 0.22 ? 2 : sim.margin < 0.48 ? 1 : 0;
     once('x', x, v => { e.bubble.style.transform = `translateX(${v}px)`; });

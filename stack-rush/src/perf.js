@@ -71,6 +71,15 @@ export async function runPerf(game) {
     skill = 0.05;
     await measure(name, 9000);
   }
+  for (const kind of ['storm', 'quake']) {
+    run(4);
+    game.sim.o.hazard = kind;
+    game.sim.hazardsPassed = { storm: 0, quake: 0 };
+    game.sim.startHazard();
+    skill = 0.05;
+    await sleep(3000);
+    await measure(kind, 7000);
+  }
   await fit('hud');
 
   run(12);
@@ -131,6 +140,13 @@ export async function runCost(game) {
     await sleep(300);
     // From here to the end of the loop nothing waits, so the game cannot change the scene in between.
     out.whole = time(25);
+    view.gloom = view.weather.u.strength.value = 1;
+    view.weather.rain.visible = true;
+    view.sky.set(game.sim.metres, 1);
+    out['in a storm'] = time(25);
+    view.gloom = 0;
+    view.weather.rain.visible = false;
+    view.sky.set(game.sim.metres);
     r.shadowMap.autoUpdate = false;
     out['- shadows'] = time(25);
     r.shadowMap.autoUpdate = true;

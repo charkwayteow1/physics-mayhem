@@ -18,8 +18,11 @@ const EDGE = 0.46;
 const FLEX_FLOORS = 14; // floors further down have set hard
 const RESCUE_COINS = 10;
 const SETTLE = 0.2; // share of its offset each floor gives back
-const LEANING = 0.2; // of half a floor: how far over the weight sits before a counterweight helps
+export const LEANING = 0.2; // of half a floor: how far over the weight sits before a counterweight helps
 const TAU = Math.PI * 2;
+// Storms and earthquakes: seconds of warning, seconds they last, and coins for a tower that stands through one.
+export const HAZARDS = { storm: { warn: 2.6, time: 13, pay: 40 }, quake: { warn: 2.2, time: 7, pay: 40 } };
+const STORM_TOP = 150; // metres: weather stays below this, earthquakes do not
 
 export const DEFAULTS = {
   seed: 1,
@@ -37,6 +40,10 @@ export const DEFAULTS = {
   slide: 0, // world units: the ground moves from side to side
   lean: 0, // starting floors placed off to one side
   start: 0, // floors already standing
+  hazards: null, // floors to build before the first storm or earthquake; null: none
+  hazard: null, // which one comes first; null: chance decides
+  script: [], // the first deliveries, in order
+  safe: 0, // floors that have to stand before the tower can topple
   endless: true,
   tempo: 8, // set levels: crane speed as if the tower had this many floors
   zen: false,
@@ -48,6 +55,10 @@ export class Sim {
   constructor(options = {}) {
     this.o = { ...DEFAULTS, ...options };
     this.random = rng(this.o.seed);
+    this.fate = rng(this.o.seed + 77); // storms and earthquakes, apart from the deliveries
+    this.hazard = null; // { kind, t: seconds since it struck, negative while it is only a warning }
+    this.nextHazard = this.o.hazards === null ? Infinity : this.o.start + this.o.hazards;
+    this.hazardsPassed = { storm: 0, quake: 0 };
     this.w = WIDTH * this.o.width;
     this.time = 0;
     this.blocks = [];
@@ -72,6 +83,7 @@ export class Sim {
     this.drops = 0;
     this.calm = 0;
     this.sinceGift = 0;
+    this.delivered = 0;
     this.gust = 0;
     this.hookX = 0; // the crane follows the tower if it wanders
     this.over = false;
@@ -87,6 +99,7 @@ export class Sim {
   // --- crane
 
   pickMaterial() {
+    if (this.delivered < this.o.script.length) return this.o.script[this.delivered++];
     const r = this.random();
     this.sinceGift++;
     if (this.o.gifts && this.blocks.length > 5 && this.sinceGift > 7 && r < 0.12) { this.sinceGift = 0; return 'gold'; }
@@ -204,9 +217,40 @@ export class Sim {
   root() {
     const t = this.time;
     return {
-      x: this.o.slide ? Math.sin(t * 0.8) * this.o.slide : 0,
+      x: (this.o.slide ? Math.sin(t * 0.8) * this.o.slide : 0) + this.tremor,
       a: this.o.rock ? Math.sin(t * 0.95) * this.o.rock : 0,
     };
+  }
+
+  // How far an earthquake has moved the ground right now, in world units.
+  get tremor() { return Math.sin(this.time * 9.5) * 0.13 * this.force('quake'); }
+
+  // Strength of a storm or an earthquake, 0..1: it builds up, holds, and dies away.
+  force(kind) {
+    const h = this.hazard;
+    if (h?.kind !== kind || h.t < 0) return 0;
+    return clamp(Math.min(h.t / 1.2, (HAZARDS[kind].time - h.t) / 1.5), 0, 1);
+  }
+
+  updateHazard(dt) {
+    const h = this.hazard;
+    if (!h) return;
+    const { time, pay } = HAZARDS[h.kind], was = h.t;
+    h.t += dt;
+    if (was < 0 && h.t >= 0) this.emit('strike', { kind: h.kind });
+    if (h.t < time) return;
+    this.hazard = null;
+    this.hazardsPassed[h.kind]++;
+    this.coins += pay;
+    this.nextHazard = this.blocks.length + 9 + Math.floor(this.fate() * 6);
+    this.emit('passed', { kind: h.kind, coins: pay });
+  }
+
+  startHazard() {
+    const first = !this.hazardsPassed.storm && !this.hazardsPassed.quake && this.o.hazard;
+    const kind = first || (this.metres > STORM_TOP || this.fate() < 0.5 ? 'quake' : 'storm');
+    this.hazard = { kind, t: -HAZARDS[kind].warn };
+    this.emit('warning', { kind });
   }
 
   // Freeze floors up to index k in the shape they have now, relative to the ground.
@@ -243,7 +287,9 @@ export class Sim {
     const wind = this.windLevel();
     // Gusts come and go rather than blow all the time, so there is always a calm moment to use.
     const g = Math.max(0, Math.sin(this.time * 0.42) * Math.sin(this.time * 0.97 + 1.3) - 0.12);
-    const blowing = g * wind * (Math.sin(this.time * 0.21) > 0 ? 1 : -1);
+    const storm = this.force('storm'), blast = Math.sin(this.hazard ? this.hazard.t * 1.45 : 0);
+    // In a storm the wind keeps coming from one side, then the other, with a lull in between.
+    const blowing = storm ? Math.sign(blast) * Math.max(0, Math.abs(blast) - 0.25) * 1.1 * storm : g * wind * (Math.sin(this.time * 0.21) > 0 ? 1 : -1);
     if (blowing && !this.gust) this.emit('gust', { wind });
     this.gust = blowing;
     if (loose < 1) { this.theta = this.omega = 0; return; }
@@ -262,7 +308,8 @@ export class Sim {
     const ease = this.calm > 0 ? 0.35 : 1;
     const rest = this.pull * 0.075 * slender * stiff;
     const breeze = Math.sin(this.time * rate * 0.97) * 0.011 * slender * ease * stiff * Math.min(1, this.blocks.length / 10);
-    const push = this.gust * 0.085 * slender * stiff;
+    const shaking = Math.sin(this.time * rate) * 0.016 * this.force('quake');
+    const push = (this.gust * 0.085 + shaking) * slender * stiff;
     this.omega += (rate * rate * (rest + breeze + push - this.theta) - 2 * 0.13 * rate * this.omega) * dt;
     this.theta = clamp(this.theta + this.omega * dt, -0.3, 0.3);
   }
@@ -270,6 +317,7 @@ export class Sim {
   step(dt = STEP) {
     this.time += dt;
     if (this.over) return;
+    this.updateHazard(dt);
     this.sway(dt);
     for (const b of this.sliding || []) {
       const move = Math.min(b.slide, dt * 0.7);
@@ -311,7 +359,7 @@ export class Sim {
   }
 
   checkBalance(dt) {
-    if (this.o.zen || this.brace > 0 || this.blocks.length <= this.weld + 1) { this.tilting = 0; return false; }
+    if (this.o.zen || this.brace > 0 || this.blocks.length < this.o.safe || this.blocks.length <= this.weld + 1) { this.tilting = 0; return false; }
     // A joint has to stay past its edge for a moment, so a gust that passes can be survived.
     this.tilting = this.margin < 0 ? this.tilting + dt : Math.max(0, this.tilting - dt);
     if (this.tilting < 0.28) return false;
@@ -352,10 +400,12 @@ export class Sim {
       }
     }
     if (mat.calm) { this.theta *= 0.1; this.omega = 0; this.calm = 5; } else if (this.calm > 0) this.calm--;
+    if (this.hazard?.t >= 0) coins *= 2;
     this.coins += coins;
     this.solve();
     const grade = perfect ? 'perfect' : steady ? 'steady' : off < 0.2 ? 'good' : 'loose';
     this.emit('land', { grade, dx, off, block: placed, coins, heart, combo: this.combo, speed: b.v });
+    if (!this.hazard && this.blocks.length >= this.nextHazard) this.startHazard();
     if (welded) this.weldAll();
     else if (this.blocks.length - 1 - this.weld > FLEX_FLOORS) this.setHard(this.blocks.length - 1 - FLEX_FLOORS);
   }
@@ -401,6 +451,8 @@ export class Sim {
     this.hearts = Math.max(2, this.hearts);
     this.tilting = 0;
     this.close = false;
+    this.hazard = null;
+    this.nextHazard = this.o.hazards === null ? Infinity : this.blocks.length + 8;
     this.combo = 0;
     this.theta = this.omega = 0;
     this.sliding = [];

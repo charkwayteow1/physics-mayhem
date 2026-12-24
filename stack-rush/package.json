@@ -1,5 +1,5 @@
 {
-  "name": "stack-rush",
+  "name": "sway-heights",
   "version": "1.0.0",
   "description": "One-thumb physics tower stacking game, built with Three.js and Rapier",
   "private": true,

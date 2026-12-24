@@ -77,6 +77,10 @@ export function openChest(s, random = Math.random) {
   return pay;
 }
 
+// The first Endless run opens on a tower that is about to go: the player saves it, meets two special
+// floors and then a storm, all in about half a minute.
+const FIRST = { start: 5, lean: 0.3, safe: 14, script: ['concrete', 'concrete', 'concrete', 'glass', 'concrete', 'ice', 'timber'], hazards: 6, hazard: 'storm' };
+
 // The settings for a run in each mode.
 export function runOptions(s, mode, { challenge = null, day = today(), seed = (Math.random() * 1e9) | 0 } = {}) {
   if (mode === 'challenge') return { ...challenge.options };
@@ -85,19 +89,19 @@ export function runOptions(s, mode, { challenge = null, day = today(), seed = (M
   if (mode === 'zen') return { seed, loadout, zen: true, braces: 0, wind: 0 };
   // The crane starts slower and reaches full speed by the fifth run.
   const swing = Math.min(1, 0.8 + s.stats.runs * 0.05);
-  return { seed, loadout, swing, braceTime: 3 + upgrade(s, 'brace') * 0.5, braces: 1 + upgrade(s, 'spare'), weldAt: 5 - upgrade(s, 'weld') };
+  return { seed, loadout, swing, hazards: 12, ...(s.seen.saved ? {} : FIRST), braceTime: 3 + upgrade(s, 'brace') * 0.5, braces: 1 + upgrade(s, 'spare'), weldAt: 5 - upgrade(s, 'weld') };
 }
 
 // The same tower for everyone on a given day, whatever they own.
 export function dailyOptions(day) {
   const seed = hash(`daily ${day}`), r = rng(seed), pool = OWNABLE.filter(k => k !== 'concrete');
   const pick = () => pool.splice(Math.floor(r() * pool.length), 1)[0];
-  return { seed, loadout: ['concrete', pick(), pick()] };
+  return { seed, loadout: ['concrete', pick(), pick()], hazards: 12 };
 }
 
 // Pays out a finished run. Returns what the results screen shows, in the order it is shown.
 export function finishRun(s, sim, mode, { challenge = null, day = today() } = {}) {
-  const start = sim.o.start || 0, floors = sim.blocks.length - start;
+  const start = mode === 'challenge' ? sim.o.start || 0 : 0, floors = sim.blocks.length - start;
   const metres = sim.blocks.slice(start).reduce((n, b) => n + b.metres, 0);
   const rankBefore = rankAt(s.stats.metres), metresBefore = s.stats.metres;
   const r = { mode, metres, floors, perfects: sim.perfects, combo: sim.bestCombo, welds: sim.welds, best: 0, isBest: false, newStars: 0, stars: 0 };
@@ -106,6 +110,9 @@ export function finishRun(s, sim, mode, { challenge = null, day = today() } = {}
   st.perfects += sim.perfects;
   st.welds += sim.welds;
   st.golds += sim.golds || 0;
+  const { storm, quake } = sim.hazardsPassed;
+  st.storms += storm;
+  st.quakes += quake;
   st.combo = Math.max(st.combo, sim.bestCombo);
 
   const zen = mode === 'zen';
@@ -132,7 +139,7 @@ export function finishRun(s, sim, mode, { challenge = null, day = today() } = {}
   s.coins += r.coins;
 
   r.missions = [];
-  const count = { floors, perfects: sim.perfects, metres, combo: sim.bestCombo, welds: sim.welds, runs: 1, daily: mode === 'daily' ? 1 : 0, stars: r.newStars };
+  const count = { floors, perfects: sim.perfects, metres, combo: sim.bestCombo, welds: sim.welds, runs: 1, hazards: storm + quake, daily: mode === 'daily' ? 1 : 0, stars: r.newStars };
   if (!zen && fresh) for (const m of s.missions.list) {
     const was = m.n;
     m.n = mission(m.id)?.max ? Math.max(m.n, count[m.id] || 0) : m.n + (count[m.id] || 0);

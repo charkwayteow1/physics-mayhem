@@ -84,10 +84,35 @@ export class Audio {
     s.buffer = this.noise; s.loop = true;
     f.type = 'bandpass'; f.frequency.value = 380; f.Q.value = 0.7;
     this.wind = c.createGain(); this.wind.gain.value = 0.015;
+    this.rain = this.bed('highpass', 2600);
+    this.rumble = this.bed('lowpass', 75);
     this.windF = f;
     s.connect(f).connect(this.wind).connect(this.fx);
     s.start();
   }
+  // Endless noise through a filter, silent until its volume is raised.
+  bed(type, freq) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; s.loop = true;
+    f.type = type; f.frequency.value = freq;
+    g.gain.value = 0;
+    s.connect(f).connect(g).connect(this.fx);
+    s.start();
+    return g.gain;
+  }
+  setHazard(storm, quake) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.rain.setTargetAtTime(storm * 0.16, t, 0.4);
+    this.rumble.setTargetAtTime(quake * 2.4, t, 0.15);
+  }
+  thunder(near = 1) {
+    if (!this.on) return;
+    this.hiss(0.22, { freq: 3200, to: 500, gain: 0.5 * near, at: 0.28 });
+    this.hiss(2.4, { freq: 420, to: 60, gain: 0.95 * near, at: 0.36, attack: 0.06 });
+    this.tone(62, 1.9, { gain: 0.4 * near, to: 30, at: 0.36, attack: 0.05 });
+  }
+  warn() { if (this.on) for (const at of [0, 0.42]) { this.tone(233, 0.34, { type: 'sawtooth', gain: 0.11, at, attack: 0.03 }); this.tone(349, 0.34, { type: 'sawtooth', gain: 0.08, at, attack: 0.03 }); } }
   setWind(level) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

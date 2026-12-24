@@ -72,7 +72,7 @@ final class StoreTests: XCTestCase {
         }
         try await waitFor("the purchase", done, 5)
         let bought = try XCTUnwrap(session.allTransactions().first)
-        XCTAssertEqual(bought.productIdentifier, "com.charkwayteow1.stackrush.everything")
+        XCTAssertEqual(bought.productIdentifier, "com.charkwayteow1.swayheights.everything")
         let loadout = await js("document.querySelectorAll('.reward').length === 1 && (game.ui.root, game.ui.shopFloors(game.save).split('Tap to load').length)")
         XCTAssertEqual(loadout, "8", "all eight floors can be loaded")
 

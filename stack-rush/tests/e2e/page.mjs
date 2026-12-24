@@ -19,9 +19,10 @@ export async function open({ width, height, insets, save, before, arg }) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (/shader error/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
   if (insets) await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
   if (before) await page.addInitScript(before, arg);
-  else await page.addInitScript(s => localStorage.setItem('stack-rush-save', s), JSON.stringify(save || {}));
+  else await page.addInitScript(s => localStorage.setItem('sway-heights-save', s), JSON.stringify(save || {}));
   await page.goto(URL_);
   await page.waitForFunction(() => window.game && !document.getElementById('loading'), null, { timeout: 90000 });
   await page.evaluate(() => {

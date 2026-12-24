@@ -1,4 +1,4 @@
-# Stack Rush
+# Sway Heights
 
 A one-thumb 3D tower game. A crane swings building floors over your tower, you tap to drop them, and the
 tower sways, leans and can come down. Runs last about 30 to 90 seconds.

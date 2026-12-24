@@ -116,6 +116,19 @@ export class Fx {
     this.shadow.renderOrder = 3;
     scene.add(this.shadow);
 
+    // Marks the side of a leaning roof where the next floor brings it back.
+    this.aid = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: { value: 0 } },
+      vertexShader: 'varying vec3 vP, vN; void main(){ vP = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vP, vN; uniform float time; void main(){ if (vN.y > 0.5) discard;
+        float k = vN.y < -0.5 ? 0.85 : 0.75 * pow(1.0 - vP.y, 1.6); gl_FragColor = vec4(0.02, 0.85, 0.16, k * (0.7 + 0.3 * sin(time * 5.0)));
+        #include <colorspace_fragment>
+      }`,
+    }));
+    this.aid.renderOrder = 3;
+    this.aid.visible = false;
+    scene.add(this.aid);
+
     // Flash that runs round the joint on a Perfect.
     this.ring = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 1 }, c: { value: new THREE.Color(0xffc04d) } },
@@ -200,6 +213,24 @@ export class Fx {
       const d = (x - roof.x) / z, u = this.shadow.material.uniforms;
       u.l.value = d; u.r.value = 1 + d; u.a.value = 0.42 * Math.max(0, 1 - (y - roof.y) / 4);
     }
+  }
+
+  // side: -1 or 1, or 0 for none.
+  showAid(side, roof, w, dt) {
+    this.aid.visible = !!side;
+    if (!side) return;
+    this.aid.material.uniforms.time.value += dt;
+    const x = side * w * 0.27;
+    this.aid.position.set(roof.x + x * Math.cos(roof.a), roof.y + x * Math.sin(roof.a) + 0.016, 0);
+    this.aid.rotation.z = roof.a;
+    this.aid.scale.set(w * 0.42, 0.9, w * 0.96);
+  }
+
+  // Bits and dust shaken off one edge.
+  crumble(x, y, w) {
+    const z = (Math.random() - 0.3) * w;
+    for (let i = 0; i < 3; i++) this.dust.spawn({ x, y: y + Math.random() * 0.5, z, vx: (Math.random() - 0.5) * 0.8, vy: -0.4, vz: 0.3, g: 1.6, drag: 1.2, size: 0.22 + Math.random() * 0.3, grow: 0.7, life: 0.9 + Math.random() * 0.6, r: 0.76, gg: 0.71, b: 0.64, alpha: 0.42 });
+    this.break(x, y, z, 'concrete', 1);
   }
 
   update(dt, camera) {

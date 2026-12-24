@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim, STEP } from '../src/sim.js';
+import { HAZARDS, Sim, STEP } from '../src/sim.js';
 import { CHALLENGES, starsFor } from '../src/challenges.js';
 import { MATERIALS } from '../src/materials.js';
+import { fresh } from '../src/save.js';
+import { runOptions } from '../src/progress.js';
 import { play } from './bot.js';
 
 // Lets go of the floor when it is `off` (share of the width) from the middle.
@@ -119,4 +121,45 @@ test('a floor dropped against the lean levels the tower and keeps the streak', (
   assert.notEqual(along.grade, 'steady');
   assert.equal(along.combo, 0);
   assert.ok(against.moved < 0 && along.moved > 0);
+});
+
+test('storms and earthquakes are announced, pay double while they last, and can be stood through', () => {
+  for (const hazard of ['storm', 'quake']) {
+    const sim = new Sim({ ...calm, hazards: 3, hazard });
+    for (let i = 0; i < 3; i++) place(sim);
+    assert.equal(sim.hazard.kind, hazard);
+    assert.equal(sim.force(hazard), 0, 'only a warning so far');
+    for (let i = 0; i < (HAZARDS[hazard].warn + 2) / STEP; i++) sim.step();
+    assert.equal(sim.force(hazard), 1);
+    const [land] = place(sim).filter(e => e.type === 'land');
+    assert.equal(land.coins, 2 * (1 + 2 + sim.combo));
+    const before = sim.coins;
+    for (let i = 0; i < HAZARDS[hazard].time / STEP && sim.hazard; i++) sim.step();
+    assert.equal(sim.over, false);
+    assert.deepEqual([sim.hazardsPassed[hazard], sim.coins - before], [1, HAZARDS[hazard].pay]);
+  }
+});
+
+test('an ordinary player gets through most storms and earthquakes, but not all', () => {
+  let met = 0, fell = 0;
+  for (let seed = 1; seed < 80; seed++) {
+    const sim = play({ hazards: 12 }, { error: 0.05, seed });
+    met += sim.hazardsPassed.storm + sim.hazardsPassed.quake;
+    if (sim.over && sim.hazard?.t >= 0) { met++; fell++; }
+  }
+  assert.ok(fell / met > 0.15 && fell / met < 0.5, `${fell} of ${met}`);
+});
+
+test('the first run opens on a tower two good drops from safety, and it cannot fall while the player learns', () => {
+  const o = runOptions(fresh(), 'endless', { seed: 3 }), good = new Sim(o), bad = new Sim(o);
+  const lean = Math.abs(good.pull);
+  assert.ok(lean > 0.4);
+  for (let i = 0; i < 2; i++) assert.equal(place(good, -Math.sign(good.pull) * 0.2).find(e => e.type === 'land').grade, 'steady');
+  for (let i = 0; i < 1 / STEP; i++) good.step();
+  assert.ok(Math.abs(good.pull) < 0.28);
+  for (let i = 0; i < 4; i++) place(bad, 0.15);
+  assert.equal(bad.over, false);
+  const s = fresh();
+  s.seen.saved = true;
+  assert.equal(runOptions(s, 'endless').start, undefined);
 });

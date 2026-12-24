@@ -6,6 +6,8 @@ import { Birds } from './birds.js';
 import { Crane } from './crane.js';
 import { Floors, night } from './floors.js';
 import { Fx } from './fx.js';
+import { Weather } from './weather.js';
+import { HAZARDS } from './sim.js';
 import { Debris } from './collapse.js';
 import { WIDTH } from './materials.js';
 
@@ -51,6 +53,8 @@ export class View {
     this.crane = new Crane(this.scene);
     this.floors = new Floors(this.scene, textures.sets);
     this.fx = new Fx(this.scene);
+    this.weather = new Weather(this.scene);
+    this.gloom = 0; // how far a storm has closed in
     this.debris = new Debris();
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3(); this.z = new THREE.Vector3(0, 0, 1);
     this.time = 0;
@@ -95,6 +99,7 @@ export class View {
     this.fx.clear();
     this.squash.clear();
     this.world.setPlace(place);
+    this.gloom = 0;
     this.fall = null;
     this.zoom = 0;
     this.crane.y = null;
@@ -158,15 +163,33 @@ export class View {
     this.fx.guide(guide && !!hang && hang.state === 'hanging', hang?.x ?? null, hang?.y ?? 0, over ? { x: roof.x, y: roof.y + (hang.x - roof.x) * Math.tan(roof.a), a: roof.a } : null, sim.w, aligned);
     this.fx.update(sdt, this.camera);
 
-    this.sky.set(metres);
+    this.showHazard(sim, dt);
+    this.sky.set(metres, this.gloom, this.still ? 0 : this.weather.light);
     night.value = this.sky.look.night;
     this.moveCamera(sim, dt, menu);
-    this.world.update(this.cam.y, metres, this.camera);
+    this.world.update(this.cam.y, metres, this.camera, sim.root().x);
     this.birds.update(this.cam.y, metres);
     this.world.barge.rotation.z = sim.root().a;
     this.world.barge.position.x = sim.root().x;
     this.sky.follow(this.cam.y, this.camera, this.time);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  // Storms and earthquakes: the sky closes in, the ground shakes, dust comes off the tower.
+  showHazard(sim, dt) {
+    const h = this.fall ? null : sim.hazard;
+    const coming = h?.kind === 'storm' ? (h.t < 0 ? 0.75 * (1 + h.t / HAZARDS.storm.warn) : Math.max(0.75 * (h.t < 2), sim.force('storm'))) : 0;
+    this.gloom += (coming - this.gloom) * (1 - Math.exp(-dt * 2.2));
+    if (this.gloom < 0.004) this.gloom = 0;
+    this.weather.update(dt, this.cam.y, this.gloom, sim.gust);
+    const quake = this.fall ? 0 : sim.force('quake');
+    if (!quake || !dt) return;
+    this.shake = Math.max(this.shake, quake * 0.42);
+    if ((this.nextDust = (this.nextDust ?? 0) - dt) > 0) return;
+    this.nextDust = 0.09;
+    const b = sim.blocks[Math.max(0, sim.blocks.length - 1 - Math.floor(Math.random() * 9))], side = Math.random() < 0.5 ? -1 : 1;
+    if (b) this.fx.crumble(b.x + (side * sim.w) / 2, b.y, sim.w);
+    if (sim.topY < 14) this.fx.cloud((Math.random() - 0.5) * 12, -0.2, (Math.random() - 0.5) * 9, 1, 0.8);
   }
 
   moveCamera(sim, dt, menu) {
@@ -222,7 +245,7 @@ export class View {
 
   // Prepare every shader once, so nothing stutters the first time it appears.
   async warm() {
-    const shown = [this.birds.mesh, this.world.clouds, this.world.earth, this.world.harbour, this.fx.ring, this.fx.beam, this.fx.line, this.fx.shadow, this.fx.shards, this.fx.dust.mesh, this.fx.sparks.mesh];
+    const shown = [this.weather.rain, this.weather.bolt, this.fx.aid, this.birds.mesh, this.world.clouds, this.world.earth, this.world.harbour, this.fx.ring, this.fx.beam, this.fx.line, this.fx.shadow, this.fx.shards, this.fx.dust.mesh, this.fx.sparks.mesh];
     const was = shown.map(o => o.visible);
     shown.forEach(o => { o.visible = true; });
     this.scene.traverse(o => { if (o.isInstancedMesh && !o.visible) { o.visible = true; o.userData.warm = true; } });

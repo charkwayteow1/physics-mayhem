@@ -1,6 +1,6 @@
-name: Stack Rush iOS app
+name: Sway Heights iOS app
 
-# Builds the Stack Rush iPhone app (stack-rush/) on a Mac and plays it on a simulated iPhone. No Apple account needed.
+# Builds the Sway Heights iPhone app (stack-rush/) on a Mac and plays it on a simulated iPhone. No Apple account needed.
 on:
   push:
     paths: ['stack-rush/**', '.github/workflows/stack-rush-ios.yml']
@@ -58,7 +58,7 @@ jobs:
         run: |
           exec > >(tee play.log) 2>&1
           set -eo pipefail
-          APP_ID=com.charkwayteow1.stackrush
+          APP_ID=com.charkwayteow1.swayheights
           command -v xcodegen || brew install --quiet xcodegen
           id=$(scripts/simulator.sh)
           xcrun simctl uninstall "$id" $APP_ID || true # with what the store test saved

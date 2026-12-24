@@ -13,7 +13,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.charkwayteow1.stackrush.everything",
+      "productID": "com.charkwayteow1.swayheights.everything",
       "referenceName": "Everything",
       "type": "NonConsumable"
     },
@@ -28,7 +28,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.charkwayteow1.stackrush.floors",
+      "productID": "com.charkwayteow1.swayheights.floors",
       "referenceName": "All Floors",
       "type": "NonConsumable"
     },
@@ -43,7 +43,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.charkwayteow1.stackrush.challenges",
+      "productID": "com.charkwayteow1.swayheights.challenges",
       "referenceName": "All Challenges",
       "type": "NonConsumable"
     },
@@ -58,7 +58,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.charkwayteow1.stackrush.noads",
+      "productID": "com.charkwayteow1.swayheights.noads",
       "referenceName": "Remove Ads",
       "type": "NonConsumable"
     }

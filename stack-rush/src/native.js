@@ -44,7 +44,7 @@ const toBase64 = blob => new Promise((res, rej) => {
 });
 
 // iOS share sheet, optionally with a picture (which also offers "Save Image").
-async function share({ text, blob, name = 'stack-rush.jpg' }) {
+async function share({ text, blob, name = 'sway-heights.jpg' }) {
   const opts = {};
   if (text) opts.text = text;
   if (blob) {

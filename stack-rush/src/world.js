@@ -2,37 +2,12 @@
 import * as THREE from 'three';
 import { Shape } from './shape.js';
 import { NOISE, SUN_DIR } from './sky.js';
+import { BILLOW_TILE } from './billows.js';
 import { rng } from './rng.js';
 
 const HAZE = /* glsl */`
 uniform vec3 haze; uniform float night, hazeNear, hazeFar;
 vec3 withHaze(vec3 c, float dist){ float f = 1.0 - exp(-pow(max(dist - hazeNear, 0.0) / hazeFar, 1.15)); return mix(c, haze, clamp(f, 0.0, 1.0)); }`;
-
-// The clouds' fine billows, worked out once: red is the height, green and blue how it slopes. It repeats without a seam.
-const BILLOW_TILE = 32;
-function billowTexture(size = 512) {
-  const r = rng(12), lattice = Float32Array.from({ length: 4096 }, r), height = new Float32Array(size * size);
-  for (let octave = 0, weight = 0.5, cells = BILLOW_TILE; octave < 5; octave++, weight /= 2, cells *= 2) {
-    const at = (i, j) => lattice[((i % cells) * 37 + (j % cells) * 101 + (i % cells) * (j % cells) * 7 + octave * 911) & 4095];
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const px = (x * cells) / size, py = (y * cells) / size, i = Math.floor(px), j = Math.floor(py), f = px - i, g = py - j;
-      const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
-      height[y * size + x] += weight * ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v);
-    }
-  }
-  const data = new Uint8Array(size * size * 4), step = Math.round((0.35 * size) / BILLOW_TILE), byte = v => THREE.MathUtils.clamp(v, 0, 1) * 255;
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const h = height[y * size + x], o = (y * size + x) * 4;
-    data[o] = byte(h);
-    data[o + 1] = byte(0.5 + h - height[y * size + ((x + step) % size)]);
-    data[o + 2] = byte(0.5 + h - height[((y + step) % size) * size + x]);
-    data[o + 3] = 255;
-  }
-  const t = new THREE.DataTexture(data, size, size);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4; t.generateMipmaps = true; t.needsUpdate = true;
-  return t;
-}
 
 export class World {
   constructor(scene, sky, textures) {
@@ -223,6 +198,7 @@ export class World {
       fragmentShader: /* glsl */`
         varying vec3 vW; varying float vDist; uniform vec3 sun, sunColor; uniform float power, time;
         ${HAZE}${NOISE}
+        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
         void main(){
           vec2 p = vW.xz; float fade = 1.0 / (1.0 + vDist * 0.03);
           vec2 e = vec2(0.12, 0.0);
@@ -261,7 +237,7 @@ export class World {
       p.setY(i, (big * big * 24 + puff(x * 0.055, z * 0.055) * 11 - 14) * Math.min(1, 0.35 + Math.hypot(x, z - 60) / 60));
     }
     geo.computeVertexNormals();
-    this.cloudU = { ...this.shared, opacity: { value: 0 }, billows: { value: billowTexture() } };
+    this.cloudU = { ...this.shared, opacity: { value: 0 }, billows: this.sky.u.billows };
     this.clouds = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       transparent: true, uniforms: this.cloudU,
       vertexShader: 'varying vec3 vW, vN; varying float vDist, vH; void main(){ vN = normal; vH = position.y; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vDist = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
@@ -288,12 +264,13 @@ export class World {
   }
 
   buildEarth(scene) {
-    this.earthU = { sun: { value: SUN_DIR }, opacity: { value: 0 }, time: this.shared.time };
+    this.earthU = { sun: { value: SUN_DIR }, opacity: { value: 0 }, time: this.shared.time, billows: this.sky.u.billows };
     this.earth = new THREE.Mesh(new THREE.SphereGeometry(300, 96, 64), new THREE.ShaderMaterial({
       transparent: true, uniforms: this.earthU,
       vertexShader: 'varying vec3 vN, vW; void main(){ vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: /* glsl */`
-        varying vec3 vN, vW; uniform vec3 sun; uniform float opacity, time; ${NOISE}
+        varying vec3 vN, vW; uniform vec3 sun; uniform float opacity, time; uniform sampler2D billows;
+        float fbm(vec2 p){ return texture2D(billows, p / ${BILLOW_TILE.toFixed(1)}).r; }
         void main(){
           vec3 n = normalize(vN); vec2 p = (n.xz * 11.0 + vec2(time * 0.006, 0.0)) * 1.3; // the camera only ever sees the top of the globe
           float land = smoothstep(0.50, 0.55, fbm(p)); float dry = fbm(p * 2.3 + 9.0);
@@ -320,11 +297,12 @@ export class World {
 
   // topY: height of the tower in world units. The city drops away faster than the tower grows,
   // so 50 m of tower already feels like a view.
-  update(topY, metres, camera) {
+  update(topY, metres, camera, ground = 0) {
     const lift = Math.max(0, topY - 6), sink = lift * 1.5 + Math.max(0, lift - 5) * 5;
     this.city.position.y = -sink - (this.place === 'harbour' ? 1.6 : 0.7);
     this.city.position.z = this.place === 'harbour' ? -185 : 0;
     this.site.position.y = this.harbour.position.y = -Math.max(0, topY - 14) * 1.0;
+    this.site.position.x = ground; // the site moves with the tower that stands on it
     this.siteOn = topY < 45;
     this.site.visible = this.siteOn && this.place !== 'harbour';
     this.harbour.visible = this.siteOn && this.place === 'harbour';

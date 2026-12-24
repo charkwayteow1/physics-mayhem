@@ -2,7 +2,7 @@ import XCTest
 
 /// Runs against the installed app, seeded by CI with a player whose best is 88 m in native storage.
 final class AppTests: XCTestCase {
-    let app = XCUIApplication(bundleIdentifier: "com.charkwayteow1.stackrush")
+    let app = XCUIApplication(bundleIdentifier: "com.charkwayteow1.swayheights")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     override func setUp() {

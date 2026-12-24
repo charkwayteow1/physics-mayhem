@@ -66,8 +66,9 @@ img { pointer-events: none; -webkit-user-drag: none; }
 .rank span { display: grid; gap: 3px; width: 104px; }
 .rank b { font-size: 13.5px; line-height: 1.1; white-space: nowrap; }
 .rank .bar { height: 9px; }
-.home h1 { text-align: center; color: #fff; font-size: clamp(64px, 21.5vw, 112px); font-weight: 900; font-stretch: 125%; line-height: .8; letter-spacing: -.045em; margin-top: 4px; -webkit-text-stroke: 12px #0a3569; paint-order: stroke fill; filter: drop-shadow(0 7px 0 #06264a); }
+.home h1 { text-align: center; color: #fff; font-size: clamp(64px, 21.5vw, 112px); font-weight: 900; font-stretch: 125%; line-height: .8; letter-spacing: -.045em; margin-top: 4px; padding-bottom: .1em; -webkit-text-stroke: 12px #0a3569; paint-order: stroke fill; filter: drop-shadow(0 7px 0 #06264a); }
 .home h1 span { display: block; }
+.home h1 span + span { font-size: .72em; line-height: .95; }
 .home h1 span + span { color: var(--yellow); margin-top: .02em; }
 .home .tag { align-self: center; color: #fff; font-size: 17px; font-weight: 650; padding: 5px 16px 6px; border-radius: 17px; background: rgba(5, 28, 58, .6); }
 .grow { flex: 1; }

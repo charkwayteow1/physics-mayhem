@@ -33,6 +33,7 @@ const POOL = [
   { id: 'combo', max: true, goals: [3, 5, 7], say: n => `Land ${n} Perfects in a row`, pay: [80, 140, 220] },
   { id: 'welds', goals: [1, 2, 4], say: n => (n > 1 ? `Weld your tower ${n} times` : 'Weld your tower once'), pay: [90, 140, 220] },
   { id: 'runs', goals: [3, 5, 8], say: n => `Finish ${n} runs`, pay: [60, 90, 140] },
+  { id: 'hazards', goals: [1, 2, 4], say: n => (n > 1 ? `Stand through ${n} storms or earthquakes` : 'Stand through a storm or an earthquake'), pay: [80, 140, 220] },
   { id: 'daily', goals: [1, 1, 1], say: () => 'Play the Daily Tower', pay: [100, 100, 100] },
   { id: 'stars', goals: [2, 4, 6], say: n => `Win ${n} new challenge stars`, pay: [100, 160, 240] },
 ];
@@ -66,6 +67,8 @@ export const TROPHIES = [
   T('s100', 'Constellation', 'stars', 100, 1000, 'Win 100 challenge stars'), T('s180', 'Full sky', 'stars', 180, 4000, 'Win all 180 stars'),
   T('d1', 'Fresh start', 'dailies', 1, 50, 'Play a Daily Tower'), T('d10', 'Habit', 'dailies', 10, 300, 'Play 10 Daily Towers'), T('d50', 'Part of the furniture', 'dailies', 50, 1500, 'Play 50 Daily Towers'),
   T('k3', 'Three in a row', 'bestStreak', 3, 100, 'A 3-day streak'), T('k7', 'Full week', 'bestStreak', 7, 300, 'A 7-day streak'), T('k30', 'Full month', 'bestStreak', 30, 2000, 'A 30-day streak'),
+  T('o1', 'Storm chaser', 'storms', 1, 50, 'Stand through a storm'), T('o25', 'Weatherproof', 'storms', 25, 600, 'Stand through 25 storms'),
+  T('q1', 'Shaken', 'quakes', 1, 50, 'Stand through an earthquake'), T('q25', 'Unshakeable', 'quakes', 25, 600, 'Stand through 25 earthquakes'),
   T('m3', 'Mixed media', 'owned', 3, 100, 'Own 3 kinds of floor'), T('m8', 'Full catalogue', 'owned', OWNABLE.length, 1500, 'Own every kind of floor'),
   T('g1', 'Midas', 'golds', 1, 100, 'Land a gold floor perfectly'), T('b1', 'That was close', 'saves', 10, 300, 'Use the brace 10 times'),
 ];
