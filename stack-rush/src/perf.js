@@ -1,4 +1,5 @@
-// On-device check. Only in builds made with VITE_PERF=1 (see main.js), never in a release.
+// On-device checks. Only in builds made with VITE_PERF set (see main.js), never in a release.
+// VITE_PERF=1 plays the game (runPerf); VITE_PERF=cost finds what the graphics chip spends its time on (runCost).
 // Plays by itself and prints lines starting with PERF: load time, frame times at each height and
 // through a collapse, and anything that does not fit the real screen.
 import { Sim } from './sim.js';
@@ -83,4 +84,68 @@ export async function runPerf(game) {
   await fit('after the fall');
   if (game.state === 'offer') { game.noThanks(); await sleep(4000); await fit('results'); }
   say('done', { textures: r.info.memory.textures, geometries: r.info.memory.geometries });
+}
+
+// Milliseconds the graphics chip takes for one frame, at full resolution, whole and with one part left out at a time.
+export async function runCost(game) {
+  const { view, ui } = game, { renderer: r, scene, camera, world } = view, gl = r.getContext(), pixel = new Uint8Array(4);
+  game.store = () => {};
+  view.watchSpeed = () => {}; // this check chooses the resolution itself
+  const setRatio = k => { view.ratio = k; view.resize(); };
+  const time = n => {
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      const a = performance.now();
+      r.render(scene, camera);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits until the picture is finished
+      list.push(performance.now() - a);
+    }
+    return Math.round(list.sort((x, y) => x - y)[n >> 1] * 10) / 10;
+  };
+  const gaps = async ms => {
+    let n = 0, on = true;
+    const t = performance.now(), tick = () => { n++; if (on) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    await sleep(ms);
+    on = false;
+    return Math.round((n * 1000) / (performance.now() - t));
+  };
+  const floors = Object.values(view.floors.kinds).flatMap(k => [k.solid, k.panes]).filter(Boolean);
+  const parts = { floors, glass: floors.filter(m => m.material === view.floors.glassMat), city: [world.city], buildings: world.city.children.filter(m => m.isInstancedMesh), site: [world.site], sky: [view.sky.dome], birds: [view.birds.mesh], clouds: [world.clouds], earth: [world.earth] };
+
+  await sleep(3000);
+  for (const [name, start] of [['menu', null], ['city', 4], ['clouds', 18], ['sunset', 34], ['aurora', 50], ['orbit', 72], ['menu again', null]]) {
+    if (start === null) game.toMenu(); else {
+      game.start('endless');
+      game.sim = new Sim({ ...runOptions(game.save, 'endless', { day: game.day() }), start });
+      view.snap = true;
+    }
+    const out = {};
+    for (const ratio of [2, 1.4]) { setRatio(ratio); await sleep(700); out[`fps ${ratio}`] = await gaps(2000); }
+    setRatio(2);
+    const el = document.querySelector('#ui');
+    el.style.display = 'none';
+    await sleep(500);
+    out['fps 2, no interface'] = await gaps(2000);
+    el.style.display = '';
+    await sleep(300);
+    // From here to the end of the loop nothing waits, so the game cannot change the scene in between.
+    out.whole = time(25);
+    r.shadowMap.autoUpdate = false;
+    out['- shadows'] = time(25);
+    r.shadowMap.autoUpdate = true;
+    for (const [part, meshes] of Object.entries(parts)) {
+      const shown = meshes.filter(m => m.visible);
+      if (!shown.length) continue;
+      shown.forEach(m => { m.visible = false; });
+      out[`- ${part}`] = time(25);
+      shown.forEach(m => { m.visible = true; });
+    }
+    setRatio(1.4);
+    out['at 1.4'] = time(25);
+    setRatio(2);
+    say(`cost:${name}`, out);
+    await sleep(500);
+  }
+  say('done', {});
 }

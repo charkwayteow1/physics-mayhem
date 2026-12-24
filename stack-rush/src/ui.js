@@ -320,10 +320,9 @@ export class UI {
     el.textContent = text;
     el.className = `call ${cls}`;
     el.style.fontSize = size ? `${size}px` : '';
-    // Long words on a narrow phone: smaller, and always whole. It pops to 1.25 times its size.
-    const room = innerWidth - 24, fit = Math.min(1, room / (el.offsetWidth * 1.25));
+    // Long words on a narrow phone: smaller, and always whole. It pops to 1.25 times its size. Measured once, because each reading holds up the frame.
+    const wide = el.offsetWidth * 1.25, fit = Math.min(1, (innerWidth - 24) / wide), half = (wide * fit) / 2 + 12;
     if (fit < 1) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * fit}px`;
-    const half = (el.offsetWidth * 1.25) / 2 + 12;
     el.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
     el.style.top = `${y}px`;
     el.getAnimations().forEach(a => a.cancel());

@@ -535,7 +535,7 @@ async function boot() {
   document.getElementById('loading').classList.add('done');
   setTimeout(() => { document.getElementById('loading')?.remove(); game.showOwed(); }, 400);
   loadPhysics().catch(e => console.warn('Physics did not load; falls use simple motion', e));
-  if (import.meta.env.VITE_PERF) { import('./perf.js').then(m => m.runPerf(game)); return; } // no ads during a speed test
+  if (import.meta.env.VITE_PERF) { import('./perf.js').then(m => (import.meta.env.VITE_PERF === 'cost' ? m.runCost : m.runPerf)(game)); return; } // no ads during a speed test
   if (native) { native.ads.setAdFree(perks.noads); native.ads.start(); }
 }
 
