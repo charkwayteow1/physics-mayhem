@@ -9,9 +9,9 @@
 }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none; }
-body { position: fixed; inset: 0; color: var(--ink); }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-#ui { position: fixed; inset: 0; pointer-events: none; }
+body { position: absolute; inset: 0; color: var(--ink); }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#ui { position: absolute; inset: 0; pointer-events: none; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; pointer-events: auto; touch-action: manipulation; text-align: inherit; }
 button:disabled { cursor: default; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -304,7 +304,7 @@ button.buy:disabled { opacity: .8; }
 .offer .figure b { font-size: 74px; }
 
 /* Rewards */
-.reward { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: radial-gradient(circle at 50% 42%, #2a86dc, #0d3f7c 52%, #062349); color: #fff; padding: 24px; overflow: hidden; animation: fade .12s; }
+.reward { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: radial-gradient(circle at 50% 42%, #2a86dc, #0d3f7c 52%, #062349); color: #fff; padding: 24px; overflow: hidden; animation: fade .12s; }
 .reward .rays { position: absolute; left: 50%; top: 42%; width: 170vmax; height: 170vmax; margin: -85vmax; background: repeating-conic-gradient(rgba(255, 224, 110, .3) 0 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(closest-side, #000, transparent 62%); mask: radial-gradient(closest-side, #000, transparent 62%); animation: turn 26s linear infinite; }
 .reward > :not(.rays) { position: relative; }
 .reward .art { width: min(230px, 32vh); height: min(230px, 32vh); display: grid; place-items: center; }
@@ -316,7 +316,7 @@ button.buy:disabled { opacity: .8; }
 .reward .figure .i { width: 62px; height: 62px; }
 .slot { height: 82px; width: min(320px, 82vw); margin-top: 10px; }
 
-.fx { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+.fx { position: absolute; inset: 0; pointer-events: none; z-index: 30; }
 .fx i, .fx img { position: absolute; }
 .chip { width: 14px; height: 7px; margin: -3px -7px; border-radius: 2px; }
 .ring { width: 52px; height: 52px; margin: -26px; border-radius: 50%; border: 5px solid var(--yellow); }
