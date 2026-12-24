@@ -243,7 +243,7 @@ export class UI {
   settings(arg, el, again = false) {
     this.open('settings');
     const s = this.save.settings, row = (id, name, line) => `<button class="row" role="switch" aria-checked="${s[id]}" data-do="toggle:${id}"><span class="t"><b>${name}</b>${line ? `<small>${line}</small>` : ''}</span><span class="switch ${s[id] ? 'on' : ''}"></span></button>`;
-    this.panel('Settings', `<div class="rows">${row('sound', 'Sound')}${row('music', 'Music')}${row('haptics', 'Vibration')}${row('laser', 'Laser guide', 'Shows where the floor will land')}${row('shake', 'Camera shake')}</div>
+    this.panel('Settings', `<div class="rows">${row('sound', 'Sound')}${row('music', 'Music')}${row('haptics', 'Vibration')}${row('laser', 'Laser guide', 'Shows where the floor will land')}${row('shake', 'Camera shake', 'Off also turns off flashes')}</div>
       ${native ? '<button class="plain" data-do="restore">Restore purchases</button>' : ''}${native?.ads.privacyOptions ? '<button class="plain" data-do="privacy">Ad privacy choices</button>' : ''}
       <button class="plain" data-do="askReset">Start over</button><p class="hint" id="note">Textures and skies by Poly Haven</p>`, { again, cls: 'sheet' });
   }
@@ -312,7 +312,7 @@ export class UI {
     const b = el.querySelector('b'), many = Math.min(8, Math.ceil(n / 2));
     fly(at, el.querySelector('.i'), many, k => { b.textContent = num(goal - n * (1 - k)); bump(el, 1.12); if (n > 2) this.game.audio.tick(k); });
   }
-  flash(strength = 0.5) { if (!calm()) this.el?.flash.animate([{ opacity: strength }, { opacity: 0 }], { duration: 260, easing: 'ease-out' }); }
+  flash(strength = 0.5) { if (!this.game.view.still) this.el?.flash.animate([{ opacity: strength }, { opacity: 0 }], { duration: 260, easing: 'ease-out' }); }
 
   call(text, cls, x, y, size = 0) {
     const el = this.el?.call;
