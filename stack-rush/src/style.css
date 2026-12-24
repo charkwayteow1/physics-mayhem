@@ -203,7 +203,7 @@ button.buy:disabled { opacity: .8; }
 .hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 200px; background: linear-gradient(rgba(9, 52, 105, .5), rgba(9, 52, 105, 0)); }
 .score b, .score i, .call, .sub, .goal span, .lives, .braceb small { -webkit-text-stroke: 6px rgba(6, 38, 74, .85); paint-order: stroke fill; }
 .score { position: absolute; top: calc(var(--top) - 2px); left: 0; right: 0; display: flex; justify-content: center; align-items: baseline; gap: 5px; }
-.score b { font-size: 80px; line-height: 1; font-weight: 900; font-stretch: 122%; letter-spacing: -.035em; font-variant-numeric: tabular-nums; display: inline-block; }
+.score b { font-size: 80px; line-height: 1; font-weight: 900; font-stretch: 122%; letter-spacing: -.035em; font-variant-numeric: tabular-nums; display: inline-block; transform-origin: 100% 60%; }
 .score b, .score i { -webkit-text-stroke-width: 9px; }
 .score i { font-style: normal; font-size: 30px; font-weight: 850; }
 .sub { position: absolute; top: calc(var(--top) + 80px); left: 76px; right: 76px; text-align: center; font-size: 14.5px; font-weight: 750; -webkit-text-stroke-width: 4px; }
