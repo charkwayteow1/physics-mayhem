@@ -2,6 +2,7 @@
 // rendering is slow, so time is stepped by hand and only the last frame of each step is drawn.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+export { misfits } from '../../src/perf.js';
 
 const load = () => { for (const from of [import.meta.url, '/']) try { return createRequire(from)('playwright'); } catch { /* try the next */ } throw new Error('Playwright is not installed'); };
 const PORT = 4300 + (process.pid % 600);
@@ -45,17 +46,3 @@ export async function open({ width, height, insets, save, before, arg }) {
   const tap = async sel => { await page.waitForTimeout(470); await page.locator(sel).first().click({ timeout: 8000 }); }; // past the double-tap guard
   return { page, errors, ev, tap, run: (s, o) => ev(([s, o]) => run(s, o), [s, o]), close: () => context.close() };
 }
-
-// Anything off the screen, cut off, or able to scroll. Phones must show every screen whole.
-export const misfits = () => {
-  const out = [], W = innerWidth, H = innerHeight, cut = 'button,b,small,p,h1,h2,h3,.panel,.body,.t,.rows,.cards,.levels';
-  for (const e of document.querySelectorAll('#ui *')) {
-    if (e.closest('svg,.rays,.call')) continue;
-    const r = e.getBoundingClientRect(), name = `${e.tagName}.${e.className} "${(e.textContent || '').trim().slice(0, 24)}"`;
-    if (!r.width || e.matches('.veil')) continue;
-    if (r.right > W + 1 || r.left < -1 || r.bottom > H + 1 || r.top < -1) out.push(`off screen: ${name}`);
-    else if (!e.matches('.hit,.figure,.figure b,.score b,h1') && e.matches(cut) && getComputedStyle(e).display !== 'inline' && (e.scrollHeight > e.clientHeight + 3 || e.scrollWidth > e.clientWidth + 3)) out.push(`cut off: ${name}`);
-  }
-  if (document.scrollingElement.scrollHeight > H + 1) out.push('the page scrolls');
-  return out;
-};

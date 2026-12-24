@@ -24,6 +24,8 @@ tower sways, leans and can come down. Runs last about 30 to 90 seconds.
 | `src/main.js` | Connects them: runs, taps, slow motion, pay-outs. |
 | `src/native.js`, `ads.js`, `store.js` | iPhone app only: ads, purchases, haptics, sharing. |
 
+`VITE_PERF=1 npm run ios:sync` makes a build that plays by itself on the phone and prints frame times (`src/perf.js`).
+
 `npm run art` renders the shop pictures and the app icon from the game's own models.
 
 ## iPhone app
