@@ -8,6 +8,32 @@ const HAZE = /* glsl */`
 uniform vec3 haze; uniform float night, hazeNear, hazeFar;
 vec3 withHaze(vec3 c, float dist){ float f = 1.0 - exp(-pow(max(dist - hazeNear, 0.0) / hazeFar, 1.15)); return mix(c, haze, clamp(f, 0.0, 1.0)); }`;
 
+// The clouds' fine billows, worked out once: red is the height, green and blue how it slopes. It repeats without a seam.
+const BILLOW_TILE = 32;
+function billowTexture(size = 512) {
+  const r = rng(12), lattice = Float32Array.from({ length: 4096 }, r), height = new Float32Array(size * size);
+  for (let octave = 0, weight = 0.5, cells = BILLOW_TILE; octave < 5; octave++, weight /= 2, cells *= 2) {
+    const at = (i, j) => lattice[((i % cells) * 37 + (j % cells) * 101 + (i % cells) * (j % cells) * 7 + octave * 911) & 4095];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const px = (x * cells) / size, py = (y * cells) / size, i = Math.floor(px), j = Math.floor(py), f = px - i, g = py - j;
+      const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+      height[y * size + x] += weight * ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v);
+    }
+  }
+  const data = new Uint8Array(size * size * 4), step = Math.round((0.35 * size) / BILLOW_TILE), byte = v => THREE.MathUtils.clamp(v, 0, 1) * 255;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const h = height[y * size + x], o = (y * size + x) * 4;
+    data[o] = byte(h);
+    data[o + 1] = byte(0.5 + h - height[y * size + ((x + step) % size)]);
+    data[o + 2] = byte(0.5 + h - height[((y + step) % size) * size + x]);
+    data[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
 export class World {
   constructor(scene, sky, textures) {
     this.sky = sky;
@@ -235,17 +261,17 @@ export class World {
       p.setY(i, (big * big * 24 + puff(x * 0.055, z * 0.055) * 11 - 14) * Math.min(1, 0.35 + Math.hypot(x, z - 60) / 60));
     }
     geo.computeVertexNormals();
-    this.cloudU = { ...this.shared, opacity: { value: 0 } };
+    this.cloudU = { ...this.shared, opacity: { value: 0 }, billows: { value: billowTexture() } };
     this.clouds = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       transparent: true, uniforms: this.cloudU,
       vertexShader: 'varying vec3 vW, vN; varying float vDist, vH; void main(){ vN = normal; vH = position.y; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vDist = length(mv.xyz); gl_Position = projectionMatrix * mv; }',
       fragmentShader: /* glsl */`
-        varying vec3 vW, vN; varying float vDist, vH; uniform vec3 sun, sunColor; uniform float power, time, opacity;
-        ${HAZE}${NOISE}
+        varying vec3 vW, vN; varying float vDist, vH; uniform vec3 sun, sunColor; uniform float power, time, opacity; uniform sampler2D billows;
+        ${HAZE}
+        #define TILE ${BILLOW_TILE.toFixed(1)}
         void main(){
-          vec2 q = vW.xz * 0.16; float e = 0.35;
-          float a = fbm(q + time * 0.02), bx = fbm(q + vec2(e, 0.0) + time * 0.02), bz = fbm(q + vec2(0.0, e) + time * 0.02);
-          vec3 n = normalize(normalize(vN) + vec3(a - bx, 0.0, a - bz) * 3.4);
+          vec3 k = texture2D(billows, (vW.xz * 0.16 + time * 0.02) / TILE).rgb; float a = k.r;
+          vec3 n = normalize(normalize(vN) + vec3(k.g - 0.5, 0.0, k.b - 0.5) * 3.4);
           float d = dot(n, sun) * 0.5 + 0.5; d = d * d;
           float deep = smoothstep(-9.0, 9.0, vH + (a - 0.5) * 6.0); // hollows are in shade
           vec3 shade = haze * vec3(0.36, 0.40, 0.55) + vec3(0.02, 0.03, 0.05);
@@ -298,7 +324,6 @@ export class World {
     const lift = Math.max(0, topY - 6), sink = lift * 1.5 + Math.max(0, lift - 5) * 5;
     this.city.position.y = -sink - (this.place === 'harbour' ? 1.6 : 0.7);
     this.city.position.z = this.place === 'harbour' ? -185 : 0;
-    this.city.visible = metres < 130;
     this.site.position.y = this.harbour.position.y = -Math.max(0, topY - 14) * 1.0;
     this.siteOn = topY < 45;
     this.site.visible = this.siteOn && this.place !== 'harbour';
@@ -308,6 +333,7 @@ export class World {
 
     const c = THREE.MathUtils.smoothstep(metres, 36, 56) * (1 - THREE.MathUtils.smoothstep(metres, 205, 232));
     this.clouds.visible = c > 0.01;
+    this.city.visible = metres < 56; // from here the clouds hide it
     this.cloudU.opacity.value = c;
     this.clouds.position.set(0, topY - 15 - Math.max(0, metres - 40) * 0.22, -90);
 

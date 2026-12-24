@@ -4,6 +4,9 @@ import { Shape } from './shape.js';
 import { MATERIALS, UNIT, WIDTH } from './materials.js';
 import { rng } from './rng.js';
 
+// Two faces in exactly the same place flicker, so cores and posts stop this far short of the slabs around them.
+const INSET = 0.04;
+const MORTAR = { uvScale: 500, uvAt: [0.387, 0.734] }; // a pale spot of the brick photo stretched over the whole part, for plain stone
 const W = WIDTH, H = W / 2;
 
 // A window: glass set back in its opening, with a frame, and a sill that catches the light.
@@ -22,12 +25,12 @@ function grid(half, count, fn) {
 
 const BUILD = {
   concrete(s, g, h, r) {
-    s.box(W - 0.26, h, W - 0.26, 0, h / 2, 0, { color: 0x8f8d88 });
+    s.box(W - 0.26, h - INSET, W - 0.26, 0, h / 2, 0, { color: 0x8f8d88 });
     s.box(W, 0.13, W, 0, 0.065, 0);
     s.box(W, 0.11, W, 0, h - 0.055, 0);
     s.sides(H, (add, side) => {
       const glass = (...a) => g.push(side, ...a);
-      add(0.2, h, 0.2, -H + 0.1, h / 2, -0.1, { color: 0xf2efe9 });
+      add(0.2, h - INSET, 0.2, -H + 0.112, h / 2, -0.112, { color: 0xf2efe9 });
       grid(H - 0.2, 4, (x, step, i) => {
         add(0.09, h - 0.24, 0.17, x - step / 2, h / 2, -0.085);
         windowBay(add, glass, x, h / 2 + 0.02, step - 0.1, h - 0.3, { depth: 0.12, bars: 2, lit: r() < 0.4 ? 0.5 + r() * 0.5 : 0 });
@@ -41,12 +44,12 @@ const BUILD = {
     });
   },
   timber(s, g, h, r) {
-    s.box(W - 0.3, h, W - 0.3, 0, h / 2, 0, { color: 0x9a8a78 });
+    s.box(W - 0.3, h - INSET, W - 0.3, 0, h / 2, 0, { color: 0x9a8a78 });
     s.box(W + 0.04, 0.1, W + 0.04, 0, 0.05, 0, { color: 0xd9c3a4 });
     s.box(W + 0.04, 0.12, W + 0.04, 0, h - 0.06, 0, { color: 0xf5e2c6 });
     s.sides(H, (add, side) => {
       const glass = (...a) => g.push(side, ...a);
-      add(0.15, h, 0.15, -H + 0.075, h / 2, -0.075, { color: 0xffe9cb });
+      add(0.15, h - INSET, 0.15, -H + 0.075, h / 2, -0.075, { color: 0xffe9cb });
       for (const x of [-0.4, 0.4]) add(0.11, h - 0.2, 0.13, x, h / 2, -0.065, { color: 0xffe9cb });
       grid(H - 0.12, 3, (x, step, i) => {
         windowBay(add, glass, x, h / 2, step - 0.14, h - 0.24, { frame: 0x4a3526, depth: 0.13, bars: 2, lit: r() < 0.5 ? 0.6 + r() * 0.4 : 0 });
@@ -59,9 +62,9 @@ const BUILD = {
     });
   },
   brick(s, g, h, r) {
-    s.box(W - 0.24, h, W - 0.24, 0, h / 2, 0, { color: 0x8d8d8d });
-    s.box(W + 0.05, 0.07, W + 0.05, 0, h - 0.035, 0, { color: 0xe9dfd2, uvScale: 9 });
-    s.box(W + 0.02, 0.06, W + 0.02, 0, 0.03, 0, { color: 0xd8cbbb, uvScale: 9 });
+    s.box(W - 0.24, h - INSET, W - 0.24, 0, h / 2, 0, { color: 0x8d8d8d });
+    s.box(W + 0.05, 0.07, W + 0.05, 0, h - 0.035, 0, { color: 0xe9dfd2, ...MORTAR });
+    s.box(W + 0.02, 0.06, W + 0.02, 0, 0.03, 0, { color: 0xd8cbbb, ...MORTAR });
     s.sides(H, (add, side) => {
       const glass = (...a) => g.push(side, ...a);
       add(W, 0.2, 0.12, 0, 0.13, -0.06);
@@ -69,13 +72,13 @@ const BUILD = {
       grid(H, 4, (x, step) => {
         add(0.26, h - 0.3, 0.12, x - step / 2, h / 2, -0.06);
         windowBay(add, glass, x, h / 2 - 0.01, step - 0.26, h - 0.4, { frame: 0xe8e4da, depth: 0.1, bars: 2, lit: r() < 0.45 ? 0.5 + r() * 0.5 : 0 });
-        add(step - 0.2, 0.05, 0.08, x, 0.24, 0.02, { color: 0xeadfce, uvScale: 9 }); // sill
+        add(step - 0.2, 0.05, 0.08, x, 0.24, 0.02, { color: 0xeadfce, ...MORTAR }); // sill
         add(step - 0.22, 0.09, 0.03, x, h - 0.24, 0.005, { color: 0xffc9a8 }); // soldier course
       });
     });
   },
   glass(s, g, h, r) {
-    s.box(W - 0.16, h, W - 0.16, 0, h / 2, 0, { color: 0x3c4247 });
+    s.box(W - 0.16, h - INSET, W - 0.16, 0, h / 2, 0, { color: 0x3c4247 });
     s.box(W - 0.02, 0.06, W - 0.02, 0, 0.03, 0, { color: 0xaeb6bb });
     s.box(W - 0.02, 0.06, W - 0.02, 0, h - 0.03, 0, { color: 0xaeb6bb });
     s.sides(H, (add, side) => {
@@ -90,7 +93,7 @@ const BUILD = {
   },
   steel(s, g, h, r) {
     const red = 0xc8553a;
-    s.box(W - 0.4, h, W - 0.4, 0, h / 2, 0, { color: 0x55595c });
+    s.box(W - 0.4, h - INSET, W - 0.4, 0, h / 2, 0, { color: 0x55595c });
     s.box(W - 0.1, 0.07, W - 0.1, 0, 0.12, 0, { color: 0x9a9a98 });
     s.box(W - 0.1, 0.07, W - 0.1, 0, h - 0.12, 0, { color: 0x9a9a98 });
     s.sides(H, (add, side) => {
@@ -102,9 +105,9 @@ const BUILD = {
       };
       beam(W, 0.17, 0, 0.085, 0);
       beam(W, 0.17, 0, h - 0.085, 0);
-      beam(0.18, h, -H + 0.09, h / 2, 0);
-      beam(0.18, h, H - 0.09, h / 2, 0);
-      beam(0.15, h, 0, h / 2, 0);
+      beam(0.18, h - INSET, -H + 0.09, h / 2, 0);
+      beam(0.18, h - INSET, H - 0.09, h / 2, 0);
+      beam(0.15, h - INSET, 0, h / 2, 0);
       const bw = H - 0.2, len = Math.hypot(bw, h - 0.34), a = Math.atan2(h - 0.34, bw);
       for (const sx of [-1, 1]) {
         add(len, 0.075, 0.04, sx * (H / 2), h / 2, -0.03, { rot: [0, 0, a], color: red });
@@ -150,7 +153,7 @@ const BUILD = {
     }
   },
   garden(s, g, h, r) {
-    s.box(W - 0.5, h, W - 0.5, 0, h / 2, 0, { color: 0x8a867e });
+    s.box(W - 0.5, h - INSET, W - 0.5, 0, h / 2, 0, { color: 0x8a867e });
     s.box(W, 0.16, W, 0, 0.08, 0, { color: 0xf3f0ea });
     s.box(W, 0.08, W, 0, h - 0.04, 0, { color: 0xf3f0ea });
     const leaf = (x, y, z, size) => {
@@ -166,7 +169,7 @@ const BUILD = {
     };
     s.sides(H, (add, side) => {
       const glass = (...a) => g.push(side, ...a);
-      add(0.12, h, 0.12, -H + 0.06, h / 2, -0.06, { color: 0xf3f0ea });
+      add(0.12, h - INSET, 0.12, -H + 0.07, h / 2, -0.07, { color: 0xf3f0ea });
       grid(H - 0.25, 3, (x, step) => windowBay(add, glass, x, h / 2 + 0.04, step - 0.05, h - 0.26, { frame: 0x6b5a45, depth: 0.23, bars: 2, lit: r() < 0.6 ? 0.8 : 0 }));
       add(W - 0.24, 0.16, 0.05, 0, 0.22, -0.02, { color: 0xb08a5c }); // planter
       const a = (side * Math.PI) / 2;
@@ -180,14 +183,14 @@ const BUILD = {
     });
   },
   gold(s, g, h) {
-    s.box(W - 0.2, h, W - 0.2, 0, h / 2, 0, { color: 0xb8862b });
+    s.box(W - 0.2, h - INSET, W - 0.2, 0, h / 2, 0, { color: 0xb8862b });
     s.box(W, 0.12, W, 0, 0.06, 0, { color: 0xf0ac3a });
     s.box(W, 0.12, W, 0, h - 0.06, 0, { color: 0xf0ac3a });
     s.sides(H, (add, side) => {
       const glass = (...a) => g.push(side, ...a);
       grid(H, 5, (x, step, i) => {
-        add(0.14, h - 0.2, 0.14, x - step / 2, h / 2, -0.07, { color: 0xe8a02c });
-        add(0.05, h - 0.2, 0.18, x - step / 2, h / 2, -0.06, { color: 0xffc75e });
+        add(0.14, h - 0.24, 0.14, x - step / 2, h / 2, -0.07, { color: 0xe8a02c });
+        add(0.05, h - 0.26, 0.18, x - step / 2, h / 2, -0.06, { color: 0xffc75e });
         glass(step - 0.16, h - 0.24, 0.02, x, h / 2, -0.08, { lit: 1 });
         for (let k = 0; k < 3; k++) add(step - 0.18, 0.02, 0.03, x, h * (0.3 + k * 0.2), -0.06, { color: 0xe8a02c });
       });

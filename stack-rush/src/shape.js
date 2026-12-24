@@ -12,7 +12,7 @@ export class Shape {
   }
 
   // Adds a geometry. Texture coordinates come from the position, so materials line up across parts.
-  add(geo, { at = [0, 0, 0], rot = [0, 0, 0], color = 0xffffff, lit = 0, uvScale = this.uvScale, shade = null } = {}) {
+  add(geo, { at = [0, 0, 0], rot = [0, 0, 0], color = 0xffffff, lit = 0, uvScale = this.uvScale, uvAt = [0, 0], shade = null } = {}) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     const p = g.attributes.position, nn = g.attributes.normal;
     m4.compose(v.set(...at), q.setFromEuler(e.set(...rot)), n.set(1, 1, 1));
@@ -29,7 +29,7 @@ export class Shape {
       this.lit.push(lit);
       const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
       const [s, t] = ay > ax && ay > az ? [v.x, v.z] : ax > az ? [v.z, v.y] : [v.x, v.y];
-      this.uv.push(s / uvScale, t / uvScale);
+      this.uv.push(uvAt[0] + s / uvScale, uvAt[1] + t / uvScale);
     }
     return this;
   }
