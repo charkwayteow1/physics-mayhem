@@ -15,26 +15,26 @@ export const MATERIALS = {
 export const PROJECTILES = [
   { id: 'cannonball', name: 'Cannonball', desc: 'Reliable iron ball. Unlimited.', radius: 0.45, density: 11, speed: 1.0, unlockLevel: 1, cost: 0, charges: null, color: 0x2b2f36 },
   { id: 'wrecker', name: 'Wrecking Ball', desc: 'Huge, slow and extremely heavy.', radius: 0.95, density: 14, speed: 0.75, unlockLevel: 3, cost: 150, charges: 2, color: 0x3d4450 },
-  { id: 'bomb', name: 'Bomb', desc: 'Explodes shortly after first impact.', radius: 0.5, density: 4, speed: 0.95, unlockLevel: 5, cost: 400, charges: 2, color: 0x141414, explosive: { delay: 0.9, radius: 5.5, power: 34 } },
-  { id: 'cluster', name: 'Cluster Shot', desc: 'Splits into 8 balls mid-flight. Tap again to split early.', radius: 0.55, density: 8, speed: 1.0, unlockLevel: 8, cost: 900, charges: 2, color: 0x6a3df0 },
-  { id: 'drill', name: 'Railgun Slug', desc: 'Blistering speed. Punches straight through.', radius: 0.32, density: 60, speed: 2.1, unlockLevel: 12, cost: 1800, charges: 2, color: 0x29e0ff },
-  { id: 'firebomb', name: 'Firebomb', desc: 'Bursts into flames. Wood burns, chars and crumbles, and fire spreads.', radius: 0.42, density: 5, speed: 1.0, unlockLevel: 14, cost: 2600, charges: 2, color: 0xff4a12 },
-  { id: 'antigrav', name: 'Anti-Grav', desc: 'Flips gravity in a bubble. Everything floats up, then crashes down.', radius: 0.45, density: 4, speed: 0.95, unlockLevel: 16, cost: 3000, charges: 2, color: 0x3de0ff },
-  { id: 'singularity', name: 'Singularity', desc: 'Pulls everything in, then detonates outward.', radius: 0.5, density: 3, speed: 0.9, unlockLevel: 18, cost: 3500, charges: 1, color: 0xb04dff },
-  { id: 'airstrike', name: 'Airstrike', desc: 'Calls in a bombing run: five bombs walk across the aim point.', radius: 0.42, density: 6, speed: 1.0, unlockLevel: 26, cost: 9000, charges: 1, color: 0x4a5236, explosive: { delay: 0.04, radius: 3.6, power: 24 } },
-  { id: 'meteor', name: 'Meteor Strike', desc: 'Calls a flaming meteor down on the aim point.', radius: 1.6, density: 10, speed: 1.0, unlockLevel: 22, cost: 7000, charges: 1, color: 0xff6a1a, explosive: { delay: 0, radius: 7, power: 45 } },
+  { id: 'bomb', name: 'Bomb', desc: 'Explodes shortly after first impact.', radius: 0.5, density: 4, speed: 0.95, unlockLevel: 5, cost: 500, charges: 2, color: 0x141414, explosive: { delay: 0.9, radius: 5.5, power: 34 } },
+  { id: 'cluster', name: 'Cluster Shot', desc: 'Splits into 8 balls mid-flight. Tap again to split early.', radius: 0.55, density: 8, speed: 1.0, unlockLevel: 8, cost: 1500, charges: 2, color: 0x6a3df0 },
+  { id: 'drill', name: 'Railgun Slug', desc: 'Blistering speed. Punches straight through.', radius: 0.32, density: 60, speed: 2.1, unlockLevel: 12, cost: 4000, charges: 2, color: 0x29e0ff },
+  { id: 'firebomb', name: 'Firebomb', desc: 'Bursts into flames. Wood burns, chars and crumbles, and fire spreads.', radius: 0.42, density: 5, speed: 1.0, unlockLevel: 14, cost: 7000, charges: 2, color: 0xff4a12 },
+  { id: 'antigrav', name: 'Anti-Grav', desc: 'Flips gravity in a bubble. Everything floats up, then crashes down.', radius: 0.45, density: 4, speed: 0.95, unlockLevel: 16, cost: 10000, charges: 2, color: 0x3de0ff },
+  { id: 'singularity', name: 'Singularity', desc: 'Pulls everything in, then detonates outward.', radius: 0.5, density: 3, speed: 0.9, unlockLevel: 18, cost: 15000, charges: 1, color: 0xb04dff },
+  { id: 'airstrike', name: 'Airstrike', desc: 'Calls in a bombing run: five bombs walk across the aim point.', radius: 0.42, density: 6, speed: 1.0, unlockLevel: 26, cost: 45000, charges: 1, color: 0x4a5236, explosive: { delay: 0.04, radius: 3.6, power: 24 } },
+  { id: 'meteor', name: 'Meteor Strike', desc: 'Calls a flaming meteor down on the aim point.', radius: 1.6, density: 10, speed: 1.0, unlockLevel: 22, cost: 30000, charges: 1, color: 0xff6a1a, explosive: { delay: 0, radius: 7, power: 45 } },
 ];
 
 export const UPGRADES = [
-  { id: 'shots', name: 'Extra Shot', desc: '+1 shot every level', max: 4, base: 300, growth: 2.6, icon: 'target' },
-  { id: 'power', name: 'Cannon Power', desc: '+8% launch speed', max: 10, base: 80, growth: 1.55, icon: 'burst' },
-  { id: 'mass', name: 'Dense Alloy', desc: '+15% projectile mass', max: 10, base: 100, growth: 1.55, icon: 'gear' },
-  { id: 'blast', name: 'Blast Radius', desc: '+12% explosion radius and force', max: 8, base: 200, growth: 1.7, icon: 'flame' },
-  { id: 'charges', name: 'Special Ammo', desc: '+1 charge for every special projectile', max: 3, base: 600, growth: 3.0, icon: 'crate' },
-  { id: 'combo', name: 'Combo Keeper', desc: '+0.35s combo window', max: 6, base: 150, growth: 1.8, icon: 'chain' },
-  { id: 'coins', name: 'Coin Magnet', desc: '+20% coins earned', max: 10, base: 120, growth: 1.6, icon: 'magnet' },
-  { id: 'tnt', name: 'Volatile TNT', desc: 'TNT explodes 15% bigger', max: 5, base: 250, growth: 1.9, icon: 'dynamite' },
-  { id: 'rank', name: 'Mayhem Rank', desc: '+10% score on everything you smash, forever', max: 50, base: 8000, growth: 1.45, icon: 'crown' },
+  { id: 'shots', name: 'Extra Shot', desc: '+1 shot every level', max: 4, base: 300, growth: 3.6, icon: 'target' },
+  { id: 'power', name: 'Cannon Power', desc: '+8% launch speed', max: 10, base: 80, growth: 1.85, icon: 'burst' },
+  { id: 'mass', name: 'Dense Alloy', desc: '+15% projectile mass', max: 10, base: 100, growth: 1.85, icon: 'gear' },
+  { id: 'blast', name: 'Blast Radius', desc: '+12% explosion radius and force', max: 8, base: 200, growth: 2.1, icon: 'flame' },
+  { id: 'charges', name: 'Special Ammo', desc: '+1 charge for every special projectile', max: 3, base: 600, growth: 6.0, icon: 'crate' },
+  { id: 'combo', name: 'Combo Keeper', desc: '+0.35s combo window', max: 6, base: 150, growth: 2.4, icon: 'chain' },
+  { id: 'coins', name: 'Coin Magnet', desc: '+10% coins earned', max: 10, base: 120, growth: 1.9, icon: 'magnet' },
+  { id: 'tnt', name: 'Volatile TNT', desc: 'TNT explodes 15% bigger', max: 5, base: 250, growth: 2.6, icon: 'dynamite' },
+  { id: 'rank', name: 'Mayhem Rank', desc: '+10% score on everything you smash, forever', max: 50, base: 20000, growth: 1.25, icon: 'crown' },
 ];
 
 export function upgradeCost(u, level) {
@@ -110,10 +110,10 @@ export const CANNON_SKINS = [
 export const TRAILS = [
   { id: 'none', name: 'Puff', desc: 'A faint wisp of air. Free.', cost: 0, swatch: 'radial-gradient(circle, #e8e8e8, #8a8a8a 70%)' },
   { id: 'contrail', name: 'Contrail', desc: 'A long white vapour line.', cost: 800, swatch: 'linear-gradient(90deg, #fff0, #fff 60%, #dfe6ee)' },
-  { id: 'ember', name: 'Embers', desc: 'Sparks and glowing cinders.', cost: 1800, swatch: 'radial-gradient(circle, #ffe08a, #ff6a1a 55%, #5a1a08)' },
-  { id: 'neon', name: 'Neon', desc: 'An electric cyan streak.', cost: 3000, swatch: 'radial-gradient(circle, #e8ffff, #29e0ff 50%, #0a2a60)' },
-  { id: 'rainbow', name: 'Rainbow', desc: 'Every colour, all the way to impact.', cost: 5000, swatch: 'conic-gradient(#ff4d4d, #ffb84d, #fff04d, #5dff6a, #4dd2ff, #8a5dff, #ff4dd8, #ff4d4d)' },
-  { id: 'gold', name: 'Gold Dust', desc: 'Show off. Glittering gold sparkle.', cost: 9000, swatch: 'radial-gradient(circle at 35% 30%, #fff6c8, #ffc928 45%, #7a5208)' },
+  { id: 'ember', name: 'Embers', desc: 'Sparks and glowing cinders.', cost: 2500, swatch: 'radial-gradient(circle, #ffe08a, #ff6a1a 55%, #5a1a08)' },
+  { id: 'neon', name: 'Neon', desc: 'An electric cyan streak.', cost: 6000, swatch: 'radial-gradient(circle, #e8ffff, #29e0ff 50%, #0a2a60)' },
+  { id: 'rainbow', name: 'Rainbow', desc: 'Every colour, all the way to impact.', cost: 12000, swatch: 'conic-gradient(#ff4d4d, #ffb84d, #fff04d, #5dff6a, #4dd2ff, #8a5dff, #ff4dd8, #ff4d4d)' },
+  { id: 'gold', name: 'Gold Dust', desc: 'Show off. Glittering gold sparkle.', cost: 25000, swatch: 'radial-gradient(circle at 35% 30%, #fff6c8, #ffc928 45%, #7a5208)' },
 ];
 
 export const skinUnlocked = (s, k) => { const [a, b] = k.need(s); return a >= b; };

@@ -14,6 +14,7 @@ import { Airstrike } from './airstrike.js';
 import { hashString, mulberry32 } from './rng.js';
 import { makeLensPass, applyGrade } from './lens.js';
 import { PhonePost } from './phonepost.js';
+import { coinsFor, rescueCost } from './economy.js';
 import { makeGroundMaterial, makeRockMaterial, makeCliffMaterial } from './terrain.js';
 import { FX } from './fx.js';
 import { Birds } from './birds.js';
@@ -2532,7 +2533,7 @@ export class Game {
   }
 
   rescueCost() {
-    return 60 + Math.round((this.daily ? 30 : this.levelNum) * 12 / 10) * 10;
+    return rescueCost(this.daily ? 30 : this.levelNum);
   }
 
   buyRescue() {
@@ -2578,8 +2579,8 @@ export class Game {
     if (passed) stars = 1 + (pct >= L.stars[1] ? 1 : 0) + (pct >= L.stars[2] ? 1 : 0);
     const shotBonus = passed ? this.shotBonus() : 0;
     const finalScore = this.score + shotBonus;
-    const coinMul = (1 + 0.2 * (this.save.upgrades.coins || 0)) * (L.boss ? 2 : 1);
-    let coins = Math.round((finalScore / 6) * coinMul * (passed ? 1 : 0.5)) + this.goldHit * MATERIALS.gold.coins;
+    const pay = coinsFor(finalScore / 6, this.levelNum || this.save.level, this.save.upgrades.coins);
+    let coins = Math.round(pay * (L.boss ? 2 : 1) * (passed ? 1 : 0.5)) + this.goldHit * MATERIALS.gold.coins;
     if (passed) coins += stars * 20;
 
     const s = this.save;
@@ -2694,8 +2695,7 @@ export class Game {
   finishRampage() {
     const s = this.save;
     const st = s.stats;
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    const coins = Math.round((this.score / 5) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    const coins = coinsFor(this.score / 5, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     st.blocks += this.knockedTotal + this.knocked;
     st.tnt += this.tntHit;
     st.gold += this.goldHit;
@@ -2733,8 +2733,7 @@ export class Game {
     const s = this.save;
     const st = s.stats;
     const streak = this.round - 1;
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    const coins = Math.round((40 * streak + this.score / 10) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    const coins = coinsFor(40 * streak + this.score / 10, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     st.blocks += this.knockedTotal + this.knocked;
     st.tnt += this.tntHit;
     st.gold += this.goldHit;
@@ -2803,8 +2802,7 @@ export class Game {
     const newBest = this.score > G.best;
     G.best = Math.max(G.best, this.score);
     G.bestRounds = Math.max(G.bestRounds, rounds);
-    const coinMul = 1 + 0.2 * (s.upgrades.coins || 0);
-    let coins = Math.round((this.score / 8) * coinMul) + this.goldHit * MATERIALS.gold.coins;
+    let coins = coinsFor(this.score / 8, s.level, s.upgrades.coins) + this.goldHit * MATERIALS.gold.coins;
     // First full clear of the week pays a star chest on top.
     const chest = won && !G.cleared;
     if (won) G.cleared = true;
