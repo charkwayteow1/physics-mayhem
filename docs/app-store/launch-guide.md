@@ -74,7 +74,7 @@ Install [TestFlight](https://apps.apple.com/app/testflight/id899247664), add you
 
 ## 6. Submit
 
-Fill in the store page from [listing.md](listing.md), upload the screenshots (`phone-*` for the large iPhone size, `phone-medium-*` for the medium one, `ipad-*` for the 13-inch iPad), choose the build, add all four purchases under **In-App Purchases and Subscriptions** on the version page (the first ones must go in together with an app version), and press **Submit for Review**.
+Fill in the store page from [listing.md](listing.md), upload the screenshots (drawn by `node scripts/app-store-shots.mjs`; `phone-*` for the large iPhone size, `phone-medium-*` for the medium one, `ipad-*` for the 13-inch iPad), choose the build, add all four purchases under **In-App Purchases and Subscriptions** on the version page (the first ones must go in together with an app version), and press **Submit for Review**.
 
 ## 7. After it goes live
 
