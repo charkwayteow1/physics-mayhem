@@ -231,11 +231,17 @@ export class Game {
     return low || (this.isTouch && this.save.settings.quality !== 'high');
   }
 
+  wantsLightGround() {
+    return this.isTouch && this.save.settings.quality !== 'high';
+  }
+
   setQuality(low) {
     if (low === this.lowQuality && this.wantsSimpleGlass(low) === this.simpleGlass) return;
     this.lowQuality = low;
     this.applyQuality();
-    if (this.blockMats) {
+    // Rebuilding throws the shaders away and makes the same ones again, which froze a hot phone for
+    // seconds in the middle of a level. Only do it when a material really changes.
+    if (this.blockMats && (this.wantsSimpleGlass() !== this.simpleGlass || this.wantsLightGround() !== this.lightGround)) {
       this.buildMaterials();
       if (this.levelData && this.state !== 'menu') {
         for (const [mat, im] of Object.entries(this.instMeshes)) im.material = this.blockMats[mat];
@@ -397,7 +403,7 @@ export class Game {
       });
     }
     this.projModels = this.buildProjModels(P);
-    const light = this.isTouch && this.save.settings.quality !== 'high';
+    const light = this.lightGround = this.wantsLightGround();
     this.groundMat = makeGroundMaterial(P, light);
     this.rockMat = makeRockMaterial(P);
     ({ mat: this.cliffMat, uniforms: this.cliffUniforms } = makeCliffMaterial(P, light));
@@ -854,6 +860,9 @@ export class Game {
       const shadeK = SHADE[spec.mat];
       this.blocks.push({ body, mat: spec.mat, key: spec.key, bm: this.instMeshes[spec.mat], bid: this.instMeshes[spec.mat].addInstance(this.geoIds[spec.key]), shape: spec.shape || 'box', size: new THREE.Vector3(spec.sx, spec.sy, spec.sz), alive: true, pv: { x: 0, y: 0, z: 0 }, pos: new THREE.Vector3(spec.x, spec.y, spec.z),
         shade: shadeK ? 1 - Math.random() * shadeK : 1 });
+      const b = this.blocks[this.blocks.length - 1];
+      // Tint every block from the start: the first tint in a batch switches it to another shader.
+      b.bm.setColorAt(b.bid, _c.copy(_white).multiplyScalar(b.shade));
       if (spec.topple) this.blocks[this.blocks.length - 1].topple = true;
       if (spec.core) this.addCore(this.blocks[this.blocks.length - 1]);
     }
@@ -1471,18 +1480,37 @@ export class Game {
     h.push(this.time, this.score);
     while (h.length > 2 && this.time - h[0] > 0.8) h.splice(0, 2);
     const gain = this.score - h[1];
-    if (gain < 120 || gain < S.gain * 1.15 || this.time < S.next) return;
+    if (gain < 120 || gain < S.gain * 1.15 || this.time < S.next || S.busy) return;
     S.gain = gain;
     S.next = this.time + 0.3;
-    const src = this.renderer.domElement;
-    const w = 640, hh = Math.round(w * src.height / src.width);
-    if (!S.canvas || S.canvas.height !== hh) {
-      S.canvas = document.createElement('canvas');
-      S.canvas.width = w;
-      S.canvas.height = hh;
+    S.busy = true;
+    this.readFrame(640).then(canvas => { if (canvas) S.canvas = canvas; }).catch(() => {}).finally(() => { S.busy = false; });
+  }
+
+  // A small copy of the frame just drawn. Copying the canvas directly makes the phone finish
+  // drawing first, which froze the game for a third of a second in the middle of an explosion.
+  // Here the graphics chip shrinks the picture and hands it over when it is ready.
+  async readFrame(w) {
+    const r = this.renderer, gl = r.getContext(), src = r.domElement;
+    const h = Math.round(w * src.height / src.width);
+    if (this.snapTarget?.width !== w || this.snapTarget?.height !== h) {
+      this.snapTarget?.dispose();
+      this.snapTarget = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+      r.initRenderTarget(this.snapTarget);
     }
-    S.canvas.getContext('2d').drawImage(src, 0, 0, w, hh);
-    S.url = null;
+    const fb = r.properties.get(this.snapTarget).__webglFramebuffer;
+    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+    gl.blitFramebuffer(0, 0, src.width, src.height, 0, h, w, 0, gl.COLOR_BUFFER_BIT, gl.LINEAR); // upside down: canvases start at the top
+    r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    const px = new Uint8ClampedArray(w * h * 4);
+    await r.readRenderTargetPixelsAsync(this.snapTarget, 0, 0, w, h, new Uint8Array(px.buffer));
+    for (let i = 3; i < px.length; i += 4) px[i] = 255;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+    return c;
   }
 
   savePhoto() {
@@ -2903,15 +2931,53 @@ export class Game {
 
   // Shaders depend on where they draw to, so point the renderer at the composer's buffer first.
   // Compiling for the screen instead would build a second set that nothing ever uses.
-  compileFor(object) {
-    const r = this.renderer, prev = r.getRenderTarget();
+  // `visibleOnly` skips whatever is hidden; three.js would otherwise build shaders for that too.
+  compileFor(object, visibleOnly = false) {
+    const r = this.renderer, prev = r.getRenderTarget(), found = [];
+    object[visibleOnly ? 'traverseVisible' : 'traverse'](o => { found.push(o); });
+    // The scene's lights are counted already: listing none here keeps them from counting twice.
+    const list = { traverse: f => found.forEach(f), traverseVisible() {} };
     r.setRenderTarget(this.composer.renderTarget1);
-    try { return r.compileAsync(object, this.camera, this.scene); } finally { r.setRenderTarget(prev); }
+    try { return r.compileAsync(list, this.camera, this.scene); } finally { r.setRenderTarget(prev); }
+  }
+
+  // Things the menu can do without for a moment. Each needs a big shader of its own, and on the
+  // very first launch a phone spends seconds building those, so they appear once the menu is up.
+  hideExtras() {
+    const { birds, balloons, fx } = this;
+    const groups = [[birds.mat], [balloons.envMat, balloons.basketMat, balloons.giftMat, balloons.ribbonMat, balloons.ropeMat], [this.rockMat], [fx.mesh.material]]
+      .map(mats => ({ mats: new Set(mats), hidden: [] }));
+    this.scene.traverse(o => {
+      if (!o.material || !o.visible) return;
+      const g = groups.find(g => g.mats.has(o.material));
+      if (g) { o.visible = false; g.hidden.push(o); }
+    });
+    this.cannon.barrel.visible = false; // updateCannon shows it when a level starts
+    this.extras = groups;
+    // Levels wait for this: starting one now would freeze while these are built on the spot.
+    this.settling = new Promise(r => { this.settled = () => { this.settling = null; r(); }; });
+  }
+
+  async showExtras() {
+    // The cannon first: the player may press Play right away.
+    const steps = [{ hidden: [this.cannon.barrel], keep: true }, ...(this.extras ?? [])];
+    this.extras = null;
+    try {
+      for (const { hidden, keep } of steps) {
+        try { for (const o of hidden) await this.compileFor(o); } catch (e) { /* it compiles on first use instead */ }
+        if (!keep) for (const o of hidden) o.visible = true;
+        await new Promise(r => setTimeout(r, 60));
+      }
+    } finally {
+      for (const { hidden, keep } of steps) if (!keep) for (const o of hidden) o.visible = true;
+      this.settled?.();
+    }
   }
 
   // Once the menu is up, quietly build the shaders for blocks, shards and weapons that aren't in
   // view yet, one at a time, so they don't cause a hitch the first time they appear.
   async prewarm() {
+    await this.showExtras();
     const geo = new THREE.BoxGeometry(), n = geo.attributes.position.count;
     const batch = (mat, tinted) => {
       const bm = new THREE.BatchedMesh(1, n, geo.index.count, mat);
@@ -2947,6 +3013,11 @@ export class Game {
     shard.setAttribute('color', new THREE.BufferAttribute(new Float32Array(shard.attributes.position.count * 3).fill(1), 3));
     for (const mat of Object.keys(this.fragMats)) {
       if (this.fragBatches[mat]) continue;
+      const probe = new THREE.BatchedMesh(1, shard.attributes.position.count, 0, this.fragMats[mat]);
+      probe.addInstance(probe.addGeometry(shard));
+      try { await this.compileFor(probe); } catch (e) { /* it compiles on first use instead */ }
+      probe.dispose();
+      if (this.fragBatches[mat]) continue; // a level broke something meanwhile
       const slot = this.allocShard(mat, shard), { bm, free } = this.fragBatches[mat];
       bm.setMatrixAt(slot, _m.makeTranslation(0, -5000, 0));
       bm.perObjectFrustumCulled = false;
@@ -2963,11 +3034,14 @@ export class Game {
   }
 
   // Compile the scene's shaders in the background while the loading screen is still up, so the
-  // first frames don't stall. Gives up after a few seconds rather than holding the game back.
+  // first frames don't stall. Drawing waits for unfinished shaders anyway, and freezes the loading
+  // screen while it does, so the time limit is only there in case the browser never reports back.
   async warmup() {
     const t0 = performance.now();
+    this.hideExtras();
     try {
-      await Promise.race([this.compileFor(this.scene), new Promise(r => setTimeout(r, 4000))]);
+      const jobs = [this.compileFor(this.scene, true), this.phonePost?.compile()];
+      await Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, 12000))]);
     } catch (e) { /* compiling on first draw is fine too */ }
     // One full frame uploads textures and builds the shadow, AO and post shaders too.
     await new Promise(r => setTimeout(r, 0));

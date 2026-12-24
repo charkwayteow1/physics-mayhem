@@ -24,13 +24,16 @@ async function boot() {
   ui.watchStore();
   ui.showMenu();
   document.querySelector('#loading .loading-text').textContent = 'Almost ready…';
+  // Only the first launch takes long: the phone keeps the finished shaders after that.
+  const slow = setTimeout(() => { document.querySelector('#loading .loading-text').textContent = 'Setting up the graphics, first time only…'; }, 1500);
   await game.warmup();
+  clearTimeout(slow);
   game.start();
   document.getElementById('loading').classList.add('done');
   ui.maybeShowNews();
   ui.welcomeBack();
   ui.startAds();
-  setTimeout(() => game.prewarm(), 600);
+  setTimeout(() => game.prewarm(), 100);
   setTimeout(() => document.getElementById('loading').remove(), 800);
   window.__game = game;
   if (import.meta.env.VITE_PERF) import('./perf.js').then(m => m.runPerf(game));
