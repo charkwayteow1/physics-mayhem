@@ -34,11 +34,11 @@ final class AppTests: XCTestCase {
         if deny.exists { deny.tap() }
         // Google's consent screens, which differ by country: this Mac can be in the US or Europe.
         // Exact labels: the game's own button is "Continue · Level 9".
-        // Each is tapped once, after its slide-in: closed screens stay listed, and a second tap
-        // would land on the game behind them.
+        // Each is tapped once, after its slide-in.
         for label in ["Continue", "Consent", "Save and close"] where !answered.contains(label) {
             let answer = app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
-            guard answer.exists else { continue }
+            // Google keeps unshown and closed screens in the list: only one that can be pressed counts.
+            guard answer.exists, answer.isHittable else { firstSeen[label] = nil; continue }
             let since = firstSeen[label] ?? Date()
             firstSeen[label] = since
             if Date().timeIntervalSince(since) > 3, poke(answer) { answered.insert(label) }
@@ -119,9 +119,11 @@ final class AppTests: XCTestCase {
             let query = app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] %@", labels))
             let count = query.count
             if count > 0 {
-                let closer = query.element(boundBy: attempt % count)
-                print("closing the ad, try \(attempt): \(count) controls, this one at \(String(describing: try? closer.snapshot().frame))")
-                poke(closer, at: [0.5, 0.95, 0.05][(attempt / count) % 3])
+                let closer = query.element(boundBy: attempt % count), round = attempt / count
+                let seen = try? closer.snapshot()
+                print("closing the ad, try \(attempt): \(count) controls, this one \(seen?.label ?? "unreadable") at \(String(describing: seen?.frame)) hittable \(closer.isHittable)")
+                // By turns through the element itself and at a point on the screen.
+                if round % 2 == 0, closer.isHittable { closer.tap() } else { poke(closer, at: [0.5, 0.95, 0.05][(round / 2) % 3]) }
                 attempt += 1
             }
             return app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'bonus spin'")).firstMatch.exists
