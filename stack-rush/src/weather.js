@@ -39,8 +39,8 @@ export class Weather {
   }
 
   // A jagged line from the clouds down to the skyline, off to one side so it never crosses the tower.
-  strike(camera) {
-    const side = Math.random() < 0.5 ? -1 : 1, p = this.bolt.geometry.attributes.position;
+  strike(camera, side = Math.random() < 0.5 ? -1 : 1) {
+    const p = this.bolt.geometry.attributes.position;
     let x = 0;
     this.points.forEach((v, i) => { v.set(x, 46 - (i / JOINTS) * 62); x += (Math.random() - 0.5) * 6.5; });
     this.points.forEach((v, i) => { const w = 0.34 * (1.15 - i / JOINTS); p.setXYZ(i * 2, v.x - w, v.y, 0); p.setXYZ(i * 2 + 1, v.x + w, v.y, 0); });

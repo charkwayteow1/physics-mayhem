@@ -174,12 +174,13 @@ export class Fx {
   }
 
   break(x, y, z, kind, n = 26, vx = 0, vy = 0) {
-    const look = { glass: [0.62, 0.8, 0.86], ice: [0.72, 0.9, 1], timber: [0.62, 0.45, 0.28], brick: [0.5, 0.22, 0.16], steel: [0.45, 0.2, 0.14], garden: [0.3, 0.42, 0.2], gold: [0.95, 0.7, 0.25] }[kind] || [0.62, 0.6, 0.56];
+    const look = { glass: [0.3, 0.58, 0.68], ice: [0.72, 0.9, 1], timber: [0.62, 0.45, 0.28], brick: [0.5, 0.22, 0.16], steel: [0.45, 0.2, 0.14], garden: [0.3, 0.42, 0.2], gold: [0.95, 0.7, 0.25] }[kind] || [0.62, 0.6, 0.56];
     for (let i = 0; i < n; i++) {
       const b = this.bits[this.bn = (this.bn + 1) % SHARDS];
       b.x = x + (Math.random() - 0.5) * 2; b.y = y + Math.random() * 0.7; b.z = z + (Math.random() - 0.5) * 2;
       b.vx = vx + (Math.random() - 0.5) * 5; b.vy = vy + Math.random() * 3.5; b.vz = (Math.random() - 0.3) * 5;
-      b.size = (kind === 'glass' ? 0.09 : 0.1) * (0.5 + Math.random() * 1.3);
+      b.size = (kind === 'glass' ? 0.17 : 0.1) * (0.5 + Math.random() * 1.3);
+      b.thin = kind === 'glass' ? 0.1 : 1; // glass breaks into flat splinters
       b.life = 2.6; b.spin = 3 + Math.random() * 9;
       b.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
       const k = 0.75 + Math.random() * 0.4;
@@ -229,8 +230,8 @@ export class Fx {
   // Bits and dust shaken off one edge.
   crumble(x, y, w) {
     const z = (Math.random() - 0.3) * w;
-    for (let i = 0; i < 3; i++) this.dust.spawn({ x, y: y + Math.random() * 0.5, z, vx: (Math.random() - 0.5) * 0.8, vy: -0.4, vz: 0.3, g: 1.6, drag: 1.2, size: 0.22 + Math.random() * 0.3, grow: 0.7, life: 0.9 + Math.random() * 0.6, r: 0.76, gg: 0.71, b: 0.64, alpha: 0.42 });
-    this.break(x, y, z, 'concrete', 1);
+    for (let i = 0; i < 3; i++) this.dust.spawn({ x, y: y + Math.random() * 0.5, z, vx: (Math.random() - 0.5) * 0.8, vy: -0.4, vz: 0.3, g: 1.6, drag: 1.2, size: 0.35 + Math.random() * 0.45, grow: 0.9, life: 0.9 + Math.random() * 0.7, r: 0.66, gg: 0.6, b: 0.53, alpha: 0.6 });
+    this.break(x, y, z, 'concrete', 2);
   }
 
   update(dt, camera) {
@@ -253,7 +254,7 @@ export class Fx {
       b.vy -= 14 * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       b.q.multiply(this.dq.setFromAxisAngle(b.axis, b.spin * dt));
-      this.shards.setMatrixAt(k, this.m.compose(this.v.set(b.x, b.y, b.z), b.q, this.s.setScalar(b.size * Math.min(1, b.life * 3))));
+      this.shards.setMatrixAt(k, this.m.compose(this.v.set(b.x, b.y, b.z), b.q, this.s.set(1, 1 + (1 - b.thin) * 0.6, b.thin).multiplyScalar(b.size * Math.min(1, b.life * 3))));
       this.shards.setColorAt(k++, b.c);
     }
     this.shards.count = k;

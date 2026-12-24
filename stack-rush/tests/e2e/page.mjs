@@ -12,11 +12,12 @@ let server, browser;
 export async function start() {
   server = await preview({ preview: { port: PORT, strictPort: true, host: '127.0.0.1' }, logLevel: 'error' });
   browser = await load().chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  return browser;
 }
 export async function stop() { await browser.close(); await server.close(); }
 
-export async function open({ width, height, insets, save, before, arg }) {
-  const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+export async function open({ width, height, scale = 1, insets, save, before, arg }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, isMobile: true, hasTouch: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (/shader error/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
